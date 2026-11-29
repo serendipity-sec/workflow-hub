@@ -62,12 +62,12 @@ public class ScanController {
   @Operation(
       summary = "워크플로 버전 보안 검사 요청",
       description =
-          "소유한 워크플로 버전의 비동기 보안 검사를 요청하고 SQS 작업을 발행한다. 같은 버전에 이미 진행 중인 검사가 있거나 해시가 없으면 409, 파일이 검사 파일 크기 한도(SCAN_MAX_FILE_BYTES, 기본 262144바이트 = 256 KiB)를 초과하면 422로 거절한다. 202는 서버가 실행을 저장해 보존하고 처리한다는 뜻이며 SQS 발행 완료를 보장하지 않는다. 발행 결과를 알 수 없는 실패(시간 초과 등)이면 실행을 queued로 두고 202를 돌려주며, 회수기가 같은 attemptId로 다시 발행한다(오래 시작되지 않으면 timed_out). SQS가 발행을 명확히 거부하면 실행을 failed(scan_dispatch_failed)로 마감하고 503을 돌려준다. 같은 Idempotency-Key 재전송은 키가 유지된 실행(발행 성공·결과 불명·회수기 인계)을 같은 scanRunId로 돌려주고, 최초 요청이 아직 첫 발행 호출을 마치지 않았으면 503을 돌려준다(잠시 뒤 같은 키로 재시도). 명확한 거부로 failed 처리된 실행은 키가 해제되므로, 그 뒤 같은 키로 요청하면 새 scanRunId의 검사가 만들어진다.")
+          "소유한 워크플로 버전의 비동기 보안 검사를 요청하고 SQS 작업을 발행한다. 같은 버전에 이미 진행 중인 검사가 있거나 해시가 없으면 409, 파일이 검사 파일 크기 한도(SCAN_MAX_FILE_BYTES, 기본 262144바이트 = 256 KiB)를 초과하면 422로 거절한다. 202는 서버가 실행을 저장해 보존하고 처리한다는 뜻이며 SQS 발행 완료를 보장하지 않는다. 발행 결과를 알 수 없는 실패(시간 초과 등)이면 실행을 보존하고 202를 돌려준다. 발행이 확인되지 않은 queued 시도는 회수기가 같은 attemptId로 다시 발행한다. SQS가 첫 발행을 명확히 거부하면 최초 요청이 해당 미확인 시도를 여전히 맡고 있을 때만 실행을 failed(scan_dispatch_failed)로 마감하고 503을 돌려준다. 워커가 이미 시작했거나 회수기가 발행을 넘겨받았으면 202로 현재 실행을 돌려준다. 발행 중 삭제로 실행이 취소됐으면 404를 돌려준다. 같은 Idempotency-Key 재전송은 최초 요청이 아직 확정 거부로 실행을 마감할 수 있는 동안에만 503을 돌려준다. 키가 유지된 나머지 실행은 같은 scanRunId로 202를 돌려준다. 확정 거부로 키가 해제된 뒤에는 같은 키로 요청해도 새 검사가 만들어진다.")
   @ApiResponses({
     @ApiResponse(
         responseCode = "202",
         description =
-            "검사 실행을 저장해 보존했다. 발행 결과를 알 수 없으면 회수기가 다시 발행한다. 키가 유지된 실행에 대한 동일 Idempotency-Key 재전송도 같은 scanRunId로 이 응답을 받는다. 명확한 거부로 키가 해제된 뒤 같은 키로 요청하면 새 scanRunId로 이 응답을 받는다",
+            "검사 실행을 저장해 보존했다. 발행 결과를 알 수 없고 시도가 queued 상태이면 회수기가 다시 발행한다. 워커가 이미 시작했거나 회수기가 발행을 넘겨받은 경우에는 최초 SQS 호출이 끝나기 전의 동일 Idempotency-Key 재전송도 같은 scanRunId로 이 응답을 받는다. 확정 거부로 키가 해제된 뒤 같은 키로 요청하면 새 scanRunId로 이 응답을 받는다",
         content =
             @Content(
                 schema = @Schema(implementation = ScanRunResponse.class),
@@ -124,7 +124,7 @@ public class ScanController {
     @ApiResponse(
         responseCode = "503",
         description =
-            "작업 큐(SQS)가 첫 시도에서 발행을 명확히 거부했거나(SCAN_DISPATCH_UNAVAILABLE), 같은 Idempotency-Key의 최초 요청이 아직 첫 발행 결과를 기다린다. 거부된 실행은 failed(error.code=scan_dispatch_failed, retryable=false: 서버가 이 실행을 다시 시도하지 않음)로 남고 멱등성 키는 해제되므로, 잠시 뒤 같은 키나 새 키로 다시 요청하면 새 검사가 만들어진다",
+            "SCAN_DISPATCH_UNAVAILABLE. 최초 요청이 아직 미확인 상태인 첫 시도를 맡고 있는 동안 SQS가 발행을 명확히 거부하면 이 응답을 반환한다. 실행은 failed(error.code=scan_dispatch_failed, retryable=false)로 남고 멱등성 키가 해제된다. 동일 Idempotency-Key 재전송도 최초 요청이 실행을 확정 거부로 마감할 수 있는 동안에는 이 응답을 받으므로, 잠시 뒤 같은 키로 재시도한다",
         content = @Content(schema = @Schema(implementation = ApiError.class)))
   })
   public ResponseEntity<ScanRunResponse> requestScan(

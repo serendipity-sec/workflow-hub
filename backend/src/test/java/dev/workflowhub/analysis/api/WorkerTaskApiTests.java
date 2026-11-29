@@ -24,6 +24,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HexFormat;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -645,7 +646,7 @@ class WorkerTaskApiTests {
   private MvcResult whileJobLocked(
       UUID taskId, Runnable whileLocked, java.util.concurrent.Callable<MvcResult> request)
       throws Exception {
-    CountDownLatch locked = new CountDownLatch(1);
+    CompletableFuture<Integer> lockHolderPid = new CompletableFuture<>();
     CountDownLatch release = new CountDownLatch(1);
     ExecutorService pool = Executors.newFixedThreadPool(2);
     try {
@@ -654,12 +655,12 @@ class WorkerTaskApiTests {
               () ->
                   transactions.executeWithoutResult(
                       status -> {
-                        jdbc.sql(
-                                "SELECT id FROM workflow_hub.analysis_jobs WHERE id = :id FOR UPDATE")
-                            .param("id", taskId)
-                            .query(UUID.class)
-                            .single();
-                        locked.countDown();
+                        lockHolderPid.complete(
+                            jdbc.sql(
+                                    "SELECT pg_backend_pid() FROM workflow_hub.analysis_jobs WHERE id = :id FOR UPDATE")
+                                .param("id", taskId)
+                                .query(Integer.class)
+                                .single());
                         try {
                           if (!release.await(30, TimeUnit.SECONDS)) {
                             throw new IllegalStateException("lock holder was not released");
@@ -670,9 +671,9 @@ class WorkerTaskApiTests {
                         }
                         whileLocked.run();
                       }));
-      assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+      int blockingPid = lockHolderPid.get(10, TimeUnit.SECONDS);
       Future<MvcResult> response = pool.submit(request);
-      awaitLockWaiter();
+      awaitLockWaiter(blockingPid);
       release.countDown();
       holder.get(30, TimeUnit.SECONDS);
       return response.get(30, TimeUnit.SECONDS);
@@ -682,20 +683,27 @@ class WorkerTaskApiTests {
     }
   }
 
-  private void awaitLockWaiter() throws InterruptedException {
+  private void awaitLockWaiter(int blockingPid) throws InterruptedException {
     long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
     while (System.nanoTime() < deadline) {
-      Long waiting =
+      boolean waiting =
           jdbc.sql(
-                  "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")
-              .query(Long.class)
+                  """
+                  SELECT EXISTS (
+                      SELECT 1 FROM pg_stat_activity
+                      WHERE datname = current_database()
+                        AND wait_event_type = 'Lock'
+                        AND :blockingPid = ANY (pg_blocking_pids(pid)))
+                  """)
+              .param("blockingPid", blockingPid)
+              .query(Boolean.class)
               .single();
-      if (waiting > 0) {
+      if (waiting) {
         return;
       }
       Thread.sleep(20);
     }
-    throw new AssertionError("request never waited on the job lock");
+    throw new AssertionError("no session waited on the lock held by backend PID " + blockingPid);
   }
 
   private String attemptStatus(UUID attemptId) {

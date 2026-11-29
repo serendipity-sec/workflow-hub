@@ -25,6 +25,7 @@ import java.security.MessageDigest;
 import java.util.HexFormat;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -402,13 +403,7 @@ class ScanApiTests {
     // 두 번째 검사 시작(running)
     mvc.perform(post(base).with(user(OWNER))).andExpect(status().isAccepted());
     ScanTaskMessage runningTask = queue.lastMessage();
-    mvc.perform(
-            get(
-                    "/internal/worker/v1/tasks/{taskId}/attempts/{attemptId}/file",
-                    runningTask.taskId(),
-                    runningTask.attemptId())
-                .header("Authorization", "Bearer " + WORKER_TOKEN))
-        .andExpect(status().isOk());
+    startScan(runningTask);
 
     // 워크플로 삭제 시 진행 중 검사가 같은 트랜잭션에서 cancelled로 전환된다.
     mvc.perform(delete("/api/workflows/{workflowId}", target.workflowId()).with(user(OWNER)))
@@ -474,7 +469,7 @@ class ScanApiTests {
   }
 
   @Test
-  void replayGetsRetryableErrorOnlyWhileTheFirstDispatchCallIsUnfinished() throws Exception {
+  void replayReturnsTheRunAfterTheWorkerStartsWhileFirstDispatchIsUnconfirmed() throws Exception {
     UploadedVersion target = uploadWorkflow(OWNER, "k-replay-pending");
     String base = scansUrl(target);
     MvcResult created =
@@ -494,14 +489,12 @@ class ScanApiTests {
         .andExpect(status().isServiceUnavailable())
         .andExpect(jsonPath("$.code").value("SCAN_DISPATCH_UNAVAILABLE"));
 
-    // 최초 호출이 결과 불명으로 끝났다는 기록이 있으면 같은 실행을 돌려준다.
-    jdbc.sql(
-            "UPDATE workflow_hub.analysis_job_attempts SET request_dispatch_finished_at = clock_timestamp() WHERE id = :id")
-        .param("id", attempt1)
-        .update();
+    // 최초 발행 호출의 종료 기록이 없더라도 워커가 이미 시작했으면 같은 실행을 돌려준다.
+    startScan(queue.lastMessage());
     mvc.perform(post(base).with(user(OWNER)).header("Idempotency-Key", "req-pending"))
         .andExpect(status().isAccepted())
-        .andExpect(jsonPath("$.data.scanRunId").value(scanRunId));
+        .andExpect(jsonPath("$.data.scanRunId").value(scanRunId))
+        .andExpect(jsonPath("$.data.executionStatus").value("running"));
   }
 
   @Test
@@ -562,16 +555,7 @@ class ScanApiTests {
   @Test
   void successfulFirstDispatchAfterConcurrentDeletionAnswersNotFound() throws Exception {
     UploadedVersion target = uploadWorkflow(OWNER, "k-sent-deleted");
-    queue.beforeEnqueue =
-        () -> {
-          jdbc.sql(
-                  "UPDATE workflow_hub.analysis_job_attempts SET status = 'cancelled', finished_at = clock_timestamp()")
-              .update();
-          jdbc.sql("UPDATE workflow_hub.analysis_jobs SET status = 'cancelled'").update();
-          jdbc.sql(
-                  "UPDATE workflow_hub.scan_runs SET execution_status = 'cancelled', finished_at = clock_timestamp()")
-              .update();
-        };
+    queue.beforeEnqueue = () -> deleteVersion(target);
     mvc.perform(post(scansUrl(target)).with(user(OWNER)))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("WORKFLOW_VERSION_NOT_FOUND"));
@@ -640,7 +624,7 @@ class ScanApiTests {
         .update();
 
     // 회수기가 만료를 결정한 뒤 시도 행 갱신을 기다리는 사이, 늦은 발행 확인이 커밋된다.
-    CountDownLatch locked = new CountDownLatch(1);
+    CompletableFuture<Integer> lockHolderPid = new CompletableFuture<>();
     CountDownLatch release = new CountDownLatch(1);
     ExecutorService pool = Executors.newFixedThreadPool(2);
     try {
@@ -649,21 +633,21 @@ class ScanApiTests {
               () ->
                   transactions.executeWithoutResult(
                       status -> {
-                        jdbc.sql(
-                                "SELECT id FROM workflow_hub.analysis_job_attempts WHERE id = :id FOR UPDATE")
-                            .param("id", attempt1)
-                            .query(UUID.class)
-                            .single();
-                        locked.countDown();
+                        lockHolderPid.complete(
+                            jdbc.sql(
+                                    "SELECT pg_backend_pid() FROM workflow_hub.analysis_job_attempts WHERE id = :id FOR UPDATE")
+                                .param("id", attempt1)
+                                .query(Integer.class)
+                                .single());
                         awaitLatch(release);
                         jdbc.sql(
                                 "UPDATE workflow_hub.analysis_job_attempts SET dispatched_at = clock_timestamp() WHERE id = :id")
                             .param("id", attempt1)
                             .update();
                       }));
-      assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+      int blockingPid = lockHolderPid.get(10, TimeUnit.SECONDS);
       Future<?> recovery = pool.submit(() -> leaseRecovery.recoverExpired());
-      awaitLockWaiter();
+      awaitLockWaiter(blockingPid);
       release.countDown();
       holder.get(30, TimeUnit.SECONDS);
       recovery.get(30, TimeUnit.SECONDS);
@@ -686,7 +670,7 @@ class ScanApiTests {
   /** 다른 트랜잭션이 작업 행을 잠근 동안 요청을 보내고, 요청이 잠금을 기다리기 시작하면 {@code whileLocked}를 실행한 뒤 커밋한다. */
   private MvcResult whileJobLocked(UUID taskId, Runnable whileLocked, Callable<MvcResult> request)
       throws Exception {
-    CountDownLatch locked = new CountDownLatch(1);
+    CompletableFuture<Integer> lockHolderPid = new CompletableFuture<>();
     CountDownLatch release = new CountDownLatch(1);
     ExecutorService pool = Executors.newFixedThreadPool(2);
     try {
@@ -695,18 +679,18 @@ class ScanApiTests {
               () ->
                   transactions.executeWithoutResult(
                       status -> {
-                        jdbc.sql(
-                                "SELECT id FROM workflow_hub.analysis_jobs WHERE id = :id FOR UPDATE")
-                            .param("id", taskId)
-                            .query(UUID.class)
-                            .single();
-                        locked.countDown();
+                        lockHolderPid.complete(
+                            jdbc.sql(
+                                    "SELECT pg_backend_pid() FROM workflow_hub.analysis_jobs WHERE id = :id FOR UPDATE")
+                                .param("id", taskId)
+                                .query(Integer.class)
+                                .single());
                         awaitLatch(release);
                         whileLocked.run();
                       }));
-      assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+      int blockingPid = lockHolderPid.get(10, TimeUnit.SECONDS);
       Future<MvcResult> response = pool.submit(request);
-      awaitLockWaiter();
+      awaitLockWaiter(blockingPid);
       release.countDown();
       holder.get(30, TimeUnit.SECONDS);
       return response.get(30, TimeUnit.SECONDS);
@@ -727,40 +711,48 @@ class ScanApiTests {
     }
   }
 
-  private void awaitLockWaiter() throws InterruptedException {
+  private void awaitLockWaiter(int blockingPid) throws InterruptedException {
     long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
     while (System.nanoTime() < deadline) {
-      Long waiting =
+      boolean waiting =
           jdbc.sql(
-                  "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")
-              .query(Long.class)
+                  """
+                  SELECT EXISTS (
+                      SELECT 1 FROM pg_stat_activity
+                      WHERE datname = current_database()
+                        AND wait_event_type = 'Lock'
+                        AND :blockingPid = ANY (pg_blocking_pids(pid)))
+                  """)
+              .param("blockingPid", blockingPid)
+              .query(Boolean.class)
               .single();
-      if (waiting > 0) {
+      if (waiting) {
         return;
       }
       Thread.sleep(20);
     }
-    throw new AssertionError("request never waited on the lock");
+    throw new AssertionError("no session waited on the lock held by backend PID " + blockingPid);
   }
 
   @Test
   void unknownFirstDispatchFailureAfterConcurrentDeletionAnswersNotFound() throws Exception {
     UploadedVersion target = uploadWorkflow(OWNER, "k-dispatch-deleted");
-    // 첫 발행을 기다리는 사이 버전 삭제가 진행 중 검사를 취소한 상태를 만든다.
     queue.failEnqueue = true;
-    queue.beforeEnqueue =
-        () -> {
-          jdbc.sql(
-                  "UPDATE workflow_hub.analysis_job_attempts SET status = 'cancelled', finished_at = clock_timestamp()")
-              .update();
-          jdbc.sql("UPDATE workflow_hub.analysis_jobs SET status = 'cancelled'").update();
-          jdbc.sql(
-                  "UPDATE workflow_hub.scan_runs SET execution_status = 'cancelled', finished_at = clock_timestamp()")
-              .update();
-        };
+    queue.beforeEnqueue = () -> deleteVersion(target);
     mvc.perform(post(scansUrl(target)).with(user(OWNER)))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath("$.code").value("WORKFLOW_VERSION_NOT_FOUND"));
+  }
+
+  private void deleteVersion(UploadedVersion target) {
+    try {
+      mvc.perform(
+              delete("/api/workflows/{w}/versions/{v}", target.workflowId(), target.versionId())
+                  .with(user(OWNER)))
+          .andExpect(status().isOk());
+    } catch (Exception e) {
+      throw new AssertionError("version deletion request failed", e);
+    }
   }
 
   @Test
@@ -889,6 +881,26 @@ class ScanApiTests {
     assertThat(purged(later)).isTrue();
     assertThat(purged(stuck)).isFalse();
 
+    UploadedVersion retry = uploadWorkflow(OWNER, "k-purge-retry");
+    deleteVersion(retry);
+    expireVersion(retry, "1 minute");
+    jdbc.sql(
+            """
+            UPDATE workflow_hub.workflow_versions
+            SET delete_started_at = CASE WHEN id = :stuckId
+                THEN clock_timestamp() - interval '1 hour'
+                ELSE clock_timestamp() - interval '2 hours' END
+            WHERE id IN (:stuckId, :retryId)
+            """)
+        .param("stuckId", UUID.fromString(stuck.versionId()))
+        .param("retryId", UUID.fromString(retry.versionId()))
+        .update();
+
+    // 둘 다 재시도 대상이면 삭제 기한보다 이전 선점 시각이 오래된 버전이 먼저 정리된다.
+    purge.purgeDue();
+    assertThat(purged(retry)).isTrue();
+    assertThat(purged(stuck)).isFalse();
+
     // 원인이 사라지면 재시도에서 마저 정리한다.
     store.failDeleteKeys.clear();
     jdbc.sql(
@@ -980,6 +992,16 @@ class ScanApiTests {
         .single();
   }
 
+  private void startScan(ScanTaskMessage task) throws Exception {
+    mvc.perform(
+            get(
+                    "/internal/worker/v1/tasks/{taskId}/attempts/{attemptId}/file",
+                    task.taskId(),
+                    task.attemptId())
+                .header("Authorization", "Bearer " + WORKER_TOKEN))
+        .andExpect(status().isOk());
+  }
+
   private void completeScan(
       ScanTaskMessage task,
       String assessmentStatus,
@@ -990,13 +1012,7 @@ class ScanApiTests {
       int analysisGaps,
       boolean reviewRequired)
       throws Exception {
-    mvc.perform(
-            get(
-                    "/internal/worker/v1/tasks/{taskId}/attempts/{attemptId}/file",
-                    task.taskId(),
-                    task.attemptId())
-                .header("Authorization", "Bearer " + WORKER_TOKEN))
-        .andExpect(status().isOk());
+    startScan(task);
 
     String body =
         """

@@ -76,7 +76,7 @@ public class WorkflowVersionPurge {
    * 기한이 지났고 아직 정리하지 않은 행을 한 건 선점해 삭제 시작을 표시한다. 이전 시도가 실패했거나 중단된 행은 재시도 간격이 지나야 다시 집는다. 복구와 같은 행을 두고
    * 겹치면 복구가 끝나기를 기다리지 않고 건너뛴다.
    *
-   * <p>처음 정리하는 행을 재시도 행보다 먼저 집는다. 한 버전의 객체 삭제가 계속 실패해도 기한이 더 늦은 다른 버전의 정리를 막지 않는다.
+   * <p>처음 정리하는 행을 먼저 집고, 재시도 대상 중에는 마지막 선점 시각이 가장 오래된 행을 집는다.
    */
   private Optional<Claim> claimDue() {
     return jdbc.sql(
@@ -88,7 +88,7 @@ public class WorkflowVersionPurge {
                   AND delete_after <= statement_timestamp()
                   AND (delete_started_at IS NULL
                        OR delete_started_at <= statement_timestamp() - make_interval(secs => :retrySeconds))
-                ORDER BY (delete_started_at IS NOT NULL), delete_after, id
+                ORDER BY delete_started_at NULLS FIRST, delete_after, id
                 LIMIT 1
                 FOR UPDATE SKIP LOCKED
             )
