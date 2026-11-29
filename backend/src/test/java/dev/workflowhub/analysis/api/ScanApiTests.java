@@ -867,19 +867,25 @@ class ScanApiTests {
     expireVersion(stuck, "2 minutes");
     expireVersion(later, "1 minute");
 
-    // 기한이 먼저인 버전의 결과 객체 삭제가 실패하면 이번 실행은 멈춘다.
+    // 기한이 먼저인 버전의 결과 객체 삭제가 실패해도 같은 실행이 다음 버전을 정리한다.
     purge.purgeDue();
     assertThat(purged(stuck)).isFalse();
-    assertThat(purged(later)).isFalse();
+    assertThat(purged(later)).isTrue();
 
     // 재시도 간격이 실행 간격보다 짧아 실패한 버전이 바로 다시 대상이 되어도, 처음 정리하는 버전을 먼저 처리한다.
+    UploadedVersion fresh = uploadWorkflow(OWNER, "k-purge-fresh");
+    deleteVersion(fresh);
+    expireVersion(fresh, "1 minute");
     jdbc.sql(
             "UPDATE workflow_hub.workflow_versions SET delete_started_at = clock_timestamp() - interval '1 hour' WHERE id = :id")
         .param("id", UUID.fromString(stuck.versionId()))
         .update();
+    store.deleteCalls.set(0);
     purge.purgeDue();
-    assertThat(purged(later)).isTrue();
+    assertThat(purged(fresh)).isTrue();
     assertThat(purged(stuck)).isFalse();
+    // fresh 원본 1회, 재시도한 stuck의 거부된 결과 객체 1회. 이번 실행에서 실패한 stuck을 다시 집지 않는다.
+    assertThat(store.deleteCalls.get()).isEqualTo(2);
 
     UploadedVersion retry = uploadWorkflow(OWNER, "k-purge-retry");
     deleteVersion(retry);
@@ -910,6 +916,64 @@ class ScanApiTests {
     purge.purgeDue();
     assertThat(purged(stuck)).isTrue();
     assertThat(store.objects()).isEmpty();
+  }
+
+  @Test
+  void purgeStopsTheRunAfterConsecutiveFailuresDuringAnS3Outage() throws Exception {
+    UploadedVersion[] due = {
+      uploadWorkflow(OWNER, "k-outage-1"),
+      uploadWorkflow(OWNER, "k-outage-2"),
+      uploadWorkflow(OWNER, "k-outage-3")
+    };
+    for (UploadedVersion v : due) {
+      deleteVersion(v);
+      expireVersion(v, "1 minute");
+    }
+    // S3에 닿지 못하면(시간 초과 등) 첫 호출에서 멈춰 스케줄러를 S3 호출 제한 한 번 이상 붙잡지 않는다.
+    store.deleteUnavailable = true;
+    store.deleteCalls.set(0);
+    purge.purgeDue();
+    assertThat(store.deleteCalls.get()).isEqualTo(1);
+
+    // 객체 거부가 이어지면 연속 실패 한도에서 멈춘다. 앞 실행에서 선점한 버전은 재시도 간격 전이라 나머지 두 버전만 시도한다.
+    store.deleteUnavailable = false;
+    store.failDeletes = true;
+    store.deleteCalls.set(0);
+    purge.purgeDue();
+    assertThat(store.deleteCalls.get()).isEqualTo(2);
+    for (UploadedVersion v : due) {
+      assertThat(purged(v)).isFalse();
+    }
+  }
+
+  @Test
+  void purgeStopsTheRunAtTheTotalFailureLimitWhenFailuresAlternate() throws Exception {
+    UploadedVersion[] due = new UploadedVersion[6];
+    for (int i = 0; i < due.length; i++) {
+      due[i] = uploadWorkflow(OWNER, "k-alternate-" + i);
+      String key =
+          jdbc.sql("SELECT s3_object_key FROM workflow_hub.workflow_versions WHERE id = :id")
+              .param("id", UUID.fromString(due[i].versionId()))
+              .query(String.class)
+              .single();
+      // 기한 순서로 1·3·5번째 버전의 원본 삭제만 거부된다.
+      if (i % 2 == 0) {
+        store.failDeleteKeys.add(key);
+      }
+      deleteVersion(due[i]);
+      expireVersion(due[i], (60 - i) + " minutes");
+    }
+    store.deleteCalls.set(0);
+
+    // 실패·성공·실패·성공·실패에서 총 실패 한도(3)에 걸려 멈추고, 마지막 버전은 다음 실행으로 남는다.
+    purge.purgeDue();
+    assertThat(store.deleteCalls.get()).isEqualTo(5);
+    assertThat(purged(due[1])).isTrue();
+    assertThat(purged(due[3])).isTrue();
+    assertThat(purged(due[0])).isFalse();
+    assertThat(purged(due[2])).isFalse();
+    assertThat(purged(due[4])).isFalse();
+    assertThat(purged(due[5])).isFalse();
   }
 
   @Test

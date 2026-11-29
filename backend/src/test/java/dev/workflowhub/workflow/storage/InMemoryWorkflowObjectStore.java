@@ -13,6 +13,9 @@ public class InMemoryWorkflowObjectStore implements WorkflowObjectStore {
   public volatile boolean failDeletes;
   public volatile boolean failSizes;
 
+  /** 저장소에 닿지 못한 삭제 실패(시간 초과 등)를 흉내 낸다. */
+  public volatile boolean deleteUnavailable;
+
   /** 이 키의 삭제만 실패시킨다. */
   public final Set<String> failDeleteKeys = ConcurrentHashMap.newKeySet();
 
@@ -66,6 +69,10 @@ public class InMemoryWorkflowObjectStore implements WorkflowObjectStore {
   @Override
   public void delete(String key) {
     deleteCalls.incrementAndGet();
+    if (deleteUnavailable) {
+      throw new ObjectStoreUnavailableException(
+          "simulated S3 outage", new IllegalStateException("timeout"));
+    }
     if (failDeletes || failDeleteKeys.contains(key)) {
       throw new IllegalStateException("simulated delete failure");
     }
@@ -82,6 +89,7 @@ public class InMemoryWorkflowObjectStore implements WorkflowObjectStore {
     failDeletes = false;
     failSizes = false;
     failDeleteKeys.clear();
+    deleteUnavailable = false;
     deleteCalls.set(0);
     afterSize = null;
     afterPut = null;
