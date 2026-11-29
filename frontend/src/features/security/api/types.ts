@@ -1,0 +1,160 @@
+/**
+ * Response shapes of the security scan API, as defined in
+ * docs/SCAN_API_CONTRACT.md (#39) and implemented by PR #58 (`ScanModels`).
+ * The report card shapes follow the worker's `serviceReportSchema`.
+ */
+
+export type ExecutionStatus =
+  'queued' | 'running' | 'completed' | 'failed' | 'timed_out' | 'cancelled';
+
+export type AnalysisCoverage =
+  'checked' | 'partial' | 'unsupported' | 'unknown';
+
+/** Null while the scan has no result yet (queued, running, or ended without one). */
+export type ScanVersions = {
+  contractVersion: string;
+  inspectionVersion: string;
+  assessmentVersion: string;
+  engineVersion: string;
+  rulesVersion: string;
+  adapterVersion: string;
+};
+
+/** Only on completed scans. */
+export type ScanSummary = {
+  headline: string;
+  analysisStatus: 'complete' | 'review_required' | 'failed';
+  findingCount: number;
+  highRiskFindingCount: number;
+  observationCount: number;
+  analysisGapCount: number;
+  sinkReachableGapCount: number;
+  environmentCheckCount: number;
+  securityReviewRequired: boolean;
+};
+
+export type ScanError = {
+  /** Worker or backend code such as `hash_mismatch`; unknown codes must be tolerated. */
+  code: string;
+  /** English server text. Not shown to the user; the UI maps `code` to Korean. */
+  message: string;
+  retryable: boolean;
+};
+
+export type ScanRun = {
+  scanRunId: string;
+  workflowId: string;
+  workflowVersionId: string;
+  versionLabel: string;
+  /** SHA-256 of the exact bytes that were scanned. */
+  inputSha256: string;
+  versions: ScanVersions | null;
+  executionStatus: ExecutionStatus;
+  analysisCoverage: AnalysisCoverage;
+  /**
+   * Not displayed in this screen (#59): there is no policy engine yet, and
+   * `advisoryDecision: "allow"` would read as a safety verdict.
+   */
+  policy: {
+    evaluationStatus: string;
+    decision: string | null;
+    advisoryDecision: string | null;
+  };
+  publicationStatus: string;
+  llm: { status: 'not_requested' | 'generated' | 'failed' };
+  summary: ScanSummary | null;
+  reportAvailable: boolean;
+  error: ScanError | null;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+};
+
+/** Known structural location only; node names and values are never included. */
+export type ReportLocation = {
+  nodeKey: string | null;
+  pointer: string;
+};
+
+export type FindingCard = {
+  id: string;
+  location: ReportLocation;
+  severity: 'info' | 'low' | 'medium' | 'high';
+  claim: 'configuration' | 'candidate' | 'supported_path';
+  title: string;
+  explanation: string;
+  action: string;
+  evidence: { location: ReportLocation; explanation: string }[];
+  omittedEvidence: number;
+  remediation: {
+    id: string;
+    automatic: boolean;
+    label: string;
+    conditions: string[];
+  }[];
+  omittedRemediation: number;
+};
+
+/** An analysis gap, an environment check or a scope note. */
+export type DiagnosticCard = {
+  id: string;
+  location: ReportLocation;
+  code: string;
+  title: string;
+  explanation: string;
+  action: string;
+};
+
+type Counts = {
+  findings: number;
+  observations: number;
+  analysisGaps: number;
+  environmentChecks: number;
+  scopeNotes: number;
+};
+
+export type ServiceReport = {
+  headline: string;
+  explanation: string;
+  analysisStatus: 'complete' | 'review_required' | 'failed';
+  findings: FindingCard[];
+  observations: FindingCard[];
+  analysisGaps: DiagnosticCard[];
+  environmentChecks: DiagnosticCard[];
+  scopeNotes: DiagnosticCard[];
+  /** Totals before the lists were cut for size; `omitted` is what was left out. */
+  counts: Counts;
+  omitted: Counts;
+  truncated: boolean;
+};
+
+export type ScanReport = {
+  scanRunId: string;
+  workflowId: string;
+  workflowVersionId: string;
+  versionLabel: string;
+  inputSha256: string;
+  versions: ScanVersions | null;
+  serviceReport: ServiceReport;
+};
+
+/** The four calls this screen needs. The mock and the real client share it. */
+export type ScanApi = {
+  requestScan(
+    workflowId: string,
+    versionId: string,
+    idempotencyKey: string,
+  ): Promise<ScanRun>;
+  /** Null when this version has never been scanned. */
+  getLatestScan(workflowId: string, versionId: string): Promise<ScanRun | null>;
+  getScan(
+    workflowId: string,
+    versionId: string,
+    scanRunId: string,
+  ): Promise<ScanRun>;
+  getScanReport(
+    workflowId: string,
+    versionId: string,
+    scanRunId: string,
+  ): Promise<ScanReport>;
+};

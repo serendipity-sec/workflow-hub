@@ -1,0 +1,86 @@
+import type { ScanRun } from '../api/types';
+
+/**
+ * What the screen shows for a scan (docs/SCAN_API_CONTRACT.md, truth table 4.3).
+ * Zero findings is only reported when the scan completed AND covered everything
+ * it supports; anything less is `partial`, so a gap can never read as "nothing
+ * found".
+ */
+export type ScanViewKind =
+  | 'none'
+  | 'queued'
+  | 'running'
+  | 'zero_findings'
+  | 'findings'
+  | 'partial'
+  | 'failed'
+  | 'timed_out'
+  | 'cancelled';
+
+export function classifyScan(run: ScanRun | null): ScanViewKind {
+  if (!run) return 'none';
+  switch (run.executionStatus) {
+    case 'queued':
+      return 'queued';
+    case 'running':
+      return 'running';
+    case 'failed':
+      return 'failed';
+    case 'timed_out':
+      return 'timed_out';
+    case 'cancelled':
+      return 'cancelled';
+    case 'completed': {
+      const { summary } = run;
+      // A completed scan without a summary or with any gap is never "zero".
+      if (
+        run.analysisCoverage !== 'checked' ||
+        !summary ||
+        summary.analysisGapCount > 0
+      ) {
+        return 'partial';
+      }
+      return summary.findingCount > 0 ? 'findings' : 'zero_findings';
+    }
+  }
+}
+
+/** Keep polling only while the scan can still change. */
+export function shouldPoll(run: ScanRun | null): boolean {
+  const kind = classifyScan(run);
+  return kind === 'queued' || kind === 'running';
+}
+
+/** A new scan can be requested when there is none or the last one ended. */
+export function canRequestScan(run: ScanRun | null): boolean {
+  return !shouldPoll(run);
+}
+
+/** Short Korean label per kind. None of them states that the workflow is safe. */
+export const SCAN_VIEW_LABEL: Record<ScanViewKind, string> = {
+  none: '아직 검사하지 않았습니다',
+  queued: '검사 대기 중',
+  running: '검사 중',
+  zero_findings: '지원 범위에서 탐지된 위험 후보 없음',
+  findings: '위험 후보가 있습니다',
+  partial: '일부만 분석했습니다',
+  failed: '검사에 실패했습니다',
+  timed_out: '검사 시간이 초과되었습니다',
+  cancelled: '검사가 취소되었습니다',
+};
+
+export type FileMatch = 'same' | 'different' | 'unknown';
+
+/**
+ * Whether the scan covered the file this version has now. `unknown` when the
+ * version has no recorded hash (versions registered before #29).
+ */
+export function compareFileHash(
+  scannedSha256: string,
+  versionSha256: string | null,
+): FileMatch {
+  if (!versionSha256) return 'unknown';
+  return scannedSha256.toLowerCase() === versionSha256.toLowerCase()
+    ? 'same'
+    : 'different';
+}

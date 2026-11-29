@@ -1,0 +1,95 @@
+/* Security scan panel. Colours come from the design tokens in app/styles.css. */
+.scan-panel {
+  display: grid;
+  gap: 14px;
+}
+.scan-panel h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.scan-panel p {
+  margin: 0;
+}
+.scan-state {
+  display: grid;
+  gap: 10px;
+}
+.scan-label {
+  font-size: 1.05rem;
+  font-weight: 650;
+}
+.scan-error {
+  color: var(--danger);
+}
+.scan-counts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin: 0;
+}
+.scan-counts div {
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border-radius: var(--r-sm);
+}
+.scan-counts dt {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.scan-counts dd {
+  margin: 2px 0 0;
+  font-size: 1.25rem;
+  font-weight: 650;
+}
+.scan-report {
+  display: grid;
+  gap: 18px;
+}
+.scan-section h3 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+.scan-cards {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.scan-card {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+.scan-card p {
+  margin: 0;
+}
+.scan-card-title {
+  font-weight: 650;
+}
+.scan-card-where {
+  overflow-wrap: anywhere;
+}
+.scan-severity {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-pill);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.scan-severity-high {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+@media (max-width: 480px) {
+  .scan-counts {
+    grid-template-columns: 1fr;
+  }
+}
