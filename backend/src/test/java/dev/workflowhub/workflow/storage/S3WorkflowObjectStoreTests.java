@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import software.amazon.awssdk.core.ResponseBytes;
+import software.amazon.awssdk.core.exception.ApiCallTimeoutException;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
@@ -113,5 +114,26 @@ class S3WorkflowObjectStoreTests {
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("WORKFLOW_BUCKET");
     verifyNoInteractions(s3);
+  }
+
+  @Test
+  void reportsUnreachableS3SeparatelyFromAnObjectSpecificDeleteRejection() {
+    var store = new S3WorkflowObjectStore(s3, "test-bucket");
+
+    when(s3.deleteObject(any(DeleteObjectRequest.class)))
+        .thenThrow(ApiCallTimeoutException.builder().message("timeout").build());
+    assertThatThrownBy(() -> store.delete("k1"))
+        .isInstanceOf(ObjectStoreUnavailableException.class);
+
+    when(s3.deleteObject(any(DeleteObjectRequest.class)))
+        .thenThrow(S3Exception.builder().statusCode(503).message("slow down").build());
+    assertThatThrownBy(() -> store.delete("k2"))
+        .isInstanceOf(ObjectStoreUnavailableException.class);
+
+    when(s3.deleteObject(any(DeleteObjectRequest.class)))
+        .thenThrow(S3Exception.builder().statusCode(403).message("denied").build());
+    assertThatThrownBy(() -> store.delete("k3"))
+        .isInstanceOf(S3Exception.class)
+        .isNotInstanceOf(ObjectStoreUnavailableException.class);
   }
 }
