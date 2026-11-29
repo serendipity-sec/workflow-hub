@@ -62,12 +62,12 @@ public class ScanController {
   @Operation(
       summary = "워크플로 버전 보안 검사 요청",
       description =
-          "소유한 워크플로 버전의 비동기 보안 검사를 요청하고 SQS 작업을 발행한다. 같은 버전에 이미 진행 중인 검사가 있거나 해시가 없으면 409, 파일이 검사 파일 크기 한도(SCAN_MAX_FILE_BYTES, 기본 262144바이트 = 256 KiB)를 초과하면 422로 거절한다. 202는 서버가 실행을 저장해 보존하고 처리한다는 뜻이며 SQS 발행 완료를 보장하지 않는다. 발행 결과를 알 수 없는 실패(시간 초과 등)이면 실행을 queued로 두고 202를 돌려주며, 회수기가 같은 attemptId로 다시 발행한다(오래 시작되지 않으면 timed_out). SQS가 발행을 명확히 거부하면 실행을 failed(scan_dispatch_failed)로 마감하고 503을 돌려준다. 같은 Idempotency-Key 재전송은 보존된 실행을 같은 scanRunId로 돌려주되, 최초 요청이 아직 첫 발행 결과를 기다리는 동안에는 503을 돌려준다(잠시 뒤 같은 키로 재시도).")
+          "소유한 워크플로 버전의 비동기 보안 검사를 요청하고 SQS 작업을 발행한다. 같은 버전에 이미 진행 중인 검사가 있거나 해시가 없으면 409, 파일이 검사 파일 크기 한도(SCAN_MAX_FILE_BYTES, 기본 262144바이트 = 256 KiB)를 초과하면 422로 거절한다. 202는 서버가 실행을 저장해 보존하고 처리한다는 뜻이며 SQS 발행 완료를 보장하지 않는다. 발행 결과를 알 수 없는 실패(시간 초과 등)이면 실행을 queued로 두고 202를 돌려주며, 회수기가 같은 attemptId로 다시 발행한다(오래 시작되지 않으면 timed_out). SQS가 발행을 명확히 거부하면 실행을 failed(scan_dispatch_failed)로 마감하고 503을 돌려준다. 같은 Idempotency-Key 재전송은 키가 유지된 실행(발행 성공·결과 불명·회수기 인계)을 같은 scanRunId로 돌려주고, 최초 요청이 아직 첫 발행 호출을 마치지 않았으면 503을 돌려준다(잠시 뒤 같은 키로 재시도). 명확한 거부로 failed 처리된 실행은 키가 해제되므로, 그 뒤 같은 키로 요청하면 새 scanRunId의 검사가 만들어진다.")
   @ApiResponses({
     @ApiResponse(
         responseCode = "202",
         description =
-            "검사 실행을 저장해 보존했다. 발행 결과를 알 수 없으면 회수기가 다시 발행한다. 첫 발행 결과가 정해진 뒤의 동일 Idempotency-Key 재전송도 같은 scanRunId로 이 응답을 받는다",
+            "검사 실행을 저장해 보존했다. 발행 결과를 알 수 없으면 회수기가 다시 발행한다. 키가 유지된 실행에 대한 동일 Idempotency-Key 재전송도 같은 scanRunId로 이 응답을 받는다. 명확한 거부로 키가 해제된 뒤 같은 키로 요청하면 새 scanRunId로 이 응답을 받는다",
         content =
             @Content(
                 schema = @Schema(implementation = ScanRunResponse.class),

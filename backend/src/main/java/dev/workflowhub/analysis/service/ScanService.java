@@ -78,18 +78,23 @@ public class ScanService {
     UUID workflowId = parseId(workflowIdRaw, ScanException::versionNotFound);
     UUID versionId = parseId(versionIdRaw, ScanException::versionNotFound);
 
-    CreationOutcome outcome;
-    try {
-      outcome =
-          transactions.execute(
-              status -> createOrReplayScan(owner, workflowId, versionId, idempotencyKey));
-    } catch (DuplicateKeyException e) {
-      // 서로 다른 워크플로로 동시에 같은 Idempotency-Key가 들어오면 충돌로 변환한다.
-      if (idempotencyKey != null) {
+    CreationOutcome outcome = null;
+    // 동시에 만들어진 같은 키가 그사이 거부 처리로 해제됐으면 새 요청으로 한 번 더 처리한다.
+    for (int round = 0; round < 2 && outcome == null; round++) {
+      try {
+        outcome =
+            transactions.execute(
+                status -> createOrReplayScan(owner, workflowId, versionId, idempotencyKey));
+      } catch (DuplicateKeyException e) {
+        // 서로 다른 워크플로로 동시에 같은 Idempotency-Key가 들어오면 충돌로 변환한다.
+        if (idempotencyKey == null) {
+          throw e;
+        }
         outcome = resolveConcurrentIdempotency(owner, versionId, idempotencyKey);
-      } else {
-        throw e;
       }
+    }
+    if (outcome == null) {
+      throw ScanException.dispatchUnavailable();
     }
     if (outcome.message() == null) {
       log.info(
@@ -110,6 +115,7 @@ public class ScanService {
           versionId,
           message.scanRunId(),
           message.taskId());
+      markRequestDispatchFinished(message);
       return readPreservedRun(message.scanRunId());
     }
     if (dispatched == ScanTaskDispatcher.Outcome.REJECTED) {
@@ -137,7 +143,33 @@ public class ScanService {
         message.scanRunId(),
         message.taskId(),
         message.attemptId());
-    return outcome.view();
+    // 발행 확인 기록이 실패했어도 같은 키 재전송이 503을 받지 않게 최초 호출 완료를 남긴다.
+    markRequestDispatchFinished(message);
+    // 발행을 기다리는 사이 삭제가 실행을 취소했을 수 있으므로 최신 상태를 다시 읽는다.
+    return readPreservedRun(message.scanRunId());
+  }
+
+  /**
+   * 끝난 최초 발행 호출(발행 성공 또는 결과 불명)을 기록한다. 같은 키 재전송은 이 기록 뒤로는 503 대신 보존된 실행을 받는다. 기록에 실패하면 회수기가 발행을
+   * 넘겨받을 때까지 재전송이 503을 받을 뿐 실행은 그대로 처리된다.
+   */
+  private void markRequestDispatchFinished(ScanTaskMessage message) {
+    try {
+      jdbc.sql(
+              """
+              UPDATE workflow_hub.analysis_job_attempts
+              SET request_dispatch_finished_at = clock_timestamp()
+              WHERE id = :attemptId AND request_dispatch_finished_at IS NULL
+              """)
+          .param("attemptId", message.attemptId())
+          .update();
+    } catch (RuntimeException e) {
+      log.error(
+          "event=analysis.scan.dispatch_finish_mark_failed scanRunId={} attemptId={}",
+          message.scanRunId(),
+          message.attemptId(),
+          e);
+    }
   }
 
   public ScanPage listScans(
@@ -363,38 +395,9 @@ public class ScanService {
             .orElseThrow(ScanException::versionNotFound);
 
     if (idempotencyKey != null) {
-      var existing =
-          jdbc.sql(
-                  """
-                  SELECT workflow_version_id, scan_run_id
-                  FROM workflow_hub.scan_request_idempotency_keys
-                  WHERE owner_id = :owner AND idempotency_key = :key
-                  """)
-              .param("owner", owner)
-              .param("key", idempotencyKey)
-              .query(
-                  (rs, index) ->
-                      new IdempotencyRow(
-                          rs.getObject("workflow_version_id", UUID.class),
-                          rs.getObject("scan_run_id", UUID.class)))
-              .optional();
-      if (existing.isPresent()) {
-        if (!existing.get().workflowVersionId().equals(versionId)) {
-          throw ScanException.idempotencyConflict();
-        }
-        rejectIfFirstDispatchPending(existing.get().scanRunId());
-        ScanRunView existingRun =
-            jdbc.sql(
-                    """
-                    SELECT s.*, v.version AS version_label
-                    FROM workflow_hub.scan_runs s
-                    JOIN workflow_hub.workflow_versions v ON v.id = s.workflow_version_id
-                    WHERE s.id = :scanRunId
-                    """)
-                .param("scanRunId", existing.get().scanRunId())
-                .query(ScanService::mapScanRun)
-                .single();
-        return new CreationOutcome(existingRun, null);
+      Optional<ScanRunView> replayed = replayByKey(owner, versionId, idempotencyKey);
+      if (replayed.isPresent()) {
+        return new CreationOutcome(replayed.get(), null);
       }
     }
 
@@ -532,31 +535,66 @@ public class ScanService {
 
   private CreationOutcome resolveConcurrentIdempotency(
       String owner, UUID versionId, String idempotencyKey) {
-    var existing =
-        jdbc.sql(
-                """
-                SELECT workflow_version_id, scan_run_id
-                FROM workflow_hub.scan_request_idempotency_keys
-                WHERE owner_id = :owner AND idempotency_key = :key
-                """)
-            .param("owner", owner)
-            .param("key", idempotencyKey)
-            .query(
-                (rs, index) ->
-                    new IdempotencyRow(
-                        rs.getObject("workflow_version_id", UUID.class),
-                        rs.getObject("scan_run_id", UUID.class)))
-            .optional();
-    if (existing.isEmpty() || !existing.get().workflowVersionId().equals(versionId)) {
+    Optional<IdempotencyRow> existing = readIdempotencyKey(owner, idempotencyKey);
+    if (existing.isPresent() && !existing.get().workflowVersionId().equals(versionId)) {
       throw ScanException.idempotencyConflict();
     }
-    rejectIfFirstDispatchPending(existing.get().scanRunId());
-    return new CreationOutcome(readScanRunById(existing.get().scanRunId()), null);
+    Optional<ScanRunView> replayed =
+        transactions.execute(status -> replayByKey(owner, versionId, idempotencyKey));
+    // 키가 그사이 해제됐으면 null을 돌려 새 요청으로 다시 처리하게 한다.
+    return replayed == null || replayed.isEmpty()
+        ? null
+        : new CreationOutcome(replayed.get(), null);
   }
 
   /**
-   * 최초 요청이 아직 첫 발행 결과를 기다리는 실행(시도 1이 queued이고 발행이 확인되지 않았으며 회수기가 넘겨받지 않음)은 곧 failed로 마감될 수 있으므로, 같은
-   * 키 재전송에 202 대신 재시도 가능한 503을 준다. 실행은 지우지 않으므로 다시 요청하면 결과가 정해진 뒤의 상태를 받는다.
+   * 같은 키 재전송을 처리한다. 키가 없거나 해제됐으면 빈 값을 돌려 새 요청으로 처리하게 한다. 트랜잭션 안에서 호출한다.
+   *
+   * <p>최초 요청의 거부 처리는 작업 행을 잠근 채 실행을 failed로 바꾸고 키를 지운다. 그래서 작업 행을 잠근 뒤 별도 문장으로 키와 발행 상태를 다시 읽어, 해제된
+   * 키로 이전 실행을 202로 돌려주지 않는다.
+   */
+  private Optional<ScanRunView> replayByKey(String owner, UUID versionId, String idempotencyKey) {
+    Optional<IdempotencyRow> existing = readIdempotencyKey(owner, idempotencyKey);
+    if (existing.isEmpty()) {
+      return Optional.empty();
+    }
+    if (!existing.get().workflowVersionId().equals(versionId)) {
+      throw ScanException.idempotencyConflict();
+    }
+    UUID scanRunId = existing.get().scanRunId();
+    jdbc.sql("SELECT id FROM workflow_hub.analysis_jobs WHERE scan_run_id = :scanRunId FOR UPDATE")
+        .param("scanRunId", scanRunId)
+        .query(UUID.class)
+        .optional();
+    Optional<IdempotencyRow> current = readIdempotencyKey(owner, idempotencyKey);
+    if (current.isEmpty() || !current.get().scanRunId().equals(scanRunId)) {
+      return Optional.empty();
+    }
+    rejectIfFirstDispatchPending(scanRunId);
+    return Optional.of(readScanRunById(scanRunId));
+  }
+
+  private Optional<IdempotencyRow> readIdempotencyKey(String owner, String idempotencyKey) {
+    return jdbc.sql(
+            """
+            SELECT workflow_version_id, scan_run_id
+            FROM workflow_hub.scan_request_idempotency_keys
+            WHERE owner_id = :owner AND idempotency_key = :key
+            """)
+        .param("owner", owner)
+        .param("key", idempotencyKey)
+        .query(
+            (rs, index) ->
+                new IdempotencyRow(
+                    rs.getObject("workflow_version_id", UUID.class),
+                    rs.getObject("scan_run_id", UUID.class)))
+        .optional();
+  }
+
+  /**
+   * 최초 요청이 아직 첫 발행 호출을 마치지 않은 실행(시도 1이 queued이고, 발행이 확인되지 않았고, 결과 불명으로 끝났다는 기록도 없고, 회수기가 넘겨받지도 않음)은
+   * 곧 failed로 마감될 수 있으므로, 같은 키 재전송에 202 대신 재시도 가능한 503을 준다. 실행은 지우지 않으므로 다시 요청하면 결과가 정해진 뒤의 상태를
+   * 받는다.
    */
   private void rejectIfFirstDispatchPending(UUID scanRunId) {
     boolean pending =
@@ -572,6 +610,7 @@ public class ScanService {
                           AND j.attempt_number = 1
                           AND a.status = 'queued'
                           AND a.dispatched_at IS NULL
+                          AND a.request_dispatch_finished_at IS NULL
                           AND a.dispatch_attempted_at = a.created_at)
                     """)
                 .param("scanRunId", scanRunId)

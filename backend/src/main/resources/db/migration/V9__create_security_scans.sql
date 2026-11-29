@@ -157,6 +157,8 @@ CREATE TABLE workflow_hub.analysis_job_attempts (
     -- 시도를 만들 때 created_at과 같은 값으로 기록하므로, 더 크면 회수기가 다시 발행을 시도한 것이다.
     dispatch_attempted_at timestamptz NOT NULL DEFAULT clock_timestamp(),
     dispatched_at timestamptz,
+    -- 최초 검사 요청의 발행 호출이 성공 또는 결과 불명으로 끝난 시각. 이 값이 있으면 그 요청은 더 이상 실행을 failed로 마감하지 않는다.
+    request_dispatch_finished_at timestamptz,
     created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
     CONSTRAINT analysis_job_attempts_job_number_unique UNIQUE (job_id, attempt_number)
 );

@@ -43,6 +43,7 @@ public class ScanLeaseRecovery {
         AND j.lease_expires_at IS NOT NULL
         AND j.lease_expires_at <= statement_timestamp())
        OR (j.status = 'queued'
+        AND a.status = 'queued'
         AND j.updated_at <= statement_timestamp() - make_interval(secs => :queuedTimeoutSeconds)
         AND ((a.dispatched_at IS NOT NULL
               AND a.dispatched_at <= statement_timestamp() - make_interval(secs => :queuedTimeoutSeconds))
@@ -190,15 +191,35 @@ public class ScanLeaseRecovery {
       return Optional.of(redispatchCurrentAttempt(job));
     }
 
-    jdbc.sql(
-            """
-            UPDATE workflow_hub.analysis_job_attempts
-            SET status = 'expired', lease_expires_at = NULL, finished_at = :now
-            WHERE id = :attemptId
-            """)
-        .param("now", now)
-        .param("attemptId", job.currentAttemptId())
-        .update();
+    // 시도 행은 잠그지 않았으므로 발행 확인이 그사이 커밋됐을 수 있다. 만료 조건을 갱신 시점에 다시 평가하고, 더는 만료 대상이 아니면 건너뛴다.
+    int expiredRows =
+        jdbc.sql(
+                """
+                UPDATE workflow_hub.analysis_job_attempts a
+                SET status = 'expired', lease_expires_at = NULL, finished_at = :now
+                WHERE a.id = :attemptId
+                  AND (:jobStatus = 'running'
+                       OR (a.status = 'queued'
+                           AND ((a.dispatched_at IS NOT NULL
+                                 AND a.dispatched_at <= statement_timestamp() - make_interval(secs => :queuedTimeoutSeconds))
+                                OR (a.dispatched_at IS NULL
+                                    AND a.dispatch_attempted_at > a.created_at
+                                    AND a.dispatch_attempted_at <= statement_timestamp() - make_interval(secs => :dispatchRetrySeconds)))))
+                """)
+            .param("now", now)
+            .param("attemptId", job.currentAttemptId())
+            .param("jobStatus", job.jobStatus())
+            .param("queuedTimeoutSeconds", seconds(queuedTimeout))
+            .param("dispatchRetrySeconds", seconds(dispatchRetryDelay))
+            .update();
+    if (expiredRows == 0) {
+      log.info(
+          "event=analysis.lease_recovery.expiry_skipped taskId={} attemptId={}",
+          job.taskId(),
+          job.currentAttemptId());
+      // 같은 행을 다시 집지 않도록 이번 실행을 멈춘다. 다음 실행은 최신 상태로 후보를 다시 고른다.
+      return Optional.empty();
+    }
 
     if (job.attemptNumber() < job.maxAttempts()) {
       UUID nextAttemptId = UUID.randomUUID();
@@ -326,14 +347,19 @@ public class ScanLeaseRecovery {
    * 상태와 updated_at은 바꾸지 않으므로 미수신 제한 시간은 그대로 흐른다.
    */
   private RecoveryAction redispatchCurrentAttempt(CandidateJob job) {
-    jdbc.sql(
-            """
-            UPDATE workflow_hub.analysis_job_attempts
-            SET dispatch_attempted_at = clock_timestamp()
-            WHERE id = :attemptId
-            """)
-        .param("attemptId", job.currentAttemptId())
-        .update();
+    int claimed =
+        jdbc.sql(
+                """
+                UPDATE workflow_hub.analysis_job_attempts
+                SET dispatch_attempted_at = clock_timestamp()
+                WHERE id = :attemptId AND status = 'queued' AND dispatched_at IS NULL
+                """)
+            .param("attemptId", job.currentAttemptId())
+            .update();
+    if (claimed == 0) {
+      // 그사이 발행 확인이 커밋됐다.
+      return new RecoveryAction(null);
+    }
     log.warn(
         "event=analysis.lease_recovery.redispatched taskId={} scanRunId={} attemptId={} attemptNumber={}",
         job.taskId(),
