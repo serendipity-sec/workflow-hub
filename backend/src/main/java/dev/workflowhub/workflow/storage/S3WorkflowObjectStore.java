@@ -1,6 +1,7 @@
 package dev.workflowhub.workflow.storage;
 
 import java.util.OptionalLong;
+import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
@@ -62,8 +63,21 @@ public class S3WorkflowObjectStore implements WorkflowObjectStore {
     }
   }
 
+  /**
+   * 시간 초과·연결 끊김(클라이언트 측 실패)과 5xx는 S3에 닿지 못한 실패로 보고 {@link ObjectStoreUnavailableException}으로 바꾼다.
+   * 4xx는 그 객체만 거부된 응답이므로 그대로 던진다.
+   */
   @Override
   public void delete(String key) {
-    s3.deleteObject(DeleteObjectRequest.builder().bucket(bucket).key(key).build());
+    try {
+      s3.deleteObject(DeleteObjectRequest.builder().bucket(bucket).key(key).build());
+    } catch (SdkClientException e) {
+      throw new ObjectStoreUnavailableException("S3 could not be reached", e);
+    } catch (S3Exception e) {
+      if (e.statusCode() >= 500) {
+        throw new ObjectStoreUnavailableException("S3 returned a server error", e);
+      }
+      throw e;
+    }
   }
 }
