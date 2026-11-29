@@ -615,21 +615,23 @@ class WorkerTaskApiTests {
     mvc.perform(get(workerBase(task) + "/file").header("Authorization", "Bearer " + PRIMARY_TOKEN))
         .andExpect(status().isOk());
     jdbc.sql(
-            "UPDATE workflow_hub.analysis_job_attempts SET lease_expires_at = clock_timestamp() + interval '1 second' WHERE id = :id")
+            "UPDATE workflow_hub.analysis_job_attempts SET lease_expires_at = clock_timestamp() + interval '60 seconds' WHERE id = :id")
         .param("id", task.attemptId())
         .update();
 
-    // 잠금을 쥔 트랜잭션은 행을 바꾸지 않고 끝나므로 PostgreSQL이 잠긴 행을 다시 평가하지 않는다.
+    // 잠금을 쥔 트랜잭션은 작업 행을 바꾸지 않으므로 PostgreSQL이 잠긴 작업 행을 다시 평가하지 않는다. 잠금 전에 시도 행과 시각을 읽는 구현이면
+    // 대기 전의 유효한 임대를 보고 연장(200)한다.
     MvcResult result =
         whileJobLocked(
             task.taskId(),
             () -> {
-              try {
-                Thread.sleep(1_500);
-              } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException(e);
-              }
+              // heartbeat가 잠금을 기다리기 시작한 뒤에도 임대는 아직 유효하다.
+              assertThat(leaseValid(task.attemptId())).isTrue();
+              // 잠금을 쥔 채 임대를 만료시킨 뒤 놓아, heartbeat가 대기 중 만료된 임대를 연장하지 않는지 확인한다.
+              jdbc.sql(
+                      "UPDATE workflow_hub.analysis_job_attempts SET lease_expires_at = clock_timestamp() - interval '1 second' WHERE id = :id")
+                  .param("id", task.attemptId())
+                  .update();
             },
             () ->
                 mvc.perform(
@@ -704,6 +706,14 @@ class WorkerTaskApiTests {
       Thread.sleep(20);
     }
     throw new AssertionError("no session waited on the lock held by backend PID " + blockingPid);
+  }
+
+  private boolean leaseValid(UUID attemptId) {
+    return jdbc.sql(
+            "SELECT lease_expires_at > clock_timestamp() FROM workflow_hub.analysis_job_attempts WHERE id = :id")
+        .param("id", attemptId)
+        .query(Boolean.class)
+        .single();
   }
 
   private String attemptStatus(UUID attemptId) {

@@ -867,13 +867,17 @@ class ScanApiTests {
     expireVersion(stuck, "2 minutes");
     expireVersion(later, "1 minute");
 
+    String laterKey = versionObjectKey(later);
     // 기한이 먼저인 버전의 결과 객체 삭제가 실패해도 같은 실행이 다음 버전을 정리한다.
+    store.deleteLog.clear();
     purge.purgeDue();
     assertThat(purged(stuck)).isFalse();
     assertThat(purged(later)).isTrue();
+    assertThat(store.deleteLog).containsExactly(stuckReportKey, laterKey);
 
     // 재시도 간격이 실행 간격보다 짧아 실패한 버전이 바로 다시 대상이 되어도, 처음 정리하는 버전을 먼저 처리한다.
     UploadedVersion fresh = uploadWorkflow(OWNER, "k-purge-fresh");
+    String freshKey = versionObjectKey(fresh);
     deleteVersion(fresh);
     expireVersion(fresh, "1 minute");
     jdbc.sql(
@@ -881,13 +885,16 @@ class ScanApiTests {
         .param("id", UUID.fromString(stuck.versionId()))
         .update();
     store.deleteCalls.set(0);
+    store.deleteLog.clear();
     purge.purgeDue();
     assertThat(purged(fresh)).isTrue();
     assertThat(purged(stuck)).isFalse();
-    // fresh 원본 1회, 재시도한 stuck의 거부된 결과 객체 1회. 이번 실행에서 실패한 stuck을 다시 집지 않는다.
+    // 처음 정리하는 fresh의 원본을 먼저 지우고, 재시도한 stuck은 거부된 결과 객체에서 멈춘다. 이번 실행에서 stuck을 다시 집지 않는다.
+    assertThat(store.deleteLog).containsExactly(freshKey, stuckReportKey);
     assertThat(store.deleteCalls.get()).isEqualTo(2);
 
     UploadedVersion retry = uploadWorkflow(OWNER, "k-purge-retry");
+    String retryKey = versionObjectKey(retry);
     deleteVersion(retry);
     expireVersion(retry, "1 minute");
     jdbc.sql(
@@ -903,9 +910,11 @@ class ScanApiTests {
         .update();
 
     // 둘 다 재시도 대상이면 삭제 기한보다 이전 선점 시각이 오래된 버전이 먼저 정리된다.
+    store.deleteLog.clear();
     purge.purgeDue();
     assertThat(purged(retry)).isTrue();
     assertThat(purged(stuck)).isFalse();
+    assertThat(store.deleteLog).containsExactly(retryKey, stuckReportKey);
 
     // 원인이 사라지면 재시도에서 마저 정리한다.
     store.failDeleteKeys.clear();
@@ -923,7 +932,8 @@ class ScanApiTests {
     UploadedVersion[] due = {
       uploadWorkflow(OWNER, "k-outage-1"),
       uploadWorkflow(OWNER, "k-outage-2"),
-      uploadWorkflow(OWNER, "k-outage-3")
+      uploadWorkflow(OWNER, "k-outage-3"),
+      uploadWorkflow(OWNER, "k-outage-4")
     };
     for (UploadedVersion v : due) {
       deleteVersion(v);
@@ -935,12 +945,13 @@ class ScanApiTests {
     purge.purgeDue();
     assertThat(store.deleteCalls.get()).isEqualTo(1);
 
-    // 객체 거부가 이어지면 연속 실패 한도에서 멈춘다. 앞 실행에서 선점한 버전은 재시도 간격 전이라 나머지 두 버전만 시도한다.
+    // 객체 거부가 이어지면 연속 실패 한도(2)에서 멈춘다. 앞 실행에서 선점한 버전을 빼도 적격 버전이 세 개 남지만 세 번째는 선점하지 않는다.
     store.deleteUnavailable = false;
     store.failDeletes = true;
     store.deleteCalls.set(0);
     purge.purgeDue();
     assertThat(store.deleteCalls.get()).isEqualTo(2);
+    assertThat(claimed(due[3])).isFalse();
     for (UploadedVersion v : due) {
       assertThat(purged(v)).isFalse();
     }
@@ -977,6 +988,38 @@ class ScanApiTests {
   }
 
   @Test
+  void deferredVersionsResumeWithoutDelayButRetriesFollowTheRealLastClaim() throws Exception {
+    UploadedVersion older = uploadWorkflow(OWNER, "k-order-older");
+    UploadedVersion deferred = uploadWorkflow(OWNER, "k-order-deferred");
+    String olderKey = versionObjectKey(older);
+    String deferredKey = versionObjectKey(deferred);
+    for (UploadedVersion v : new UploadedVersion[] {older, deferred}) {
+      deleteVersion(v);
+      expireVersion(v, "1 hour");
+    }
+    // older는 20분 전에 선점됐다가 실패한 재시도 대상, deferred는 1분 전에 선점돼 한도로 미룬 버전이다.
+    jdbc.sql(
+            """
+            UPDATE workflow_hub.workflow_versions
+            SET delete_started_at = CASE WHEN id = :olderId
+                    THEN clock_timestamp() - interval '20 minutes'
+                    ELSE clock_timestamp() - interval '1 minute' END,
+                purge_deferred = (id = :deferredId)
+            WHERE id IN (:olderId, :deferredId)
+            """)
+        .param("olderId", UUID.fromString(older.versionId()))
+        .param("deferredId", UUID.fromString(deferred.versionId()))
+        .update();
+
+    // 미룬 버전은 재시도 간격 전이어도 이어받지만, 선점 시각이 더 오래된 재시도 버전보다 앞서지 않는다.
+    store.deleteLog.clear();
+    purge.purgeDue();
+    assertThat(store.deleteLog).containsExactly(olderKey, deferredKey);
+    assertThat(purged(older)).isTrue();
+    assertThat(purged(deferred)).isTrue();
+  }
+
+  @Test
   void purgeLimitsDeleteCallsPerRunAndResumesFromRecordedProgress() throws Exception {
     UploadedVersion target = uploadWorkflow(OWNER, "k-purge-budget");
     UUID versionId = UUID.fromString(target.versionId());
@@ -1008,9 +1051,14 @@ class ScanApiTests {
     assertThat(store.deleteCalls.get()).isEqualTo(200);
     assertThat(purged(target)).isFalse();
     assertThat(remainingScanKeys(versionId)).isEqualTo(50L);
+    // 미룬 버전은 마지막 선점 시각을 앞당기지 않고 표시만 남겨, 재시도 정렬이 실제 선점 시각을 따른다.
     assertThat(
             jdbc.sql(
-                    "SELECT delete_started_at IS NOT NULL FROM workflow_hub.workflow_versions WHERE id = :id")
+                    """
+                    SELECT purge_deferred
+                       AND delete_started_at > clock_timestamp() - interval '1 minute'
+                    FROM workflow_hub.workflow_versions WHERE id = :id
+                    """)
                 .param("id", versionId)
                 .query(Boolean.class)
                 .single())
@@ -1038,6 +1086,21 @@ class ScanApiTests {
         .param("ago", ago)
         .param("id", UUID.fromString(v.versionId()))
         .update();
+  }
+
+  private boolean claimed(UploadedVersion v) {
+    return jdbc.sql(
+            "SELECT delete_started_at IS NOT NULL FROM workflow_hub.workflow_versions WHERE id = :id")
+        .param("id", UUID.fromString(v.versionId()))
+        .query(Boolean.class)
+        .single();
+  }
+
+  private String versionObjectKey(UploadedVersion v) {
+    return jdbc.sql("SELECT s3_object_key FROM workflow_hub.workflow_versions WHERE id = :id")
+        .param("id", UUID.fromString(v.versionId()))
+        .query(String.class)
+        .single();
   }
 
   private boolean purged(UploadedVersion v) {

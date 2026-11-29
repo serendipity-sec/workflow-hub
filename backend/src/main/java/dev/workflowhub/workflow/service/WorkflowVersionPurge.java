@@ -110,7 +110,8 @@ public class WorkflowVersionPurge {
    * 기한이 지났고 아직 정리하지 않은 행을 한 건 선점해 삭제 시작을 표시한다. 이전 시도가 실패했거나 중단된 행은 재시도 간격이 지나야 다시 집는다. 복구와 같은 행을 두고
    * 겹치면 복구가 끝나기를 기다리지 않고 건너뛴다.
    *
-   * <p>처음 정리하는 행을 먼저 집고, 재시도 대상 중에는 마지막 선점 시각이 가장 오래된 행을 집는다.
+   * <p>처음 정리하는 행을 먼저 집고, 재시도 대상 중에는 마지막 선점 시각이 가장 오래된 행을 집는다. 삭제 호출 한도로 미룬 행(purge_deferred)은 재시도
+   * 간격 없이 이어받되, 정렬은 실제 마지막 선점 시각을 따른다.
    */
   private Optional<Claim> claimDue(OffsetDateTime runStartedAt) {
     // 이번 실행에서 이미 선점한 행은 재시도 간격과 관계없이 다시 집지 않는다.
@@ -122,23 +123,27 @@ public class WorkflowVersionPurge {
                 WHERE deleted_at IS NOT NULL AND purged_at IS NULL
                   AND delete_after <= statement_timestamp()
                   AND (delete_started_at IS NULL
-                       OR (delete_started_at <= statement_timestamp() - make_interval(secs => :retrySeconds)
+                       OR ((purge_deferred
+                            OR delete_started_at <= statement_timestamp() - make_interval(secs => :retrySeconds))
                            AND delete_started_at < :runStartedAt))
                 ORDER BY delete_started_at NULLS FIRST, delete_after, id
                 LIMIT 1
                 FOR UPDATE SKIP LOCKED
             )
             UPDATE workflow_hub.workflow_versions v
-            SET delete_started_at = clock_timestamp()
+            SET delete_started_at = clock_timestamp(), purge_deferred = false
             FROM due
             WHERE v.id = due.id
-            RETURNING v.id, v.s3_object_key
+            RETURNING v.id, v.s3_object_key, v.delete_started_at
             """)
         .param("retrySeconds", retryDelay.toMillis() / 1000.0)
         .param("runStartedAt", runStartedAt)
         .query(
             (row, index) ->
-                new Claim(row.getObject("id", UUID.class), row.getString("s3_object_key")))
+                new Claim(
+                    row.getObject("id", UUID.class),
+                    row.getString("s3_object_key"),
+                    row.getObject("delete_started_at", OffsetDateTime.class)))
         .optional();
   }
 
@@ -194,16 +199,19 @@ public class WorkflowVersionPurge {
     return new PurgeResult(calls, Outcome.PURGED);
   }
 
-  /** 한도에 걸려 남은 객체가 있는 버전을 다음 실행이 곧바로 이어받게 한다. 삭제 시작 표시는 유지해 복구를 계속 거절하고, 시각만 재시도 간격만큼 앞당긴다. */
+  /**
+   * 한도에 걸려 남은 객체가 있는 버전을 다음 실행이 곧바로 이어받게 한다. 삭제 시작 표시와 마지막 선점 시각은 그대로 둬 복구를 계속 거절하고, 재시도 정렬도 실제 선점
+   * 시각을 따르게 한다.
+   */
   private void deferRemaining(Claim claim, int calls) {
     jdbc.sql(
             """
             UPDATE workflow_hub.workflow_versions
-            SET delete_started_at = clock_timestamp() - make_interval(secs => :retrySeconds)
-            WHERE id = :id AND purged_at IS NULL
+            SET purge_deferred = true
+            WHERE id = :id AND purged_at IS NULL AND delete_started_at = :claimedAt
             """)
-        .param("retrySeconds", retryDelay.toMillis() / 1000.0)
         .param("id", claim.versionId())
+        .param("claimedAt", claim.claimedAt())
         .update();
     log.info(
         "event=workflow.version_purge.deferred versionId={} deleteCalls={}",
@@ -268,6 +276,7 @@ public class WorkflowVersionPurge {
                 UPDATE workflow_hub.workflow_versions
                 SET purged_at = clock_timestamp(),
                     delete_started_at = coalesce(delete_started_at, clock_timestamp()),
+                    purge_deferred = false,
                     s3_object_key = NULL, content_sha256 = NULL, size_bytes = NULL
                 WHERE id = :id AND deleted_at IS NOT NULL AND purged_at IS NULL
                 """)
@@ -298,7 +307,8 @@ public class WorkflowVersionPurge {
         .update();
   }
 
-  private record Claim(UUID versionId, String objectKey) {}
+  /** claimedAt은 이번 선점이 기록한 delete_started_at이다. 다른 인스턴스가 다시 선점한 행에 이 실행의 상태를 남기지 않는 데 쓴다. */
+  private record Claim(UUID versionId, String objectKey, OffsetDateTime claimedAt) {}
 
   private record ScanObjects(UUID scanRunId, String serviceReportKey, String assessmentKey) {}
 

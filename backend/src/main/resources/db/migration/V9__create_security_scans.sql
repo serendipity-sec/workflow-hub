@@ -181,3 +181,10 @@ CREATE TABLE workflow_hub.scan_request_idempotency_keys (
 
 CREATE INDEX scan_request_idempotency_keys_scan_run_idx
     ON workflow_hub.scan_request_idempotency_keys (scan_run_id);
+
+-- 버전 purge가 실행당 S3 삭제 호출 한도에 걸려 남은 검사 결과 객체를 다음 실행으로 미룬 버전.
+-- 마지막 선점 시각(delete_started_at)은 그대로 두고, 이 표시가 있으면 재시도 간격 없이 다음 실행이 이어받는다.
+ALTER TABLE workflow_hub.workflow_versions
+    ADD COLUMN purge_deferred boolean NOT NULL DEFAULT false,
+    ADD CONSTRAINT workflow_versions_purge_deferred_claimed
+        CHECK (NOT purge_deferred OR (delete_started_at IS NOT NULL AND purged_at IS NULL));
