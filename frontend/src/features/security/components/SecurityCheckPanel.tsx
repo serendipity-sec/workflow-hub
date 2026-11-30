@@ -79,7 +79,13 @@ function ScanPanel({
         <ErrorState message={describeScanError(state.error)} onRetry={retry} />
       )}
       {state.phase === 'ready' && (
-        <ScanState workflowId={workflowId} version={version} run={run} />
+        <ScanState
+          // A new scan starts with its report closed.
+          key={run?.scanRunId ?? 'none'}
+          workflowId={workflowId}
+          version={version}
+          run={run}
+        />
       )}
 
       {hashMissing && state.phase === 'ready' && (
@@ -127,6 +133,13 @@ function ScanState({
   const fileMatch = compareFileHash(run.inputSha256, version.sha256);
   // Only a scan that produced a result says anything about the file.
   const hasResult = run.summary !== null;
+  // Say "no AI explanation" only when the server reports that none was requested.
+  const meta = [
+    hasResult && run.llm.status === 'not_requested' ? 'AI 설명 미사용' : null,
+    run.finishedAt
+      ? `${formatDateTime(run.finishedAt)} ${hasResult ? '검사' : '종료'}`
+      : null,
+  ].filter((part): part is string => part !== null);
 
   return (
     <div className="scan-state">
@@ -197,14 +210,7 @@ function ScanState({
         </p>
       )}
 
-      {(hasResult || run.finishedAt) && (
-        <p className="muted">
-          {hasResult && 'AI 설명 미사용'}
-          {hasResult && run.finishedAt && ' · '}
-          {run.finishedAt &&
-            `${formatDateTime(run.finishedAt)} ${hasResult ? '검사' : '종료'}`}
-        </p>
-      )}
+      {meta.length > 0 && <p className="muted">{meta.join(' · ')}</p>}
 
       {run.reportAvailable && (
         <>
