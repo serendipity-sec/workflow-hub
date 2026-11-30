@@ -2,6 +2,7 @@ package dev.workflowhub.analysis.service;
 
 import dev.workflowhub.analysis.queue.ScanTaskMessage;
 import jakarta.annotation.PreDestroy;
+import java.util.concurrent.RejectedExecutionException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
@@ -57,9 +58,11 @@ class ScanAutoDispatcher {
   private void submit(ScanTaskMessage message) {
     try {
       executor.execute(() -> dispatch(message));
-    } catch (RuntimeException e) {
-      // 풀 포화(RejectedExecutionException)를 포함한다.
+    } catch (RejectedExecutionException e) {
+      // 풀 포화는 예상한 상황이다. 회수기가 재발행 간격 뒤 보낸다.
       logDeferred(message, e);
+    } catch (RuntimeException e) {
+      logFailed(message, e);
     }
   }
 
@@ -91,13 +94,23 @@ class ScanAutoDispatcher {
             outcome);
       }
     } catch (RuntimeException e) {
-      logDeferred(message, e);
+      // 시도 상태 조회 실패 등 예상하지 못한 오류다. 실행은 queued로 남아 회수기가 다시 보낸다.
+      logFailed(message, e);
     }
   }
 
   private void logDeferred(ScanTaskMessage message, RuntimeException e) {
     log.warn(
         "event=analysis.auto_scan.dispatch_deferred scanRunId={} taskId={} attemptId={}",
+        message.scanRunId(),
+        message.taskId(),
+        message.attemptId(),
+        e);
+  }
+
+  private void logFailed(ScanTaskMessage message, RuntimeException e) {
+    log.error(
+        "event=analysis.auto_scan.dispatch_failed scanRunId={} taskId={} attemptId={}",
         message.scanRunId(),
         message.taskId(),
         message.attemptId(),

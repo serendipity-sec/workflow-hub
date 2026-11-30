@@ -23,20 +23,24 @@ public class InMemoryScanTaskQueue implements ScanTaskQueue {
 
   @Override
   public void enqueue(ScanTaskMessage message) {
-    enqueueAttempts.incrementAndGet();
-    Runnable hook = beforeEnqueue;
-    beforeEnqueue = null;
-    if (hook != null) {
-      hook.run();
+    // 실패 플래그를 읽은 뒤에 센다. 카운터를 보고 플래그를 바꾸는 테스트가 판정 전에 끼어들지 못하게 한다.
+    try {
+      Runnable hook = beforeEnqueue;
+      beforeEnqueue = null;
+      if (hook != null) {
+        hook.run();
+      }
+      if (rejectEnqueue) {
+        throw new ScanDispatchRejectedException(
+            "simulated SQS rejection", new IllegalStateException("rejected"));
+      }
+      if (failEnqueue) {
+        throw new IllegalStateException("simulated SQS dispatch failure");
+      }
+      messages.add(message);
+    } finally {
+      enqueueAttempts.incrementAndGet();
     }
-    if (rejectEnqueue) {
-      throw new ScanDispatchRejectedException(
-          "simulated SQS rejection", new IllegalStateException("rejected"));
-    }
-    if (failEnqueue) {
-      throw new IllegalStateException("simulated SQS dispatch failure");
-    }
-    messages.add(message);
   }
 
   public List<ScanTaskMessage> messages() {

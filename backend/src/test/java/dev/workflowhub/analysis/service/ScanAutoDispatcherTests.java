@@ -14,6 +14,7 @@ import dev.workflowhub.analysis.queue.ScanTaskMessage;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,15 +41,17 @@ class ScanAutoDispatcherTests {
   }
 
   @Test
-  void dispatchesOnlyAfterCommitOnADedicatedThread() {
+  void dispatchesOnlyAfterCommitOnADedicatedThread() throws Exception {
     ScanTaskMessage message = message();
     AtomicInteger threads = new AtomicInteger();
+    CountDownLatch answered = new CountDownLatch(1);
     when(dispatcher.dispatch(any(), eq("auto_scan")))
         .thenAnswer(
             invocation -> {
               if (Thread.currentThread().getName().startsWith("scan-auto-dispatch-")) {
                 threads.incrementAndGet();
               }
+              answered.countDown();
               return ScanTaskDispatcher.Outcome.SENT;
             });
 
@@ -58,6 +61,8 @@ class ScanAutoDispatcherTests {
     commit();
 
     verify(dispatcher, timeout(5000)).dispatch(message, "auto_scan");
+    // Mockito는 Answer 실행 전에 호출을 기록하므로 Answer가 끝난 뒤 카운터를 확인한다.
+    assertThat(answered.await(5, TimeUnit.SECONDS)).isTrue();
     assertThat(threads.get()).isEqualTo(1);
   }
 
