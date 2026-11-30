@@ -49,7 +49,9 @@ public class ScanService {
   private final WorkflowObjectStore store;
   private final JsonMapper mapper;
   private final long maxFileBytes;
-  private final int maxAttempts;
+  private final ScanRunInserter inserter;
+  private final String currentEngineVersion;
+  private final String currentRulesVersion;
 
   public ScanService(
       JdbcClient jdbc,
@@ -58,10 +60,11 @@ public class ScanService {
       WorkflowObjectStore store,
       JsonMapper mapper,
       @Value("${app.analysis.max-file-bytes}") long maxFileBytes,
-      @Value("${app.analysis.max-attempts}") int maxAttempts) {
-    if (maxFileBytes <= 0 || maxAttempts < 1) {
-      throw new IllegalArgumentException(
-          "SCAN_MAX_FILE_BYTES and SCAN_MAX_ATTEMPTS must be positive");
+      ScanRunInserter inserter,
+      @Value("${app.analysis.current-engine-version:}") String currentEngineVersion,
+      @Value("${app.analysis.current-rules-version:}") String currentRulesVersion) {
+    if (maxFileBytes <= 0) {
+      throw new IllegalArgumentException("SCAN_MAX_FILE_BYTES must be positive");
     }
     this.jdbc = jdbc;
     this.transactions = transactions;
@@ -69,7 +72,10 @@ public class ScanService {
     this.store = store;
     this.mapper = mapper;
     this.maxFileBytes = maxFileBytes;
-    this.maxAttempts = maxAttempts;
+    this.inserter = inserter;
+    // 환경변수 주입 시 붙는 앞뒤 공백 때문에 모든 결과가 outdated가 되지 않게 한 번 정리한다.
+    this.currentEngineVersion = currentEngineVersion == null ? null : currentEngineVersion.strip();
+    this.currentRulesVersion = currentRulesVersion == null ? null : currentRulesVersion.strip();
   }
 
   public ScanRunView requestScan(
@@ -195,7 +201,7 @@ public class ScanService {
               .param("cursorId", decoded.id());
     }
 
-    List<Optional<ScanRunView>> versionRows = query.query(ScanService::mapAliveVersionScan).list();
+    List<Optional<ScanRunView>> versionRows = query.query(this::mapAliveVersionScan).list();
     if (versionRows.isEmpty()) {
       throw ScanException.versionNotFound();
     }
@@ -215,7 +221,7 @@ public class ScanService {
     UUID versionId = parseId(versionIdRaw, ScanException::versionNotFound);
 
     return aliveVersionScans(owner, workflowId, versionId, "", "LIMIT 1")
-        .query(ScanService::mapAliveVersionScan)
+        .query(this::mapAliveVersionScan)
         .optional()
         .orElseThrow(ScanException::versionNotFound);
   }
@@ -269,7 +275,7 @@ public class ScanService {
         .param("owner", owner)
         .param("versionId", versionId)
         .param("scanRunId", scanRunId)
-        .query(ScanService::mapScanRun)
+        .query(this::mapScanRun)
         .optional()
         .orElseThrow(ScanException::scanRunNotFound);
   }
@@ -428,60 +434,10 @@ public class ScanService {
     }
 
     OffsetDateTime now = databaseNow();
-    UUID scanRunId = UUID.randomUUID();
-    UUID taskId = UUID.randomUUID();
-    UUID attemptId = UUID.randomUUID();
-
-    jdbc.sql(
-            """
-            INSERT INTO workflow_hub.scan_runs (
-                id, workflow_id, workflow_version_id, input_sha256, size_bytes,
-                execution_status, analysis_coverage, policy_evaluation_status,
-                publication_status, llm_status, created_at)
-            VALUES (
-                :id, :workflowId, :versionId, :sha256, :sizeBytes,
-                'queued', 'unknown', 'not_applicable',
-                'private', 'not_requested', :now)
-            """)
-        .param("id", scanRunId)
-        .param("workflowId", workflowId)
-        .param("versionId", versionId)
-        .param("sha256", version.contentSha256())
-        .param("sizeBytes", version.sizeBytes())
-        .param("now", now)
-        .update();
-
-    jdbc.sql(
-            """
-            INSERT INTO workflow_hub.analysis_jobs (
-                id, scan_run_id, workflow_version_id, input_sha256, size_bytes,
-                status, current_attempt_id, attempt_number, max_attempts,
-                created_at, updated_at)
-            VALUES (
-                :taskId, :scanRunId, :versionId, :sha256, :sizeBytes,
-                'queued', :attemptId, 1, :maxAttempts,
-                :now, :now)
-            """)
-        .param("taskId", taskId)
-        .param("scanRunId", scanRunId)
-        .param("versionId", versionId)
-        .param("sha256", version.contentSha256())
-        .param("sizeBytes", version.sizeBytes())
-        .param("attemptId", attemptId)
-        .param("maxAttempts", maxAttempts)
-        .param("now", now)
-        .update();
-
-    jdbc.sql(
-            """
-            INSERT INTO workflow_hub.analysis_job_attempts (
-                id, job_id, attempt_number, status, created_at, dispatch_attempted_at)
-            VALUES (:attemptId, :taskId, 1, 'queued', :now, :now)
-            """)
-        .param("attemptId", attemptId)
-        .param("taskId", taskId)
-        .param("now", now)
-        .update();
+    ScanTaskMessage message =
+        inserter.insertQueued(
+            workflowId, versionId, version.contentSha256(), version.sizeBytes(), now);
+    UUID scanRunId = message.scanRunId();
 
     if (idempotencyKey != null) {
       jdbc.sql(
@@ -508,7 +464,9 @@ public class ScanService {
             version.contentSha256(),
             null,
             "queued",
+            null,
             "unknown",
+            ScanFreshness.UNKNOWN,
             new ScanPolicy("not_applicable", null, null),
             "private",
             new ScanLlm("not_requested"),
@@ -518,18 +476,6 @@ public class ScanService {
             now.toInstant(),
             null,
             null);
-    ScanTaskMessage message =
-        new ScanTaskMessage(
-            ScanModels.CONTRACT_VERSION,
-            taskId,
-            attemptId,
-            scanRunId,
-            versionId,
-            version.contentSha256(),
-            version.sizeBytes(),
-            1,
-            maxAttempts,
-            now.toInstant());
     return new CreationOutcome(view, message);
   }
 
@@ -640,7 +586,7 @@ public class ScanService {
             WHERE s.id = :scanRunId
             """)
         .param("scanRunId", scanRunId)
-        .query(ScanService::mapScanRun)
+        .query(this::mapScanRun)
         .single();
   }
 
@@ -788,21 +734,21 @@ public class ScanService {
   }
 
   /** 검사 이력이 없는 살아 있는 버전 행(LEFT JOIN의 NULL 검사 열)은 빈 값으로 매핑한다. */
-  private static Optional<ScanRunView> mapAliveVersionScan(ResultSet rs, int index)
-      throws SQLException {
+  private Optional<ScanRunView> mapAliveVersionScan(ResultSet rs, int index) throws SQLException {
     if (rs.getObject("id") == null) {
       return Optional.empty();
     }
     return Optional.of(mapScanRun(rs, index));
   }
 
-  private static ScanRunView mapScanRun(ResultSet rs, int index) throws SQLException {
+  private ScanRunView mapScanRun(ResultSet rs, int index) throws SQLException {
     ScanVersions versions = mapVersions(rs);
     ScanSummary summary = mapSummary(rs);
     ScanError error = mapError(rs);
     OffsetDateTime createdAt = rs.getObject("created_at", OffsetDateTime.class);
     OffsetDateTime startedAt = rs.getObject("started_at", OffsetDateTime.class);
     OffsetDateTime finishedAt = rs.getObject("finished_at", OffsetDateTime.class);
+    String executionStatus = rs.getString("execution_status");
     return new ScanRunView(
         rs.getObject("id", UUID.class),
         rs.getObject("workflow_id", UUID.class),
@@ -810,8 +756,15 @@ public class ScanService {
         rs.getString("version_label"),
         rs.getString("input_sha256"),
         versions,
-        rs.getString("execution_status"),
+        executionStatus,
+        rs.getString("skip_reason"),
         rs.getString("analysis_coverage"),
+        ScanFreshness.evaluate(
+            executionStatus,
+            rs.getString("engine_version"),
+            rs.getString("rules_version"),
+            currentEngineVersion,
+            currentRulesVersion),
         new ScanPolicy(
             rs.getString("policy_evaluation_status"),
             rs.getString("policy_decision"),

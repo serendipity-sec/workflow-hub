@@ -1,8 +1,8 @@
 # 보안 검사 입력·출력·상태 API 계약
 
-> 상태: [#39](https://github.com/serendipity-sec/workflow-hub/issues/39)에서 합의하고 [#57](https://github.com/serendipity-sec/workflow-hub/issues/57)에서 백엔드 HTTP API·DB(V9)·워커 내부 API·임대 회수를 구현한 공통 API 계약.
+> 상태: [#39](https://github.com/serendipity-sec/workflow-hub/issues/39)에서 합의하고 [#57](https://github.com/serendipity-sec/workflow-hub/issues/57)에서 백엔드 HTTP API·DB(V9)·워커 내부 API·임대 회수를 구현하고, [#62](https://github.com/serendipity-sec/workflow-hub/issues/62)에서 등록 시 자동 검사·검사 미수행(`skipped`, V10)·결과 최신 여부(`freshness`)를 추가한 공통 API 계약.
 >
-> 구현된 HTTP API의 단일 기준은 백엔드 컨트롤러의 OpenAPI 어노테이션(`/swagger-ui.html`, `/v3/api-docs`)이며 본 문서를 함께 동기화한다. 실제 AWS SQS/S3/Lambda 연동, 프론트엔드 검사 화면, 워커 Lambda 어댑터, 자동 검사 트리거, 온디맨드 LLM 설명 생성 API, 사용자 수동 취소 API, 버전 간 보안 비교 API는 별도 후속 이슈에서 진행한다.
+> 구현된 HTTP API의 단일 기준은 백엔드 컨트롤러의 OpenAPI 어노테이션(`/swagger-ui.html`, `/v3/api-docs`)이며 본 문서를 함께 동기화한다. 실제 AWS SQS/S3/Lambda 연동, 프론트엔드 검사 화면, 워커 Lambda 어댑터, 온디맨드 LLM 설명 생성 API, 사용자 수동 취소 API, 버전 간 보안 비교 API는 별도 후속 이슈에서 진행한다.
 
 ## 1. 목적과 범위
 
@@ -65,6 +65,12 @@ sequenceDiagram
     end
 ```
 
+- **자동 검사 시작 경로 (#62)**: 위 흐름은 사용자가 검사 버튼을 눌러 시작하는 수동 요청 기준이다. `POST /api/workflows`(v1 업로드)와 MINOR/MAJOR 버전 등록은 새 버전 행을 넣는 트랜잭션 안에서 `common/events`의 `WorkflowVersionRegisteredEvent`를 발행한다. workflow 도메인은 analysis 도메인을 직접 참조하지 않으며(`WorkflowDeletionEvent`와 같은 방식), analysis의 동기 리스너 `ScanAutoStartListener`가 같은 트랜잭션에서 `ScanRun`(+`AnalysisJob`, 시도 1)을 `queued`로 만든다. `ScanRun` 생성이 실패하면 등록도 실패한다.
+  - SQS 발행은 커밋 후 analysis 전용 실행기(스레드 4, 큐 200)로 넘겨 수행하므로 등록 응답 `201`은 SQS 호출을 기다리지 않는다.
+  - SQS 거부(4xx)·타임아웃·연결 실패·실행기 포화 모두 등록 응답 `201`을 바꾸지 않는다. 실행은 `queued`로 남고 `ScanLeaseRecovery`가 `SCAN_DISPATCH_RETRY_DELAY` 뒤 같은 `attemptId`로 다시 발행한다(시도가 소진되면 기존 규칙대로 `timed_out`). SQS 장애 중에는 실행기 대기가 재발행 간격보다 길어질 수 있으므로, 실행기는 보내기 직전에 그 시도가 아직 확인되지 않은 첫 발행인지(회수기가 재발행하거나 다음 시도로 넘기지 않았는지) 다시 확인하고 아니면 보내지 않는다. 5.1절의 "첫 발행 명확 거부 → `failed` + `503`" 규칙은 수동 요청에만 적용하며 자동 검사에는 적용하지 않는다.
+  - 파일 크기가 검사 한도(`SCAN_MAX_FILE_BYTES`)를 넘으면 `queued` 실행을 만들지 않고 `skipped` 행을 바로 남긴다(3.4절). 등록 응답은 그대로 `201`이다.
+  - 같은 `Idempotency-Key`로 등록을 재요청(replay)하면 기존 버전만 반환하고 검사를 새로 만들지 않는다. 자동 검사가 `queued`/`running`인 동안 같은 버전의 수동 요청은 기존처럼 `409 SCAN_ALREADY_IN_PROGRESS`다.
+  - 이 기능 이전에 등록된 버전, 다운로드 직전, 오래된 결과(`freshness: outdated`), 파생 버전은 자동 검사하지 않는다. 필요하면 소유자가 수동 검사 API(5.1절)로 다시 검사한다.
 - **네트워크 경계**: Worker Lambda는 인터넷 출구(NAT Gateway)가 없는 Private Subnet에 배치하고, 백엔드 EC2의 VPC Private IP로만 `/internal/worker/v1/**`를 호출한다.
 - **동시성 보호**: 단일 백엔드(`t3.micro`) 메모리·네트워크 보호를 위해 Lambda 동시 실행 상한(Reserved Concurrency, 권장 2~3)을 설정한다.
 - **실행 환경 독립성**: 추후 EC2/ECS 상시 워커(Pull)로 전환하더라도 작업 식별자, `GET /file`, `POST /heartbeat`, `PUT /result` 계약은 그대로 유지한다.
@@ -134,7 +140,11 @@ sequenceDiagram
 
 현재 백엔드 업로드 한도(`5 MiB` / 깊이 64 / 노드 300 / 연결 1,500)와 워커 정적 분석 한도(`256 KiB` / 깊이 32 / 노드 128 / 연결 128)는 다르다.
 
-- **파일 크기 초과 (`size_bytes > SCAN_MAX_FILE_BYTES`, 기본 `262144`)**: 검사 요청(`POST .../scans`) 시 백엔드가 `422 SCAN_FILE_TOO_LARGE`로 즉시 거절하고 `ScanRun`을 생성하지 않는다.
+- **파일 크기 초과 (`size_bytes > SCAN_MAX_FILE_BYTES`, 기본 `262144`)**: 판정 기준은 수동·자동 검사가 같고 경로별 결과만 다르다.
+  - **수동 검사(`POST .../scans`)**: 백엔드가 `422 SCAN_FILE_TOO_LARGE`로 즉시 거절하고 `ScanRun`을 생성하지 않는다.
+  - **자동 검사(등록 시)**: 업로드 한도(`5 MiB`) 이하이지만 검사 한도를 넘는 파일도 등록은 `201`이며, `executionStatus: "skipped"`, `skipReason: "file_too_large"`인 `ScanRun` 행을 남긴다. job·attempt 행과 SQS 발행은 없다.
+  - 검사 한도는 설정값이라 바뀔 수 있으므로 `skipped`는 버전의 속성이 아니라 "그때의 한도로 건너뜀"이라는 실행 기록이다. 한도를 올린 뒤 수동 검사하면 새 `ScanRun` 행이 생기며 기존 `skipped` 행은 그대로 남는다.
+  - 해시 미기록(`hash_missing`)은 `skipReason`에 없다. V6 이후 등록은 항상 해시를 계산하며, 해시 없는 기존 버전의 수동 검사는 3.3절대로 `409 VERSION_HASH_UNAVAILABLE`이다.
 - **워커 구조 한도 초과 (깊이 > 32, 노드 > 128, 연결 > 128)**: 워커가 분석 단계에서 감지하고 `outcome: "failed"`, `error: { "code": "depth_limit" | "graph_limit", "retryable": false }`로 제출한다(재시도 안 함).
 
 ---
@@ -147,18 +157,20 @@ sequenceDiagram
 
 | 축               | 필드                                          | 허용 값                                                                                                                         | 의미                                                                                                                                                                             |
 | :--------------- | :-------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **1. 검사 실행** | `executionStatus`                             | `queued`, `running`, `completed`, `failed`, `timed_out`, `cancelled`                                                            | 비동기 검사 프로세스가 어디까지 수행됐는가                                                                                                                                       |
+| **1. 검사 실행** | `executionStatus`                             | `queued`, `running`, `completed`, `failed`, `timed_out`, `cancelled`, `skipped`                                                 | 비동기 검사 프로세스가 어디까지 수행됐는가. `skipped`는 검사 한도 초과로 시작하지 않은 종료 상태(`skipReason` 참조)                                                              |
 | **2. 분석 범위** | `analysisCoverage`                            | `checked`, `partial`, `unsupported`, `unknown`                                                                                  | 지원 프로파일 안에서 어디까지 확인했고 어디가 미확인인가                                                                                                                         |
 | **3. 정책 판단** | `policy.evaluationStatus` / `policy.decision` | 처리 상태: `not_applicable`, `pending`, `completed`, `failed`<br/>판단 결과: `allow`, `review`, `block`, `inconclusive`, `null` | 서비스 정책 평가 처리 상태와 판단 결과. 1차 정책 엔진 미구현 단계에서는 `evaluationStatus: "not_applicable"`, `decision: null`이며 워커 참고 판정(`advisoryDecision`)과 구분한다 |
 | **4. 공개 상태** | `publicationStatus`                           | `private`, `submitted`, `published`, `withdrawn`                                                                                | 선택한 버전의 배포 상태. 1차 기본값은 `private`                                                                                                                                  |
 
+- **검사 미수행 (`skipped`, #62, V10)**: `scan_runs.skip_reason`(현재 값은 `file_too_large` 하나)은 `skipped`일 때만 값이 있고 그 외에는 `NULL`이며 DB CHECK로 강제한다. `skipped` 행은 `started_at = null`, `finished_at = created_at`, `analysisCoverage = unknown`, `summary = null`, `reportAvailable = false`이고 job·attempt 행이 없다.
 - **LLM 보조 설명 (`llm`)**: `status`는 `not_requested` · `generated` · `failed`를 사용한다. 1차 검사 시 Private Subnet Lambda는 외부 LLM을 호출하지 않으므로 검사 완료 시 기본값은 `not_requested`이며, 사용자가 원할 때 요청하는 온디맨드 생성 API는 후속 이슈에서 추가한다.
 
 ### 4.2 실행 상태 전이
 
 ```mermaid
 stateDiagram-v2
-    [*] --> queued: POST /scans (202)
+    [*] --> queued: POST /scans (202) 또는 버전 등록 시 자동 시작
+    [*] --> skipped: 버전 등록 시 size_bytes > SCAN_MAX_FILE_BYTES
     queued --> running: GET /file 수락
     queued --> cancelled: 워크플로/버전 삭제
     running --> completed: PUT /result (outcome=completed)
@@ -168,22 +180,27 @@ stateDiagram-v2
     running --> cancelled: 워크플로/버전 삭제
 ```
 
-- 종료 상태(`completed`, `failed`, `timed_out`, `cancelled`)에 도달한 `ScanRun`은 다른 상태로 전이하지 않는다.
+- 종료 상태(`completed`, `failed`, `timed_out`, `cancelled`, `skipped`)에 도달한 `ScanRun`은 다른 상태로 전이하지 않는다.
+- `skipped`는 생성과 동시에 종료 상태다. SQS로 발행하지 않고 `ScanLeaseRecovery` 대상이 아니며, "버전당 진행 중 검사 1건" 제약(`queued`/`running`)에 걸리지 않는다. 같은 버전에 수동 검사를 다시 요청하면 새 `ScanRun`이 생긴다.
 
 ### 4.3 프론트엔드 상태 구분 진리표
 
 프론트엔드는 아래 조합을 기준으로 **탐지 0건 · 위험 발견 · 부분 분석/미지원 · 분석 실패 · 시간 초과 · 진행 중**을 명확히 구분한다.
 
-| 화면 표시 구분                      | `executionStatus`    | `analysisCoverage`           | `summary.findingCount` | `summary.analysisGapCount`   | 화면 안내 원칙                                                                                   |
-| :---------------------------------- | :------------------- | :--------------------------- | :--------------------- | :--------------------------- | :----------------------------------------------------------------------------------------------- |
-| **대기 / 검사 중**                  | `queued` / `running` | `unknown`                    | `null`                 | `null`                       | 진행 표시 + 2~3초 간격 폴링 유지                                                                 |
-| **탐지 0건 (지원 범위 완료)**       | `completed`          | `checked`                    | `0`                    | `0`                          | "지원 범위 내 탐지 0건" 표시. 단, `environmentChecks` 확인 안내 및 전체 안전성 보증 문구 금지    |
-| **위험 후보 발견 (지원 범위 완료)** | `completed`          | `checked`                    | `>= 1`                 | `0`                          | `serviceReport.findings`의 위치·이유·조치 표시                                                   |
-| **부분 분석 / 미지원 항목 있음**    | `completed`          | `partial` 또는 `unsupported` | `>= 0`                 | `>= 1` (또는 도구 일부 실패) | `analysisGaps`와 생략 건수(`omitted`)를 반드시 함께 표시. 탐지 0건이어도 문제 없음으로 표시 금지 |
-| **분석 실패**                       | `failed`             | `unknown`                    | `null`                 | `null`                       | `error.code`와 사용자 안내 표시, 재검사 가능 여부 안내                                           |
-| **시간 초과**                       | `timed_out`          | `unknown`                    | `null`                 | `null`                       | 분석 시간 초과 또는 워커 응답 만료 안내, 재검사 버튼 제공                                        |
-| **취소됨**                          | `cancelled`          | `unknown`                    | `null`                 | `null`                       | 버전/워크플로 삭제 등으로 중단됨 표시                                                            |
+| 화면 표시 구분                      | `executionStatus`                                 | `analysisCoverage`           | `summary.findingCount` | `summary.analysisGapCount`   | 화면 안내 원칙                                                                                                                                                          |
+| :---------------------------------- | :------------------------------------------------ | :--------------------------- | :--------------------- | :--------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **대기 / 검사 중**                  | `queued` / `running`                              | `unknown`                    | `null`                 | `null`                       | 진행 표시 + 2~3초 간격 폴링 유지                                                                                                                                        |
+| **탐지 0건 (지원 범위 완료)**       | `completed`                                       | `checked`                    | `0`                    | `0`                          | "지원 범위 내 탐지 0건" 표시. 단, `environmentChecks` 확인 안내 및 전체 안전성 보증 문구 금지                                                                           |
+| **위험 후보 발견 (지원 범위 완료)** | `completed`                                       | `checked`                    | `>= 1`                 | `0`                          | `serviceReport.findings`의 위치·이유·조치 표시                                                                                                                          |
+| **부분 분석 / 미지원 항목 있음**    | `completed`                                       | `partial` 또는 `unsupported` | `>= 0`                 | `>= 1` (또는 도구 일부 실패) | `analysisGaps`와 생략 건수(`omitted`)를 반드시 함께 표시. 탐지 0건이어도 문제 없음으로 표시 금지                                                                        |
+| **분석 실패**                       | `failed`                                          | `unknown`                    | `null`                 | `null`                       | `error.code`와 사용자 안내 표시, 재검사 가능 여부 안내                                                                                                                  |
+| **시간 초과**                       | `timed_out`                                       | `unknown`                    | `null`                 | `null`                       | 분석 시간 초과 또는 워커 응답 만료 안내, 재검사 버튼 제공                                                                                                               |
+| **취소됨**                          | `cancelled`                                       | `unknown`                    | `null`                 | `null`                       | 버전/워크플로 삭제 등으로 중단됨 표시                                                                                                                                   |
+| **검사 전**                         | 이력 없음(`latest`의 `data: null`) 또는 `queued`  | `unknown`                    | `null`                 | `null`                       | 아직 결과가 없음. 이력 없음은 이 기능 이전 등록 버전일 수 있으며 수동 검사 버튼 제공. `queued`는 자동 검사 대기이므로 폴링 유지                                         |
+| **발행 실패**                       | `failed` (`error.code == "scan_dispatch_failed"`) | `unknown`                    | `null`                 | `null`                       | 수동 요청에서 SQS가 첫 발행을 명확히 거부해 마감된 경우(위 "분석 실패" 행의 한 경우). 재검사 버튼 제공. 자동 검사는 발행에 실패해도 `queued`로 남아 회수기가 재발행한다 |
+| **검사 불가**                       | `skipped`                                         | `unknown`                    | `null`                 | `null`                       | `skipReason`(`file_too_large`)으로 사유 안내. 리포트는 없으며 한도 이하로 줄이거나 한도 상향 후 수동 검사를 안내한다                                                    |
 
+- 위 표에서 "검사 전"·"발행 실패"·"검사 불가"는 서로 다른 화면 상태다. 기존 행의 정의는 바꾸지 않고, "발행 실패"는 "분석 실패"(`failed`)를 `error.code`로 세분한 행이다.
 - **매핑 규칙 (`worker` → `analysisCoverage`)**:
   - `executionStatus != "completed"` → `unknown`
   - `executionStatus == "completed"`이고 `assessment.status == "analyzed"`이며 `serviceReport.executionStatus == "completed"`이고 `serviceReport.counts.analysisGaps == 0` → `checked`
@@ -199,6 +216,7 @@ stateDiagram-v2
 ### 5.1 보안 검사 요청
 
 - `POST /api/workflows/{workflowId}/versions/{versionId}/scans`
+- **용도**: 소유자 수동 검사(재검사 포함)다. 새 버전 등록 시의 검사는 사용자 요청 없이 자동으로 시작된다(2.1절).
 - **헤더**:
   - `Authorization: Bearer <supabase-access-token>` (필수)
   - `Idempotency-Key: <string>` (선택, 최대 128자 — 네트워크 재시도 시 동일 `scanRunId` 반환용)
@@ -209,10 +227,10 @@ stateDiagram-v2
   - `401 UNAUTHORIZED`: 토큰 없음·유효하지 않음
   - `404 WORKFLOW_VERSION_NOT_FOUND`: 타인 소유·존재하지 않는 워크플로/버전·삭제된 항목·잘못된 UUID 또는 발행 중 삭제로 취소된 실행
   - `409 VERSION_HASH_UNAVAILABLE`: 대상 버전의 `content_sha256`이 기록되지 않음(`null`)
-  - `409 SCAN_ALREADY_IN_PROGRESS`: 같은 버전에 이미 `queued` 또는 `running` 상태인 검사가 있음. 오류 응답의 `details`에 진행 중인 `scanRunId`와 `executionStatus`를 함께 반환한다.
+  - `409 SCAN_ALREADY_IN_PROGRESS`: 같은 버전에 이미 `queued` 또는 `running` 상태인 검사(자동 검사 포함)가 있음. `skipped` 행은 진행 중 검사로 보지 않는다. 오류 응답의 `details`에 진행 중인 `scanRunId`와 `executionStatus`를 함께 반환한다.
   - `409 IDEMPOTENCY_KEY_CONFLICT`: 같은 `Idempotency-Key`를 다른 버전에 재사용함
-  - `422 SCAN_FILE_TOO_LARGE`: 원본 파일 크기가 검사 파일 크기 한도(`SCAN_MAX_FILE_BYTES`, 기본 256 KiB)를 초과함
-  - `503 SCAN_DISPATCH_UNAVAILABLE`의 두 경우
+  - `422 SCAN_FILE_TOO_LARGE`: 원본 파일 크기가 검사 파일 크기 한도(`SCAN_MAX_FILE_BYTES`, 기본 256 KiB)를 초과함. 수동 요청에서는 `ScanRun`을 만들지 않는다(자동 검사는 `skipped` 행을 남기며 3.4절 참조).
+  - `503 SCAN_DISPATCH_UNAVAILABLE`의 두 경우(수동 요청에만 해당하며 자동 검사에는 적용하지 않는다)
     - 최초 요청이 미확인 상태인 첫 시도를 여전히 맡고 있을 때 SQS가 발행을 명확히 거부했다(메시지가 큐에 들어가지 않았음을 확인할 수 있는 4xx 서비스 오류). 실행을 `failed`로 보존하고 멱등성 키를 해제한다. 오류의 `error.code`는 `scan_dispatch_failed`이며, `retryable: false`는 서버가 이 실행의 발행을 다시 시도하지 않는다는 뜻이다. SDK가 같은 호출 안에서 재시도한 뒤의 4xx는 앞선 시도가 메시지를 넣었을 수 있으므로 결과 불명으로 본다.
     - 같은 키의 재요청이 들어왔을 때 최초 요청이 아직 확정 거부로 실행을 마감할 수 있다. 첫 시도가 여전히 `queued`이고 최초 요청이 발행을 맡고 있으며, 발행 확인이나 호출 종료 기록이 없을 때만 이 응답을 받는다. 잠시 뒤 같은 키로 다시 요청한다.
 
@@ -221,7 +239,7 @@ stateDiagram-v2
 - `GET /api/workflows/{workflowId}/versions/{versionId}/scans?limit=20&cursor=<opaque>`
 - **쿼리 파라미터**: 기존 워크플로 목록과 동일한 커서 페이지네이션(`limit` 기본 20, 1~100, `createdAt DESC, scanRunId DESC`).
 - **응답**:
-  - `200 OK`: `{ "data": { "items": [ScanRunData...], "nextCursor": string | null } }` (DB의 4축 상태·요약·`reportAvailable`·오류만 반환, S3 호출 없음)
+  - `200 OK`: `{ "data": { "items": [ScanRunData...], "nextCursor": string | null } }` (DB의 4축 상태·요약·`reportAvailable`·오류·`skipReason`·`freshness`만 반환, S3 호출 없음. `skipped` 행도 목록에 포함)
   - `400 INVALID_LIMIT` / `INVALID_CURSOR`, `401`, `404 WORKFLOW_VERSION_NOT_FOUND`
 
 ### 5.3 버전 최신 검사 단건 조회
@@ -229,16 +247,16 @@ stateDiagram-v2
 - `GET /api/workflows/{workflowId}/versions/{versionId}/scans/latest`
 - **용도**: 상세 화면 진입 시 선택한 버전의 가장 최근 검사 상태·요약을 한 번의 요청으로 조회한다(DB만 조회, S3 호출 없음).
 - **응답**:
-  - `200 OK`: `{ "data": ScanRunData | null }` — 아직 검사 이력이 없는 살아 있는 버전은 `200 OK`와 `{ "data": null }`을 반환한다.
+  - `200 OK`: `{ "data": ScanRunData | null }` — 아직 검사 이력이 없는 살아 있는 버전은 `200 OK`와 `{ "data": null }`을 반환한다. 이 기능(#62) 이전에 등록된 버전은 일괄 검사하지 않으므로 수동 검사 전까지 `data: null`일 수 있다. 가장 최근 행이 `skipped`이면 그 행을 반환한다.
   - `401 UNAUTHORIZED`
   - `404 WORKFLOW_VERSION_NOT_FOUND`: 타인 소유·존재하지 않는 워크플로/버전·삭제된 항목·잘못된 UUID
 
 ### 5.4 검사 상태 및 요약 단건 조회 (폴링 대상)
 
 - `GET /api/workflows/{workflowId}/versions/{versionId}/scans/{scanRunId}`
-- **프론트 폴링 규칙**: `executionStatus`가 `queued` 또는 `running`이면 **2~3초 간격**으로 재조회하고, 종료 상태(`completed`, `failed`, `timed_out`, `cancelled`)에 도달하면 폴링을 중단한다.
+- **프론트 폴링 규칙**: `executionStatus`가 `queued` 또는 `running`이면 **2~3초 간격**으로 재조회하고, 종료 상태(`completed`, `failed`, `timed_out`, `cancelled`, `skipped`)에 도달하면 폴링을 중단한다.
 - **응답**:
-  - `200 OK`: `ScanRunData` (4축 상태, 버전·해시 정보, DB 요약 `summary`, `reportAvailable`, 실패/시간 초과 시 `error`, `llm` 상태 포함 — S3 호출 없음).
+  - `200 OK`: `ScanRunData` (4축 상태, 버전·해시 정보, DB 요약 `summary`, `reportAvailable`, 실패/시간 초과 시 `error`, `llm` 상태, `skipReason`, `freshness` 포함 — S3 호출 없음).
   - `401 UNAUTHORIZED`
   - `404 SCAN_RUN_NOT_FOUND`: 타인 소유·존재하지 않는 워크플로/버전/검사·서로 다른 버전과 `scanRunId` 조합·삭제된 항목
 
@@ -251,8 +269,30 @@ stateDiagram-v2
   - `200 OK`: `{ "data": { "scanRunId", "workflowId", "workflowVersionId", "versionLabel", "inputSha256", "versions", "serviceReport" } }`
   - `401 UNAUTHORIZED`
   - `404 SCAN_RUN_NOT_FOUND`
-  - `409 SCAN_REPORT_NOT_AVAILABLE`: 아직 완료되지 않았거나 저장된 리포트가 없음
+  - `409 SCAN_REPORT_NOT_AVAILABLE`: 아직 완료되지 않았거나 저장된 리포트가 없음(`skipped` 포함)
   - `503 STORAGE_UNAVAILABLE`: 비공개 S3 읽기 일시 실패
+
+### 5.6 응답 공통 필드: `skipReason`, `freshness` (#62)
+
+`ScanRunData`(공통 실행 응답)에 아래 두 필드를 **항상 포함**한다. 따라서 `POST .../scans` `202`, 목록 `items`, `latest`, 단건 조회에 나타나며, 상세 리포트 응답(5.5절)에는 없다. `executionStatus`에는 `skipped`가 추가됐다(4.1절).
+
+| 필드         | 타입                                 | 의미                                                                                                                                              |
+| :----------- | :----------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `skipReason` | `string \| null`                     | `executionStatus == "skipped"`일 때만 값이 있다. 현재 값은 `file_too_large`(`size_bytes > SCAN_MAX_FILE_BYTES`) 하나이고, 그 외 상태는 `null`이다 |
+| `freshness`  | `current` \| `outdated` \| `unknown` | 결과가 현재 엔진·규칙 버전으로 만들어졌는지 나타낸다. 조회 시 계산하며 저장하지 않는다                                                            |
+
+`freshness`는 설정 `SCAN_CURRENT_ENGINE_VERSION`, `SCAN_CURRENT_RULES_VERSION`(워커 배포 시 환경변수로 주입, 비어 있어도 앱은 시작)과 결과의 `versions.engineVersion`·`versions.rulesVersion`(DB의 `engine_version`·`rules_version`)을 비교해 위에서부터 첫 번째로 맞는 규칙을 적용한다.
+
+| 순서 | 조건                                                                                    | `freshness` |
+| :--- | :-------------------------------------------------------------------------------------- | :---------- |
+| 1    | `executionStatus != "completed"` (`skipped` 포함)                                       | `unknown`   |
+| 2    | 설정(`SCAN_CURRENT_ENGINE_VERSION`, `SCAN_CURRENT_RULES_VERSION`) 중 하나라도 비어 있음 | `unknown`   |
+| 3    | 결과의 `engineVersion`·`rulesVersion` 중 하나라도 없음                                  | `unknown`   |
+| 4    | 엔진·규칙 버전이 모두 설정과 같음                                                       | `current`   |
+| 5    | 엔진·규칙 버전 중 하나라도 설정과 다름                                                  | `outdated`  |
+
+- `outdated` 결과는 자동으로 재검사하지 않는다. 사용자가 5.1절의 수동 검사 API로 다시 검사하면 새 `ScanRun`이 생기고 이전 결과는 보존된다.
+- `freshness`는 결과의 최신 여부만 나타내며 4축 상태(`analysisCoverage`, 정책 판단)를 바꾸지 않는다.
 
 ---
 
@@ -347,6 +387,7 @@ stateDiagram-v2
 | **워크플로/버전 삭제 중 실행** | 소유자가 워크플로 또는 버전을 삭제하면 백엔드가 같은 트랜잭션에서 진행 중(`queued`/`running`) 작업을 `cancelled`로 표시한다. 이후 워커의 `GET /file`, `POST /heartbeat`, `PUT /result`는 `409 TASK_CANCELLED`로 거절한다                                                                                                                                                                                                                                                                                                                                                                                                     |
 | **백엔드 만료 회수**           | 백엔드 스케줄러가 `running` 상태에서 `lease_expires_at < now()`인 작업과 `SCAN_QUEUED_TIMEOUT`(기본 5분) 동안 시작되지 않은 `queued` 작업을 감지해 `attemptNumber < maxAttempts`이면 새 `attemptId`로 `queued` 재발행하고, 소진 시 `timed_out`으로 마감한다. SQS DLQ에 도달한 메시지도 동일 규칙으로 회수한다                                                                                                                                                                                                                                                                                                                |
 | **발행 실패 재발행**           | 최초 검사 요청의 발행 실패 후 실행을 마감하는 조건은 5.1절을 따른다. 발행이 확인되지 않은 `queued` 시도는 `SCAN_DISPATCH_RETRY_DELAY`(기본 1분, `SQS_CALL_TIMEOUT`보다 길고 `SCAN_QUEUED_TIMEOUT`보다 짧아야 함) 뒤 같은 `attemptId`로 다시 발행한다. 미수신 만료는 발행이 확인된 시도면 실제 발행 시각부터 `SCAN_QUEUED_TIMEOUT`이 지난 뒤, 확인되지 않은 시도면 같은 `attemptId` 재발행을 한 번 이상 시도하고 그 뒤 재발행 간격이 더 지난 뒤에만 적용한다. 장애가 길어지면 시도 횟수를 소모해 결국 `timed_out`(`queue_timeout`)으로 마감한다. 같은 시도가 두 번 전달되면 두 번째 `GET /file`은 `409 TASK_NOT_RUNNABLE`이다 |
+| **자동 검사 발행·중복 (#62)**  | 등록 트랜잭션에서 `ScanRun`(+job, 시도 1)을 만들고 커밋 후 전용 실행기(스레드 4, 큐 200)가 SQS로 발행한다. SQS 거부(4xx)·타임아웃·연결 실패·실행기 포화는 등록 `201`을 바꾸지 않고 `queued`로 남기며, `ScanLeaseRecovery`가 `SCAN_DISPATCH_RETRY_DELAY` 뒤 같은 `attemptId`로 재발행한다(시도 소진 시 `timed_out`). "첫 발행 명확 거부 → `failed` + `503`"은 수동 요청에만 적용한다. 같은 `Idempotency-Key`로 등록을 재요청하면 기존 버전만 반환하고 검사를 새로 만들지 않으며, 자동 검사 중 같은 버전의 수동 요청은 `409 SCAN_ALREADY_IN_PROGRESS`다. `skipped` 행은 job·attempt가 없어 회수·재발행 대상이 아니다           |
 
 ---
 
@@ -377,6 +418,8 @@ Idempotency-Key: scan-req-0001
     "versions": null,
     "executionStatus": "queued",
     "analysisCoverage": "unknown",
+    "skipReason": null,
+    "freshness": "unknown",
     "policy": {
       "evaluationStatus": "not_applicable",
       "decision": null,
@@ -507,6 +550,8 @@ Idempotency-Key: <sha256-of-raw-request-body>
     },
     "executionStatus": "completed",
     "analysisCoverage": "checked",
+    "skipReason": null,
+    "freshness": "current",
     "policy": {
       "evaluationStatus": "not_applicable",
       "decision": null,
@@ -600,6 +645,8 @@ Idempotency-Key: <sha256-of-raw-request-body>
     },
     "executionStatus": "completed",
     "analysisCoverage": "partial",
+    "skipReason": null,
+    "freshness": "current",
     "policy": {
       "evaluationStatus": "not_applicable",
       "decision": null,
@@ -679,6 +726,8 @@ Idempotency-Key: <sha256-of-raw-request-body>
     },
     "executionStatus": "failed",
     "analysisCoverage": "unknown",
+    "skipReason": null,
+    "freshness": "unknown",
     "policy": {
       "evaluationStatus": "not_applicable",
       "decision": null,
@@ -726,6 +775,8 @@ Idempotency-Key: <sha256-of-raw-request-body>
     },
     "executionStatus": "timed_out",
     "analysisCoverage": "unknown",
+    "skipReason": null,
+    "freshness": "unknown",
     "policy": {
       "evaluationStatus": "not_applicable",
       "decision": null,
@@ -804,5 +855,43 @@ Idempotency-Key: <sha256-of-raw-request-body>
   "code": "ATTEMPT_EXPIRED",
   "message": "Task attempt lease has expired or been superseded",
   "requestId": "0e1f2a3b-1234-4567-89ab-cdef01234567"
+}
+```
+
+---
+
+### 시나리오 6: 검사 한도 초과로 건너뜀 (`skipped` + `unknown`)
+
+업로드 한도(5 MiB) 이하이지만 검사 한도(`SCAN_MAX_FILE_BYTES`, 기본 256 KiB)를 넘는 파일을 새 버전으로 등록하면 등록 응답은 `201`이고, 자동 검사 대신 `skipped` 행이 남는다. 아래는 그 버전의 `GET /scans/latest` 응답(`200 OK`)이다. job·attempt가 없으므로 `versions`·`summary`가 `null`이고, `startedAt`은 `null`, `finishedAt`은 `createdAt`과 같다. 이 버전의 `GET /scans/{scanRunId}/report`는 `409 SCAN_REPORT_NOT_AVAILABLE`이다.
+
+```json
+{
+  "data": {
+    "scanRunId": "55555555-6666-4777-8888-999999999999",
+    "workflowId": "0b6a8d7e-2f4c-4e0a-9a43-1d1f5c3e7a10",
+    "workflowVersionId": "8a5c0f4d-1e6b-4f9a-94c3-2b7e5f0a1d66",
+    "versionLabel": "v2",
+    "inputSha256": "d4e5f60718293a4b5c6d7e8f90123456789abcdef0123456789abcdef012345a",
+    "versions": null,
+    "executionStatus": "skipped",
+    "analysisCoverage": "unknown",
+    "skipReason": "file_too_large",
+    "freshness": "unknown",
+    "policy": {
+      "evaluationStatus": "not_applicable",
+      "decision": null,
+      "advisoryDecision": null
+    },
+    "publicationStatus": "private",
+    "llm": {
+      "status": "not_requested"
+    },
+    "summary": null,
+    "reportAvailable": false,
+    "error": null,
+    "createdAt": "2026-11-29T00:30:00Z",
+    "startedAt": null,
+    "finishedAt": "2026-11-29T00:30:00Z"
+  }
 }
 ```

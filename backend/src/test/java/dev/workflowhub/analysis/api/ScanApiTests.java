@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import dev.workflowhub.PostgresTestConfiguration;
+import dev.workflowhub.analysis.AutoScanTestSupport;
 import dev.workflowhub.analysis.queue.InMemoryScanTaskQueue;
 import dev.workflowhub.analysis.queue.ScanTaskMessage;
 import dev.workflowhub.analysis.service.ScanLeaseRecovery;
@@ -1251,8 +1252,12 @@ class ScanApiTests {
             .andExpect(status().isCreated())
             .andReturn();
     String json = result.getResponse().getContentAsString();
-    return new UploadedVersion(
-        JsonPath.read(json, "$.data.workflowId"), JsonPath.read(json, "$.data.versionId"));
+    UploadedVersion uploaded =
+        new UploadedVersion(
+            JsonPath.read(json, "$.data.workflowId"), JsonPath.read(json, "$.data.versionId"));
+    // 업로드가 자동으로 시작한 검사는 치우고, 수동 요청 시나리오를 빈 이력에서 시작한다.
+    AutoScanTestSupport.discardAutoScan(jdbc, queue, UUID.fromString(uploaded.versionId()));
+    return uploaded;
   }
 
   private static String scansUrl(UploadedVersion v) {

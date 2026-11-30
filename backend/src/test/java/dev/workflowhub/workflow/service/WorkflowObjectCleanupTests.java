@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.workflowhub.PostgresTestConfiguration;
+import dev.workflowhub.analysis.queue.InMemoryScanQueueConfiguration;
 import dev.workflowhub.workflow.storage.InMemoryWorkflowObjectStore;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
@@ -27,6 +28,7 @@ class WorkflowObjectCleanupTests {
           .getBytes(StandardCharsets.UTF_8);
 
   @TestConfiguration(proxyBeanMethods = false)
+  @Import(InMemoryScanQueueConfiguration.class)
   static class StoreConfiguration {
     @Bean
     @Primary
@@ -44,6 +46,10 @@ class WorkflowObjectCleanupTests {
   @BeforeEach
   void clean() {
     jdbc.sql("DELETE FROM workflow_hub.pending_objects").update();
+    jdbc.sql("DELETE FROM workflow_hub.scan_request_idempotency_keys").update();
+    jdbc.sql("DELETE FROM workflow_hub.analysis_job_attempts").update();
+    jdbc.sql("DELETE FROM workflow_hub.analysis_jobs").update();
+    jdbc.sql("DELETE FROM workflow_hub.scan_runs").update();
     jdbc.sql("DELETE FROM workflow_hub.idempotency_keys").update();
     jdbc.sql("DELETE FROM workflow_hub.workflow_comparisons").update();
     jdbc.sql("DELETE FROM workflow_hub.workflow_versions").update();

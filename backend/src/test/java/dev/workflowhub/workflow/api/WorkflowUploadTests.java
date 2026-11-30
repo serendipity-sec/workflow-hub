@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import dev.workflowhub.PostgresTestConfiguration;
+import dev.workflowhub.analysis.queue.InMemoryScanQueueConfiguration;
 import dev.workflowhub.workflow.SyntheticWorkflows;
 import dev.workflowhub.workflow.service.WorkflowLimits;
 import dev.workflowhub.workflow.storage.InMemoryWorkflowObjectStore;
@@ -53,6 +54,7 @@ class WorkflowUploadTests {
       """;
 
   @TestConfiguration(proxyBeanMethods = false)
+  @Import(InMemoryScanQueueConfiguration.class)
   static class StoreConfiguration {
     @Bean
     @Primary
@@ -68,6 +70,10 @@ class WorkflowUploadTests {
 
   @BeforeEach
   void clean() {
+    jdbc.sql("DELETE FROM workflow_hub.scan_request_idempotency_keys").update();
+    jdbc.sql("DELETE FROM workflow_hub.analysis_job_attempts").update();
+    jdbc.sql("DELETE FROM workflow_hub.analysis_jobs").update();
+    jdbc.sql("DELETE FROM workflow_hub.scan_runs").update();
     jdbc.sql("DELETE FROM workflow_hub.idempotency_keys").update();
     jdbc.sql("DELETE FROM workflow_hub.workflow_versions").update();
     jdbc.sql("DELETE FROM workflow_hub.workflows").update();

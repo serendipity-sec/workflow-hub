@@ -62,7 +62,7 @@ public class ScanController {
   @Operation(
       summary = "워크플로 버전 보안 검사 요청",
       description =
-          "소유한 워크플로 버전의 비동기 보안 검사를 요청하고 SQS 작업을 발행한다. 같은 버전에 이미 진행 중인 검사가 있거나 해시가 없으면 409, 파일이 검사 파일 크기 한도(SCAN_MAX_FILE_BYTES, 기본 262144바이트 = 256 KiB)를 초과하면 422로 거절한다. 202는 서버가 실행을 저장해 보존하고 처리한다는 뜻이며 SQS 발행 완료를 보장하지 않는다. 발행 결과를 알 수 없는 실패(시간 초과 등)이면 실행을 보존하고 202를 돌려준다. 발행이 확인되지 않은 queued 시도는 회수기가 같은 attemptId로 다시 발행한다. SQS가 첫 발행을 명확히 거부하면 최초 요청이 해당 미확인 시도를 여전히 맡고 있을 때만 실행을 failed(scan_dispatch_failed)로 마감하고 503을 돌려준다. 워커가 이미 시작했거나 회수기가 발행을 넘겨받았으면 202로 현재 실행을 돌려준다. 발행 중 삭제로 실행이 취소됐으면 404를 돌려준다. 같은 Idempotency-Key 재전송은 최초 요청이 아직 확정 거부로 실행을 마감할 수 있는 동안에만 503을 돌려준다. 키가 유지된 나머지 실행은 같은 scanRunId로 202를 돌려준다. 확정 거부로 키가 해제된 뒤에는 같은 키로 요청해도 새 검사가 만들어진다.")
+          "소유한 워크플로 버전의 비동기 보안 검사를 요청하고 SQS 작업을 발행한다. 버전 등록 직후에는 검사가 자동으로 시작되므로, 그 검사가 진행 중이면 이 요청은 SCAN_ALREADY_IN_PROGRESS(409)를 받는다. 같은 버전에 이미 진행 중인 검사가 있거나 해시가 없으면 409, 파일이 검사 파일 크기 한도(SCAN_MAX_FILE_BYTES, 기본 262144바이트 = 256 KiB)를 초과하면 422로 거절한다. 202는 서버가 실행을 저장해 보존하고 처리한다는 뜻이며 SQS 발행 완료를 보장하지 않는다. 발행 결과를 알 수 없는 실패(시간 초과 등)이면 실행을 보존하고 202를 돌려준다. 발행이 확인되지 않은 queued 시도는 회수기가 같은 attemptId로 다시 발행한다. SQS가 첫 발행을 명확히 거부하면 최초 요청이 해당 미확인 시도를 여전히 맡고 있을 때만 실행을 failed(scan_dispatch_failed)로 마감하고 503을 돌려준다. 워커가 이미 시작했거나 회수기가 발행을 넘겨받았으면 202로 현재 실행을 돌려준다. 발행 중 삭제로 실행이 취소됐으면 404를 돌려준다. 같은 Idempotency-Key 재전송은 최초 요청이 아직 확정 거부로 실행을 마감할 수 있는 동안에만 503을 돌려준다. 키가 유지된 나머지 실행은 같은 scanRunId로 202를 돌려준다. 확정 거부로 키가 해제된 뒤에는 같은 키로 요청해도 새 검사가 만들어진다.")
   @ApiResponses({
     @ApiResponse(
         responseCode = "202",
@@ -83,7 +83,9 @@ public class ScanController {
                               "inputSha256":"a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef0123456789abcdef0",
                               "versions":null,
                               "executionStatus":"queued",
+                              "skipReason":null,
                               "analysisCoverage":"unknown",
+                              "freshness":"unknown",
                               "policy":{"evaluationStatus":"not_applicable","decision":null,"advisoryDecision":null},
                               "publicationStatus":"private",
                               "llm":{"status":"not_requested"},
@@ -154,7 +156,8 @@ public class ScanController {
   @GetMapping("/api/workflows/{workflowId}/versions/{versionId}/scans")
   @Operation(
       summary = "버전별 보안 검사 이력 목록 조회",
-      description = "소유한 워크플로 버전의 보안 검사 실행 이력을 최신순 커서 페이지네이션으로 조회한다. DB의 상태·요약만 반환한다.")
+      description =
+          "소유한 워크플로 버전의 보안 검사 실행 이력을 최신순 커서 페이지네이션으로 조회한다. DB의 상태·요약만 반환한다. 버전 등록 시 자동으로 시작된 검사와 파일 크기 초과로 건너뛴 실행(executionStatus=skipped, skipReason=file_too_large)도 이력에 포함된다. 각 항목의 freshness는 completed 검사가 현재 엔진·규칙 버전과 모두 같을 때만 current, 하나라도 다르면 outdated이고, 완료가 아니거나 기준 버전이 비어 있거나 기록된 버전이 없으면 unknown이다.")
   @ApiResponses({
     @ApiResponse(
         responseCode = "200",
@@ -211,7 +214,7 @@ public class ScanController {
   @Operation(
       summary = "버전의 최신 보안 검사 상태·요약 단건 조회",
       description =
-          "소유한 워크플로 버전의 가장 최근 보안 검사 상태와 요약(DB 저장 정보)을 조회한다. 아직 검사 이력이 없는 살아 있는 버전이면 200 OK와 data: null을 반환한다.")
+          "소유한 워크플로 버전의 가장 최근 보안 검사 상태와 요약(DB 저장 정보)을 조회한다. 아직 검사 이력이 없는 살아 있는 버전이면 200 OK와 data: null을 반환한다. 버전 등록(v1 업로드, MINOR·MAJOR 등록) 직후 자동으로 시작된 검사도 여기서 확인한다. 파일이 검사 파일 크기 한도(SCAN_MAX_FILE_BYTES)를 초과하면 검사 없이 executionStatus=skipped, skipReason=file_too_large 실행이 남고 report는 조회할 수 없다. freshness는 completed 검사가 현재 엔진·규칙 버전과 모두 같을 때만 current, 하나라도 다르면 outdated이고, 완료가 아니거나 기준 버전이 비어 있거나 기록된 버전이 없으면 unknown이다.")
   @ApiResponses({
     @ApiResponse(
         responseCode = "200",
@@ -249,7 +252,7 @@ public class ScanController {
   @Operation(
       summary = "보안 검사 상태·요약 단건 조회 (폴링 대상)",
       description =
-          "지정한 보안 검사 실행의 4축 상태, 버전·해시, 요약(summary), 오류 정보를 DB에서 조회한다. 상세 serviceReport는 reportAvailable=true일 때 GET .../report로 지연 조회한다.")
+          "지정한 보안 검사 실행의 4축 상태, 버전·해시, 요약(summary), 오류 정보를 DB에서 조회한다. 상세 serviceReport는 reportAvailable=true일 때 GET .../report로 지연 조회한다. executionStatus=skipped이면 skipReason에 건너뛴 이유(file_too_large)가 있고 report는 없다. freshness는 completed 검사가 현재 엔진·규칙 버전과 모두 같을 때만 current, 하나라도 다르면 outdated이고, 완료가 아니거나 기준 버전이 비어 있거나 기록된 버전이 없으면 unknown이다.")
   @ApiResponses({
     @ApiResponse(
         responseCode = "200",
@@ -309,7 +312,7 @@ public class ScanController {
         content = @Content(schema = @Schema(implementation = ApiError.class))),
     @ApiResponse(
         responseCode = "409",
-        description = "검사가 아직 완료되지 않았거나 리포트가 없다(SCAN_REPORT_NOT_AVAILABLE)",
+        description = "검사가 아직 완료되지 않았거나, 건너뛴(skipped) 실행이거나, 리포트가 없다(SCAN_REPORT_NOT_AVAILABLE)",
         content = @Content(schema = @Schema(implementation = ApiError.class))),
     @ApiResponse(
         responseCode = "500",
@@ -418,7 +421,9 @@ public class ScanController {
         "inputSha256",
         "versions",
         "executionStatus",
+        "skipReason",
         "analysisCoverage",
+        "freshness",
         "policy",
         "publicationStatus",
         "llm",
@@ -449,15 +454,29 @@ public class ScanController {
                 "completed",
                 "failed",
                 "timed_out",
-                "cancelled"
+                "cancelled",
+                "skipped"
               },
               example = "queued")
           String executionStatus,
+      @JsonInclude(JsonInclude.Include.ALWAYS)
+          @Schema(
+              description =
+                  "검사를 건너뛴 이유. executionStatus가 skipped일 때만 값이 있고(file_too_large: 파일이 SCAN_MAX_FILE_BYTES를 초과), 그 밖에는 null",
+              types = {"string", "null"},
+              example = "file_too_large")
+          String skipReason,
       @Schema(
               description = "지원 프로파일 기준 분석 범위",
               allowableValues = {"checked", "partial", "unsupported", "unknown"},
               example = "unknown")
           String analysisCoverage,
+      @Schema(
+              description =
+                  "완료된 검사가 현재 운영 중인 엔진·규칙 버전(SCAN_CURRENT_ENGINE_VERSION, SCAN_CURRENT_RULES_VERSION)과 같은지. 두 버전이 모두 같으면 current, 하나라도 다르면 outdated. 완료(completed)가 아니거나, 기준 버전이 비어 있거나, 실행에 기록된 버전이 없으면 unknown",
+              allowableValues = {"current", "outdated", "unknown"},
+              example = "unknown")
+          String freshness,
       ScanPolicy policy,
       @Schema(
               description = "공개 상태",
@@ -501,7 +520,9 @@ public class ScanController {
           view.inputSha256(),
           view.versions(),
           view.executionStatus(),
+          view.skipReason(),
           view.analysisCoverage(),
+          view.freshness(),
           view.policy(),
           view.publicationStatus(),
           view.llm(),
