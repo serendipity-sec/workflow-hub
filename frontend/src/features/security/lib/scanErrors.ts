@@ -55,6 +55,17 @@ const FAILURE_MESSAGES: Record<string, string> = {
   scan_dispatch_failed: '검사 작업을 시작하지 못했습니다.',
 };
 
+const SKIP_MESSAGES: Record<string, string> = {
+  file_too_large:
+    '파일이 검사 한도(256 KiB)를 넘어 검사하지 않았습니다. 파일을 줄이거나 한도가 올라간 뒤 다시 검사해 주세요.',
+};
+
+/** Why a scan was not started, from `skipReason`. Unknown reasons get a generic line. */
+export function describeSkipReason(skipReason: string | null): string {
+  const known = skipReason ? SKIP_MESSAGES[skipReason] : undefined;
+  return known ?? '이 버전은 검사하지 않았습니다.';
+}
+
 /** Why a scan failed or timed out, from the server's `error.code`. Unknown codes get a generic line. */
 export function describeScanFailure(error: ScanError | null): string {
   const known = error ? FAILURE_MESSAGES[error.code] : undefined;

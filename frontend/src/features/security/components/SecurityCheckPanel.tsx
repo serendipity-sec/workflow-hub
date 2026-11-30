@@ -6,7 +6,11 @@ import { ErrorState, LoadingState } from '../../../shared/ui/PageStates';
 import { Tag } from '../../../shared/ui/Tag';
 import type { VersionMetadata } from '../../workflows/api/types';
 import type { ScanRun } from '../api/types';
-import { describeScanError, describeScanFailure } from '../lib/scanErrors';
+import {
+  describeScanError,
+  describeScanFailure,
+  describeSkipReason,
+} from '../lib/scanErrors';
 import {
   SCAN_VIEW_LABEL,
   canRequestScan,
@@ -130,9 +134,12 @@ function ScanState({
         {SCAN_VIEW_LABEL[kind]}
       </p>
 
-      {(kind === 'failed' || kind === 'timed_out') && (
+      {(kind === 'failed' ||
+        kind === 'timed_out' ||
+        kind === 'dispatch_failed') && (
         <p>{describeScanFailure(run.error)} 다시 검사를 요청할 수 있습니다.</p>
       )}
+      {kind === 'skipped' && <p>{describeSkipReason(run.skipReason)}</p>}
       {kind === 'cancelled' && (
         <p>버전이나 워크플로가 삭제되어 검사가 중단되었습니다.</p>
       )}
@@ -174,6 +181,12 @@ function ScanState({
         </>
       )}
 
+      {hasResult && run.freshness === 'outdated' && (
+        <p>
+          <Tag tone="outline">이전 검사 규칙 기준</Tag> 이 결과는 지금의 검사
+          규칙보다 오래되었습니다. 다시 검사하면 새 규칙으로 확인합니다.
+        </p>
+      )}
       {hasResult && fileMatch === 'same' && (
         <p className="muted">이 버전의 현재 파일을 검사한 결과입니다.</p>
       )}

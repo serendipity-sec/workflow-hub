@@ -15,7 +15,9 @@ export type ScanViewKind =
   | 'partial'
   | 'failed'
   | 'timed_out'
-  | 'cancelled';
+  | 'cancelled'
+  | 'skipped'
+  | 'dispatch_failed';
 
 export function classifyScan(run: ScanRun | null): ScanViewKind {
   if (!run) return 'none';
@@ -25,11 +27,16 @@ export function classifyScan(run: ScanRun | null): ScanViewKind {
     case 'running':
       return 'running';
     case 'failed':
-      return 'failed';
+      // Contract 4.3: the request could not be put on the queue (#62 splits this row).
+      return run.error?.code === 'scan_dispatch_failed'
+        ? 'dispatch_failed'
+        : 'failed';
     case 'timed_out':
       return 'timed_out';
     case 'cancelled':
       return 'cancelled';
+    case 'skipped':
+      return 'skipped';
     case 'completed': {
       const { summary } = run;
       // A completed scan without a summary or with any gap is never "zero".
@@ -67,6 +74,8 @@ export const SCAN_VIEW_LABEL: Record<ScanViewKind, string> = {
   failed: '검사에 실패했습니다',
   timed_out: '검사 시간이 초과되었습니다',
   cancelled: '검사가 취소되었습니다',
+  skipped: '검사하지 않았습니다',
+  dispatch_failed: '검사를 시작하지 못했습니다',
 };
 
 export type FileMatch = 'same' | 'different' | 'unknown';

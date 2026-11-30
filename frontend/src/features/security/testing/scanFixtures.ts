@@ -7,7 +7,13 @@ import type { ScanRun, ServiceReport } from '../api/types';
 export const SAMPLE_SHA256 = 'a'.repeat(64);
 
 export type SampleScenario =
-  'zero' | 'findings' | 'partial' | 'failed' | 'timed_out' | 'cancelled';
+  | 'zero'
+  | 'findings'
+  | 'partial'
+  | 'failed'
+  | 'timed_out'
+  | 'cancelled'
+  | 'skipped';
 
 const versions = {
   contractVersion: '1.0.0',
@@ -130,6 +136,8 @@ export function finishedRun(
     },
     publicationStatus: 'private',
     llm: { status: 'not_requested' as const },
+    skipReason: null,
+    freshness: 'current' as const,
     createdAt,
     startedAt: createdAt,
     finishedAt: createdAt,
@@ -162,6 +170,15 @@ export function finishedRun(
           message: 'Security scan exceeded the allowed execution time',
           retryable: false,
         },
+      };
+    case 'skipped':
+      return {
+        ...common,
+        ...none,
+        executionStatus: 'skipped',
+        skipReason: 'file_too_large',
+        startedAt: null,
+        error: null,
       };
     case 'cancelled':
       return {

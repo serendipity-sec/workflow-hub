@@ -75,6 +75,17 @@ describe('classifyScan (contract truth table 4.3)', () => {
     expect(classifyScan(run('timed_out'))).toBe('timed_out');
     expect(classifyScan(run('cancelled'))).toBe('cancelled');
   });
+
+  it('tells a skipped scan and a failed dispatch apart (#62)', () => {
+    expect(classifyScan(run('skipped'))).toBe('skipped');
+    const dispatch = run('failed');
+    dispatch.error = {
+      code: 'scan_dispatch_failed',
+      message: 'rejected',
+      retryable: false,
+    };
+    expect(classifyScan(dispatch)).toBe('dispatch_failed');
+  });
 });
 
 describe('polling and requesting', () => {
@@ -88,6 +99,7 @@ describe('polling and requesting', () => {
       'failed',
       'timed_out',
       'cancelled',
+      'skipped',
     ] as const) {
       expect(shouldPoll(run(scenario))).toBe(false);
     }
@@ -98,6 +110,7 @@ describe('polling and requesting', () => {
     expect(canRequestScan(null)).toBe(true);
     expect(canRequestScan(run('failed'))).toBe(true);
     expect(canRequestScan(run('zero'))).toBe(true);
+    expect(canRequestScan(run('skipped'))).toBe(true);
     expect(canRequestScan(inProgress('running'))).toBe(false);
     expect(canRequestScan(inProgress('queued'))).toBe(false);
   });

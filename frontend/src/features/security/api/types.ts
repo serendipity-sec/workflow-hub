@@ -4,8 +4,18 @@
  * The report card shapes follow the worker's `serviceReportSchema`.
  */
 
+/** `skipped` (#62): the scan was not started because the file is over the scan limit. */
 export type ExecutionStatus =
-  'queued' | 'running' | 'completed' | 'failed' | 'timed_out' | 'cancelled';
+  | 'queued'
+  | 'running'
+  | 'completed'
+  | 'failed'
+  | 'timed_out'
+  | 'cancelled'
+  | 'skipped';
+
+/** Whether a result was made with the current engine and rules (#62). */
+export type ScanFreshness = 'current' | 'outdated' | 'unknown';
 
 export type AnalysisCoverage =
   'checked' | 'partial' | 'unsupported' | 'unknown';
@@ -65,6 +75,9 @@ export type ScanRun = {
   summary: ScanSummary | null;
   reportAvailable: boolean;
   error: ScanError | null;
+  /** Only when `executionStatus` is `skipped`; today always `file_too_large`. */
+  skipReason: string | null;
+  freshness: ScanFreshness;
   createdAt: string;
   startedAt: string | null;
   finishedAt: string | null;
