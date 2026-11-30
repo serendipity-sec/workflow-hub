@@ -1,5 +1,6 @@
 package dev.workflowhub.workflow.service;
 
+import dev.workflowhub.common.events.WorkflowVersionRegisteredEvent;
 import dev.workflowhub.workflow.service.WorkflowUploadService.UploadResult;
 import dev.workflowhub.workflow.storage.WorkflowObjectStore;
 import java.math.BigDecimal;
@@ -15,6 +16,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -41,6 +43,7 @@ public class WorkflowVersionService {
   private final WorkflowComparisonFiles files;
   private final WorkflowGraphComparison graphs;
   private final WorkflowObjectCleanup cleanup;
+  private final ApplicationEventPublisher events;
 
   public WorkflowVersionService(
       JdbcClient jdbc,
@@ -48,13 +51,15 @@ public class WorkflowVersionService {
       WorkflowObjectStore store,
       WorkflowComparisonFiles files,
       WorkflowGraphComparison graphs,
-      WorkflowObjectCleanup cleanup) {
+      WorkflowObjectCleanup cleanup,
+      ApplicationEventPublisher events) {
     this.jdbc = jdbc;
     this.transactions = transactions;
     this.store = store;
     this.files = files;
     this.graphs = graphs;
     this.cleanup = cleanup;
+    this.events = events;
   }
 
   public Comparison compare(String owner, String workflowPath, String versionPath, byte[] file) {
@@ -146,6 +151,10 @@ public class WorkflowVersionService {
                 VersionNumber number = requireCurrentBase(workflowId, base, updateType);
                 String label = nextLabel(workflowId, number, updateType);
                 insertVersion(workflowId, versionId, label, objectKey, identity);
+                // 새 버전 행을 만든 경로에서만 발행한다(위 재시도 경로는 발행하지 않는다). 검사 시작 실패는 등록을 롤백한다.
+                events.publishEvent(
+                    new WorkflowVersionRegisteredEvent(
+                        workflowId, versionId, identity.sha256(), identity.sizeBytes()));
                 recordRequest(owner, key, fingerprint, workflowId, versionId);
                 // 커밋되면 버전 행이 객체를 가리키므로 정리 대상에서 뺀다. 롤백되면 이 삭제도 취소돼 기록이 남는다.
                 cleanup.releaseForCommit(objectKey);

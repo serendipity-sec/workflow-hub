@@ -314,7 +314,20 @@ class ApiDocsTests {
           .andExpect(
               jsonPath(SCHEMAS + "ScanRunData.properties.startedAt.type").value(hasItem("null")))
           .andExpect(
-              jsonPath(SCHEMAS + "ScanRunData.properties.finishedAt.type").value(hasItem("null")));
+              jsonPath(SCHEMAS + "ScanRunData.properties.finishedAt.type").value(hasItem("null")))
+          .andExpect(
+              jsonPath(SCHEMAS + "ScanRunData.properties.skipReason.type").value(hasItem("null")))
+          .andExpect(
+              // null을 허용하는 필드라 enum으로 값을 제한하지 않는다(OpenAPI 3.1에서 null이 enum 검사에 걸린다).
+              jsonPath(SCHEMAS + "ScanRunData.properties.skipReason.enum").doesNotExist())
+          .andExpect(
+              jsonPath(SCHEMAS + "ScanRunData.properties.executionStatus.enum")
+                  .value(hasItem("skipped")))
+          .andExpect(
+              jsonPath(SCHEMAS + "ScanRunData.properties.freshness.enum")
+                  .value(containsInAnyOrder("current", "outdated", "unknown")))
+          .andExpect(jsonPath(SCHEMAS + "ScanRunData.required").value(hasItem("skipReason")))
+          .andExpect(jsonPath(SCHEMAS + "ScanRunData.required").value(hasItem("freshness")));
     }
 
     @Test

@@ -3,6 +3,7 @@ package dev.workflowhub.workflow.api;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.workflowhub.PostgresTestConfiguration;
+import dev.workflowhub.analysis.queue.InMemoryScanQueueConfiguration;
 import dev.workflowhub.workflow.storage.InMemoryWorkflowObjectStore;
 import java.io.ByteArrayOutputStream;
 import java.net.URI;
@@ -33,6 +34,7 @@ class LargeUploadLimitTests {
   private static final long LIMIT = 5L * 1024 * 1024;
 
   @TestConfiguration(proxyBeanMethods = false)
+  @Import(InMemoryScanQueueConfiguration.class)
   static class TestBeans {
     @Bean
     @Primary

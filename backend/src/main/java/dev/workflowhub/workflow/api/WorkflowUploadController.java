@@ -54,7 +54,8 @@ public class WorkflowUploadController {
   @ApiResponses({
     @ApiResponse(
         responseCode = "201",
-        description = "워크플로와 v1이 생성되었다",
+        description =
+            "워크플로와 v1이 생성되었다. 등록이 커밋되면 보안 검사가 자동으로 시작된다(결과는 GET /api/workflows/{workflowId}/versions/{versionId}/scans/latest로 확인). 파일이 검사 파일 크기 한도(SCAN_MAX_FILE_BYTES, 기본 256 KiB)를 초과하면 검사 없이 skipped 실행이 남는다. SQS 발행 실패는 이 응답을 바꾸지 않으며 미발행 작업은 회수기가 다시 발행한다. 같은 Idempotency-Key 재전송은 새 검사를 시작하지 않는다.",
         content =
             @Content(
                 schema = @Schema(implementation = UploadResponse.class),

@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import dev.workflowhub.PostgresTestConfiguration;
+import dev.workflowhub.analysis.queue.InMemoryScanQueueConfiguration;
 import dev.workflowhub.workflow.service.WorkflowObjectCleanup;
 import dev.workflowhub.workflow.service.WorkflowUploadService.UploadResult;
 import dev.workflowhub.workflow.service.WorkflowVersionService;
@@ -51,6 +52,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 })
 class WorkflowUploadAmbiguousCommitTests {
   @TestConfiguration(proxyBeanMethods = false)
+  @Import(InMemoryScanQueueConfiguration.class)
   static class StoreConfiguration {
     @Bean
     @Primary
@@ -70,6 +72,10 @@ class WorkflowUploadAmbiguousCommitTests {
   @BeforeEach
   void clean() {
     jdbc.sql("DELETE FROM workflow_hub.pending_objects").update();
+    jdbc.sql("DELETE FROM workflow_hub.scan_request_idempotency_keys").update();
+    jdbc.sql("DELETE FROM workflow_hub.analysis_job_attempts").update();
+    jdbc.sql("DELETE FROM workflow_hub.analysis_jobs").update();
+    jdbc.sql("DELETE FROM workflow_hub.scan_runs").update();
     jdbc.sql("DELETE FROM workflow_hub.idempotency_keys").update();
     jdbc.sql("DELETE FROM workflow_hub.workflow_comparisons").update();
     jdbc.sql("DELETE FROM workflow_hub.workflow_versions").update();
