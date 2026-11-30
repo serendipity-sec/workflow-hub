@@ -31,8 +31,14 @@ export function describeScanError(error: unknown): string {
     const known = error.code ? REQUEST_MESSAGES[error.code] : undefined;
     if (known) return known;
     if (error.status === 401) return REQUEST_MESSAGES.UNAUTHORIZED;
-    if (error.status === 404)
-      return REQUEST_MESSAGES.WORKFLOW_VERSION_NOT_FOUND;
+    // A 404 without a known code is not "version deleted": the server did not
+    // recognise the scan route at all (for example an older backend).
+    if (error.status === 404) {
+      return withRequestId(
+        '검사 기능을 찾을 수 없습니다. 서버 버전을 확인해 주세요.',
+        error.requestId,
+      );
+    }
     return withRequestId(
       '검사 요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.',
       error.requestId,
