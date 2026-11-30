@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../../../shared/api/client';
-import { scanApi } from '../api';
+import { scanApi } from '../api/scanApi';
 import type { ScanRun } from '../api/types';
 import { describeScanError } from '../lib/scanErrors';
 import { createRequestKeyHolder, outcomeUnknown } from '../lib/requestKey';

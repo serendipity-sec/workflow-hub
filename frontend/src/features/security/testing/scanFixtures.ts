@@ -1,24 +1,13 @@
 /**
- * DEVELOPMENT MOCK (#59). Contract-based sample data, NOT results from a real
- * scan. It exists only so every screen state can be seen before the backend
- * (PR #58) and the worker are connected. Remove together with ./mockScanApi.ts
- * once the real API is connected; the unit tests may keep using these samples.
+ * Contract-based sample scans for the unit tests (docs/SCAN_API_CONTRACT.md
+ * section 8). They are samples, not results from a real scan.
  */
-import type { ScanReport, ScanRun, ServiceReport } from '../types';
+import type { ScanRun, ServiceReport } from '../api/types';
 
-export const MOCK_SHA256 = 'a'.repeat(64);
+export const SAMPLE_SHA256 = 'a'.repeat(64);
 
-export type MockScenario =
+export type SampleScenario =
   'zero' | 'findings' | 'partial' | 'failed' | 'timed_out' | 'cancelled';
-
-export const MOCK_SCENARIOS: MockScenario[] = [
-  'zero',
-  'findings',
-  'partial',
-  'failed',
-  'timed_out',
-  'cancelled',
-];
 
 const versions = {
   contractVersion: '1.0.0',
@@ -98,7 +87,7 @@ const baseReport: ServiceReport = {
   truncated: false,
 };
 
-export function mockReport(scenario: MockScenario): ServiceReport {
+export function sampleReport(scenario: SampleScenario): ServiceReport {
   if (scenario === 'findings') {
     return {
       ...baseReport,
@@ -128,12 +117,12 @@ export function finishedRun(
     ScanRun,
     'scanRunId' | 'workflowId' | 'workflowVersionId' | 'versionLabel'
   >,
-  scenario: MockScenario,
+  scenario: SampleScenario,
   createdAt: string,
 ): ScanRun {
   const common = {
     ...base,
-    inputSha256: MOCK_SHA256,
+    inputSha256: SAMPLE_SHA256,
     policy: {
       evaluationStatus: 'not_applicable',
       decision: null,
@@ -182,7 +171,7 @@ export function finishedRun(
         error: null,
       };
     default: {
-      const report = mockReport(scenario);
+      const report = sampleReport(scenario);
       return {
         ...common,
         versions,
@@ -204,19 +193,4 @@ export function finishedRun(
       };
     }
   }
-}
-
-export function finishedReport(
-  run: ScanRun,
-  scenario: MockScenario,
-): ScanReport {
-  return {
-    scanRunId: run.scanRunId,
-    workflowId: run.workflowId,
-    workflowVersionId: run.workflowVersionId,
-    versionLabel: run.versionLabel,
-    inputSha256: run.inputSha256,
-    versions: run.versions,
-    serviceReport: mockReport(scenario),
-  };
 }

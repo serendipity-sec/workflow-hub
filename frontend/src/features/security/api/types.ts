@@ -138,7 +138,7 @@ export type ScanReport = {
   serviceReport: ServiceReport;
 };
 
-/** The four calls this screen needs. The mock and the real client share it. */
+/** The four scan calls this screen needs (implemented in ./scanApi.ts). */
 export type ScanApi = {
   requestScan(
     workflowId: string,

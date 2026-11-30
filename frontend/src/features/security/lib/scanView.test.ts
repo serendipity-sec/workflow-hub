@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { finishedRun, type MockScenario } from '../api/mock/fixtures';
+import { finishedRun, type SampleScenario } from '../testing/scanFixtures';
 import type { ScanRun } from '../api/types';
 import {
   SCAN_VIEW_LABEL,
@@ -16,7 +16,7 @@ const base = {
   versionLabel: 'v1',
 };
 
-function run(scenario: MockScenario): ScanRun {
+function run(scenario: SampleScenario): ScanRun {
   return finishedRun(base, scenario, '2026-11-29T00:00:00Z');
 }
 

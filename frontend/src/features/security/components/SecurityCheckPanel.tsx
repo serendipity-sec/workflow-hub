@@ -5,7 +5,6 @@ import { Card } from '../../../shared/ui/Card';
 import { ErrorState, LoadingState } from '../../../shared/ui/PageStates';
 import { Tag } from '../../../shared/ui/Tag';
 import type { VersionMetadata } from '../../workflows/api/types';
-import { isScanApiMock } from '../api';
 import type { ScanRun } from '../api/types';
 import { describeScanError, describeScanFailure } from '../lib/scanErrors';
 import {
@@ -69,11 +68,6 @@ function ScanPanel({
     <Card aria-labelledby="security-heading" className="scan-panel">
       <h2 id="security-heading">
         보안 검사 <Tag tone="outline">{version.versionLabel}</Tag>
-        {isScanApiMock && (
-          <Tag tone="outline" className="scan-mock-tag">
-            개발용 mock
-          </Tag>
-        )}
       </h2>
 
       {state.phase === 'loading' && <LoadingState />}

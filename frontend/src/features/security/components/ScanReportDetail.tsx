@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import { useRequest } from '../../../shared/api/useRequest';
 import { ErrorState, LoadingState } from '../../../shared/ui/PageStates';
-import { scanApi } from '../api';
+import { scanApi } from '../api/scanApi';
 import type { DiagnosticCard, FindingCard, ServiceReport } from '../api/types';
 import { describeScanError } from '../lib/scanErrors';
 
