@@ -79,6 +79,29 @@ public class ScanTaskDispatcher {
     return Outcome.SENT;
   }
 
+  /**
+   * 이 시도의 첫 발행이 아직 남아 있는지 확인한다. 발행이 확인됐거나 회수기가 같은 시도를 다시 보냈거나(dispatch_attempted_at 갱신) 다음 시도로
+   * 넘어갔거나 취소됐으면 false다.
+   */
+  public boolean isFirstSendPending(UUID attemptId) {
+    return Boolean.TRUE.equals(
+        jdbc.sql(
+                """
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM workflow_hub.analysis_job_attempts a
+                    JOIN workflow_hub.analysis_jobs j ON j.current_attempt_id = a.id
+                    WHERE a.id = :attemptId
+                      AND j.status = 'queued'
+                      AND a.status = 'queued'
+                      AND a.dispatched_at IS NULL
+                      AND a.dispatch_attempted_at = a.created_at)
+                """)
+            .param("attemptId", attemptId)
+            .query(Boolean.class)
+            .single());
+  }
+
   private void confirm(WorkerTaskMessage message) {
     String table =
         switch (message) {

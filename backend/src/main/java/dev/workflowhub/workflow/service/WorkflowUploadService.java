@@ -1,5 +1,6 @@
 package dev.workflowhub.workflow.service;
 
+import dev.workflowhub.common.events.WorkflowVersionRegisteredEvent;
 import dev.workflowhub.workflow.storage.WorkflowObjectStore;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -11,6 +12,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -30,18 +32,21 @@ public class WorkflowUploadService {
   private final JdbcClient jdbc;
   private final TransactionTemplate transactions;
   private final WorkflowObjectCleanup cleanup;
+  private final ApplicationEventPublisher events;
 
   public WorkflowUploadService(
       N8nWorkflowValidator validator,
       WorkflowObjectStore store,
       JdbcClient jdbc,
       TransactionTemplate transactions,
-      WorkflowObjectCleanup cleanup) {
+      WorkflowObjectCleanup cleanup,
+      ApplicationEventPublisher events) {
     this.validator = validator;
     this.store = store;
     this.jdbc = jdbc;
     this.transactions = transactions;
     this.cleanup = cleanup;
+    this.events = events;
   }
 
   /** 같은 소유자·키·입력으로 다시 호출하면 최초 결과를 돌려주고 워크플로는 한 번만 만든다. */
@@ -207,6 +212,10 @@ public class WorkflowUploadService {
         .param("sha256", identity.sha256())
         .param("sizeBytes", identity.sizeBytes())
         .update();
+    // 새 버전 행을 실제로 만든 경로에서만 발행한다. 검사 시작 실패는 이 트랜잭션을 롤백한다.
+    events.publishEvent(
+        new WorkflowVersionRegisteredEvent(
+            workflowId, versionId, identity.sha256(), identity.sizeBytes()));
     jdbc.sql(
             """
             INSERT INTO workflow_hub.idempotency_keys

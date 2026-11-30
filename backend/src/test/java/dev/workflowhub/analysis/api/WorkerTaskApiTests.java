@@ -16,6 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import dev.workflowhub.PostgresTestConfiguration;
+import dev.workflowhub.analysis.AutoScanTestSupport;
 import dev.workflowhub.analysis.queue.InMemoryScanTaskQueue;
 import dev.workflowhub.analysis.queue.ScanTaskMessage;
 import dev.workflowhub.analysis.service.ScanLeaseRecovery;
@@ -778,6 +779,8 @@ class WorkerTaskApiTests {
     String workflowId =
         JsonPath.read(upload.getResponse().getContentAsString(), "$.data.workflowId");
     String versionId = JsonPath.read(upload.getResponse().getContentAsString(), "$.data.versionId");
+    // 업로드가 자동으로 시작한 검사는 치우고, 수동 요청으로 만든 검사만 다룬다.
+    AutoScanTestSupport.discardAutoScan(jdbc, queue, UUID.fromString(versionId));
 
     mvc.perform(
             post("/api/workflows/{w}/versions/{v}/scans", workflowId, versionId)
