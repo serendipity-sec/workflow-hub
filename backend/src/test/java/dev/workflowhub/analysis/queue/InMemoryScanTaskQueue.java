@@ -1,7 +1,9 @@
 package dev.workflowhub.analysis.queue;
 
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** 테스트용 SQS 작업 큐 대역. 실제 AWS SQS 동작은 검증하지 못한다. */
 public class InMemoryScanTaskQueue implements ScanTaskQueue {
@@ -16,8 +18,12 @@ public class InMemoryScanTaskQueue implements ScanTaskQueue {
   /** 다음 enqueue 시작 시 한 번만 실행한다. 발행 응답을 기다리는 사이 다른 작업이 끼어드는 상황을 만든다. */
   public volatile Runnable beforeEnqueue;
 
+  /** 성공 여부와 관계없이 enqueue가 호출된 횟수. 실패하는 비동기 발행이 시도됐는지 기다릴 때 쓴다. */
+  public final AtomicInteger enqueueAttempts = new AtomicInteger();
+
   @Override
   public void enqueue(ScanTaskMessage message) {
+    enqueueAttempts.incrementAndGet();
     Runnable hook = beforeEnqueue;
     beforeEnqueue = null;
     if (hook != null) {
@@ -41,8 +47,14 @@ public class InMemoryScanTaskQueue implements ScanTaskQueue {
     return messages.getLast();
   }
 
+  /** 한 버전의 메시지를 지운다. 자동 시작 검사를 치우는 테스트 보조에서 쓴다. */
+  public void discard(UUID workflowVersionId) {
+    messages.removeIf(message -> message.workflowVersionId().equals(workflowVersionId));
+  }
+
   public void reset() {
     messages.clear();
+    enqueueAttempts.set(0);
     failEnqueue = false;
     rejectEnqueue = false;
     beforeEnqueue = null;

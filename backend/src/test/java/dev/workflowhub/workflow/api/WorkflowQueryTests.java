@@ -56,6 +56,10 @@ class WorkflowQueryTests {
 
   @BeforeEach
   void clean() {
+    jdbc.sql("DELETE FROM workflow_hub.scan_request_idempotency_keys").update();
+    jdbc.sql("DELETE FROM workflow_hub.analysis_job_attempts").update();
+    jdbc.sql("DELETE FROM workflow_hub.analysis_jobs").update();
+    jdbc.sql("DELETE FROM workflow_hub.scan_runs").update();
     jdbc.sql("DELETE FROM workflow_hub.idempotency_keys").update();
     jdbc.sql("DELETE FROM workflow_hub.workflow_versions").update();
     jdbc.sql("DELETE FROM workflow_hub.workflows").update();

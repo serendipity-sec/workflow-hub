@@ -58,3 +58,6 @@ app:
     max-attempts: ${SCAN_MAX_ATTEMPTS:3}
     lease-recovery-interval: ${SCAN_LEASE_RECOVERY_INTERVAL:15s}
     dispatch-retry-delay: ${SCAN_DISPATCH_RETRY_DELAY:1m}
+    # 완료된 검사가 현재 엔진·규칙 버전과 같은지(freshness) 비교할 기준. 비워 두면 항상 unknown이다.
+    current-engine-version: ${SCAN_CURRENT_ENGINE_VERSION:}
+    current-rules-version: ${SCAN_CURRENT_RULES_VERSION:}
