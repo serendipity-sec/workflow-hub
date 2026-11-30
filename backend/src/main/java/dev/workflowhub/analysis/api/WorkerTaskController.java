@@ -278,8 +278,7 @@ public class WorkerTaskController {
                     submission.analysisCoverage())));
   }
 
-  private static byte[] readBoundedBody(HttpServletRequest request, long maxBytes)
-      throws IOException {
+  static byte[] readBoundedBody(HttpServletRequest request, long maxBytes) throws IOException {
     long contentLength = request.getContentLengthLong();
     if (contentLength > maxBytes) {
       throw ScanException.resultTooLarge(maxBytes);

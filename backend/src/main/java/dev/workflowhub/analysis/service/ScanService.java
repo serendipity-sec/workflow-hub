@@ -521,6 +521,7 @@ public class ScanService {
     ScanTaskMessage message =
         new ScanTaskMessage(
             ScanModels.CONTRACT_VERSION,
+            ScanTaskMessage.TASK_KIND,
             taskId,
             attemptId,
             scanRunId,

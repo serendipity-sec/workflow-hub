@@ -374,6 +374,7 @@ public class ScanLeaseRecovery {
       CandidateJob job, UUID attemptId, int attemptNumber, OffsetDateTime enqueuedAt) {
     return new ScanTaskMessage(
         ScanModels.CONTRACT_VERSION,
+        ScanTaskMessage.TASK_KIND,
         job.taskId(),
         attemptId,
         job.scanRunId(),

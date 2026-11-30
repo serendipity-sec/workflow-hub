@@ -244,7 +244,10 @@ public class WorkflowObjectCleanup implements PendingObjectRegistry {
                         SELECT 1 FROM workflow_hub.workflow_versions WHERE s3_object_key = :key
                         UNION ALL
                         SELECT 1 FROM workflow_hub.scan_runs
-                        WHERE service_report_s3_key = :key OR assessment_s3_key = :key)
+                        WHERE service_report_s3_key = :key OR assessment_s3_key = :key
+                        UNION ALL
+                        SELECT 1 FROM workflow_hub.assessment_comparison_runs
+                        WHERE result_s3_key = :key)
                     """)
                 .param("key", objectKey)
                 .query(Boolean.class)

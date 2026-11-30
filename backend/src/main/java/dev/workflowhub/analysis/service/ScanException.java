@@ -1,5 +1,6 @@
 package dev.workflowhub.analysis.service;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -45,6 +46,52 @@ public class ScanException extends RuntimeException {
   public static ScanException taskAttemptNotFound() {
     return new ScanException(
         HttpStatus.NOT_FOUND, "TASK_ATTEMPT_NOT_FOUND", "Task attempt not found");
+  }
+
+  public static ScanException workflowNotFound() {
+    return new ScanException(HttpStatus.NOT_FOUND, "WORKFLOW_NOT_FOUND", "Workflow not found");
+  }
+
+  public static ScanException comparisonNotFound() {
+    return new ScanException(
+        HttpStatus.NOT_FOUND, "COMPARISON_NOT_FOUND", "Assessment comparison not found");
+  }
+
+  public static ScanException sameVersionComparison() {
+    return new ScanException(
+        HttpStatus.BAD_REQUEST,
+        "SAME_VERSION_COMPARISON",
+        "baseVersionId and targetVersionId must be different versions");
+  }
+
+  /** missing 값은 "base" 또는 "target"이다. */
+  public static ScanException completedScanRequired(List<String> missing) {
+    return new ScanException(
+        HttpStatus.CONFLICT,
+        "COMPLETED_SCAN_REQUIRED",
+        "Both versions need a completed security scan before they can be compared",
+        Map.of("missing", missing));
+  }
+
+  public static ScanException comparisonNotCompleted() {
+    return new ScanException(
+        HttpStatus.CONFLICT,
+        "COMPARISON_NOT_COMPLETED",
+        "Comparison result is only available for completed comparisons");
+  }
+
+  public static ScanException comparisonResultNotFound() {
+    return new ScanException(
+        HttpStatus.NOT_FOUND,
+        "COMPARISON_RESULT_NOT_FOUND",
+        "Comparison result is no longer available");
+  }
+
+  public static ScanException comparisonDispatchUnavailable() {
+    return new ScanException(
+        HttpStatus.SERVICE_UNAVAILABLE,
+        "COMPARISON_DISPATCH_UNAVAILABLE",
+        "Failed to dispatch assessment comparison task. Please try again later.");
   }
 
   public static ScanException invalidLimit() {

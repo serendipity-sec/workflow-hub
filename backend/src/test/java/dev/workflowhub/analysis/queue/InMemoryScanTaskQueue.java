@@ -5,7 +5,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 /** 테스트용 SQS 작업 큐 대역. 실제 AWS SQS 동작은 검증하지 못한다. */
 public class InMemoryScanTaskQueue implements ScanTaskQueue {
-  private final List<ScanTaskMessage> messages = new CopyOnWriteArrayList<>();
+  private final List<WorkerTaskMessage> messages = new CopyOnWriteArrayList<>();
 
   /** 결과를 알 수 없는 발행 실패(시간 초과 등)를 흉내 낸다. */
   public volatile boolean failEnqueue;
@@ -17,7 +17,7 @@ public class InMemoryScanTaskQueue implements ScanTaskQueue {
   public volatile Runnable beforeEnqueue;
 
   @Override
-  public void enqueue(ScanTaskMessage message) {
+  public void enqueue(WorkerTaskMessage message) {
     Runnable hook = beforeEnqueue;
     beforeEnqueue = null;
     if (hook != null) {
@@ -33,12 +33,27 @@ public class InMemoryScanTaskQueue implements ScanTaskQueue {
     messages.add(message);
   }
 
+  /** 보안 검사 메시지만 돌려준다. 비교 메시지는 {@link #comparisonMessages()}로 읽는다. */
   public List<ScanTaskMessage> messages() {
-    return List.copyOf(messages);
+    return messages.stream()
+        .filter(ScanTaskMessage.class::isInstance)
+        .map(ScanTaskMessage.class::cast)
+        .toList();
   }
 
   public ScanTaskMessage lastMessage() {
-    return messages.getLast();
+    return messages().getLast();
+  }
+
+  public List<ComparisonTaskMessage> comparisonMessages() {
+    return messages.stream()
+        .filter(ComparisonTaskMessage.class::isInstance)
+        .map(ComparisonTaskMessage.class::cast)
+        .toList();
+  }
+
+  public ComparisonTaskMessage lastComparisonMessage() {
+    return comparisonMessages().getLast();
   }
 
   public void reset() {

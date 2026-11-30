@@ -571,6 +571,7 @@ public class WorkerTaskService {
                 ScanTaskMessage retryMessage =
                     new ScanTaskMessage(
                         ScanModels.CONTRACT_VERSION,
+                        ScanTaskMessage.TASK_KIND,
                         taskId,
                         nextAttemptId,
                         locked.scanRunId(),
