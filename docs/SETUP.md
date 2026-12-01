@@ -61,7 +61,7 @@ await (async () => {
 
 | 환경 변수                     | 기본값               | 의미                                                                                                        |
 | ----------------------------- | -------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `DATABASE_USERNAME`           | 필수                 | 앱 런타임 datasource 계정. Flyway placeholder `runtime_role`의 기본값으로도 쓰인다.                         |
+| `DATABASE_USERNAME`           | 필수                 | 앱 런타임 datasource 계정. Flyway placeholder `runtime.role`의 기본값으로도 쓰인다.                         |
 | `DATABASE_PASSWORD`           | 필수                 | 앱 런타임 datasource 비밀번호                                                                               |
 | `DATABASE_MIGRATION_USERNAME` | 비움 (런타임과 동일) | Flyway 마이그레이션 전용 계정(`spring.flyway.user`). 비워 두면 런타임 계정으로 마이그레이션한다.            |
 | `DATABASE_MIGRATION_PASSWORD` | 비움 (런타임과 동일) | Flyway 마이그레이션 전용 비밀번호(`spring.flyway.password`). 계정 없이 비밀번호만 지정하면 시작이 실패한다. |
@@ -75,13 +75,13 @@ CREATE ROLE workflow_hub_app LOGIN PASSWORD '<runtime-password>';
 GRANT CONNECT ON DATABASE <database_name> TO workflow_hub_app;
 ```
 
-마이그레이션 계정은 `workflow_hub` 스키마와 테이블·마이그레이션 이력을 관리할 권한(`CREATE` on database 등)을 가진다. 시작 시(또는 별도 단계에서) Flyway가 `V12__grant_runtime_role_privileges.sql`을 적용하면 런타임 계정(`runtime_role`, 기본값 `DATABASE_USERNAME`)에 다음 권한만 자동으로 부여한다.
+마이그레이션 계정은 `workflow_hub` 스키마와 테이블·마이그레이션 이력을 관리할 권한(`CREATE` on database 등)을 가진다. 시작 시(또는 별도 단계에서) Flyway가 `V12__grant_runtime_role_privileges.sql`을 적용하면 런타임 계정(`runtime.role`, 기본값 `DATABASE_USERNAME`)에 다음 권한만 자동으로 부여한다.
 
 - `workflow_hub` 스키마 `USAGE` (`CREATE` 미부여)
 - 기존 테이블의 `SELECT`, `INSERT`, `UPDATE`, `DELETE` (`TRUNCATE`, `REFERENCES`, `TRIGGER` 미부여; 계정이 분리된 경우 Flyway 이력 테이블은 제외)
 - `ALTER DEFAULT PRIVILEGES IN SCHEMA workflow_hub`로 이후 마이그레이션 계정이 만드는 테이블에도 같은 DML 권한 자동 부여
 
-Supabase 풀러 사용자명(`<role>.<project-ref>`)처럼 `DATABASE_USERNAME`이 실제 PostgreSQL role 이름과 다르면 `SPRING_FLYWAY_PLACEHOLDERS_RUNTIME_ROLE=<role>`로 대상 role을 명시한다. 또한 V12는 버전 마이그레이션이므로 이미 단일 계정으로 V12까지 적용한 환경에서 나중에 런타임 계정을 새로 분리할 때는 V12가 다시 실행되지 않는다(새 마이그레이션으로 권한을 부여하거나 1회 수동 적용한다).
+Supabase 풀러 사용자명(`<role>.<project-ref>`)처럼 `DATABASE_USERNAME`이 실제 PostgreSQL role 이름과 다르면 `SPRING_FLYWAY_PLACEHOLDERS_RUNTIME_ROLE=<role>`로 대상 role을 명시한다. 기존 단일 계정에서 분리할 때는 기존 소유 계정을 런타임으로 남기지 말고 마이그레이션 계정으로 유지한 채 새 런타임 계정을 생성하며, 전환 후 실제 런타임 계정으로 `CREATE TABLE`/`TRUNCATE` 거부를 확인한다. 또한 V12는 버전 마이그레이션이므로 이미 단일 계정으로 V12까지 적용한 환경에서 나중에 런타임 계정을 새로 분리할 때는 V12가 다시 실행되지 않는다(새 마이그레이션으로 권한을 부여하거나 1회 수동 적용한다).
 
 DB 연결이나 마이그레이션 인증이 실패하면 앱 시작이 실패하고 원인이 로그에 남는다(비밀번호는 로그에 남기지 않는다).
 
@@ -98,7 +98,7 @@ flyway \
   -defaultSchema=workflow_hub \
   -schemas=workflow_hub \
   -locations=filesystem:backend/src/main/resources/db/migration \
-  -placeholders.runtime_role=workflow_hub_app \
+  -placeholders.runtime.role=workflow_hub_app \
   migrate
 ```
 

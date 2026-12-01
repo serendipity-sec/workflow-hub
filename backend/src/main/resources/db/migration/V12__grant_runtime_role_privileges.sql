@@ -3,11 +3,11 @@
 -- CREATE, TRUNCATE, REFERENCES, TRIGGER는 부여하지 않는다.
 DO $flyway_grant$
 DECLARE
-    runtime_role text := '${runtime_role}';
+    runtime_role text := '${runtime.role}';
     history_table text := '${flyway:table}';
 BEGIN
     IF btrim(runtime_role) = '' THEN
-        RAISE EXCEPTION 'Flyway placeholder runtime_role must not be blank';
+        RAISE EXCEPTION 'Flyway placeholder runtime.role must not be blank';
     END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = runtime_role) THEN
         RAISE EXCEPTION 'Runtime DB role % does not exist', runtime_role;

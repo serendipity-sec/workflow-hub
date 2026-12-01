@@ -352,7 +352,7 @@ class FlywayRoleSeparationTests {
         .dataSource(jdbcUrl(preMigratedDb), migrator, migratorPw)
         .defaultSchema("workflow_hub")
         .schemas("workflow_hub")
-        .placeholders(Map.of("runtime_role", runtime2))
+        .placeholders(Map.of("runtime.role", runtime2))
         .load()
         .migrate();
 
@@ -422,7 +422,7 @@ class FlywayRoleSeparationTests {
     Map<String, Object> unsafeRoleEnv =
         baseProperties(jdbcUrl(db), role, rolePw, null, null, "true");
     unsafeRoleEnv.put(
-        "spring.flyway.placeholders.runtime_role", "bad'; DROP SCHEMA workflow_hub;--");
+        "spring.flyway.placeholders.runtime.role", "bad'; DROP SCHEMA workflow_hub;--");
     assertThatThrownBy(
             () -> {
               try (ConfigurableApplicationContext ignored = startApp(unsafeRoleEnv)) {
@@ -430,7 +430,41 @@ class FlywayRoleSeparationTests {
               }
             })
         .hasRootCauseInstanceOf(IllegalStateException.class)
-        .hasRootCauseMessage("Invalid PostgreSQL role name for Flyway placeholder 'runtime_role'");
+        .hasRootCauseMessage("Invalid PostgreSQL role name for Flyway placeholder 'runtime.role'");
+  }
+
+  @Test
+  void overridesRuntimeRolePlaceholderViaSpringEnvironmentVariable() {
+    String db = "env_override_db";
+    String migrator = "wh_override_migrator";
+    String migratorPw = "override-migrator-pass-1";
+    String connectionUser = "wh_override_conn";
+    String connectionPw = "override-conn-pass-1";
+    String targetRole = "wh_override_target";
+    String targetPw = "override-target-pass-1";
+    createDatabaseAndRoles(db, migrator, migratorPw, connectionUser, connectionPw);
+    adminJdbc().sql("CREATE ROLE " + targetRole + " LOGIN PASSWORD '" + targetPw + "'").update();
+    adminJdbc().sql("GRANT CONNECT ON DATABASE " + db + " TO " + targetRole).update();
+
+    Map<String, Object> props =
+        baseProperties(jdbcUrl(db), connectionUser, connectionPw, migrator, migratorPw, "true");
+    Map<String, Object> systemEnv = Map.of("SPRING_FLYWAY_PLACEHOLDERS_RUNTIME_ROLE", targetRole);
+    try (ConfigurableApplicationContext ignored = startApp(props, systemEnv)) {
+      JdbcClient targetJdbc = jdbcFor(db, targetRole, targetPw);
+      assertThat(
+              targetJdbc
+                  .sql("SELECT count(*) FROM workflow_hub.workflows")
+                  .query(Long.class)
+                  .single())
+          .isZero();
+      JdbcClient connJdbc = jdbcFor(db, connectionUser, connectionPw);
+      assertInsufficientPrivilege(
+          () ->
+              connJdbc
+                  .sql("SELECT count(*) FROM workflow_hub.workflows")
+                  .query(Long.class)
+                  .single());
+    }
   }
 
   @Test
@@ -481,7 +515,7 @@ class FlywayRoleSeparationTests {
             .dataSource(jdbcUrl(db), migrator, migratorPw)
             .defaultSchema("workflow_hub")
             .schemas("workflow_hub")
-            .placeholders(Map.of("runtime_role", runtime))
+            .placeholders(Map.of("runtime.role", runtime))
             .load();
     assertThat(v12.migrate().migrationsExecuted).isEqualTo(1);
     assertThat(v12.info().current().getScript())
@@ -533,6 +567,11 @@ class FlywayRoleSeparationTests {
   }
 
   private static ConfigurableApplicationContext startApp(Map<String, Object> properties) {
+    return startApp(properties, Map.of());
+  }
+
+  private static ConfigurableApplicationContext startApp(
+      Map<String, Object> properties, Map<String, Object> systemEnvOverrides) {
     // 셸에 export된 DATABASE_*/FLYWAY_*가 테스트를 덮어쓰지 못하게 제거하고 application.yaml의 환경변수 매핑을 직접 검증한다.
     StandardServletEnvironment environment =
         new StandardServletEnvironment() {
@@ -551,6 +590,7 @@ class FlywayRoleSeparationTests {
                         filteredEnv.put(key, value);
                       }
                     });
+            filteredEnv.putAll(systemEnvOverrides);
             propertySources.replace(
                 StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME,
                 new SystemEnvironmentPropertySource(

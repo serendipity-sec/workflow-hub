@@ -27,7 +27,8 @@ import org.springframework.util.StringUtils;
 @EnableConfigurationProperties(FlywayProperties.class)
 public class FlywayRoleConfiguration {
   private static final Logger log = LoggerFactory.getLogger(FlywayRoleConfiguration.class);
-  private static final String RUNTIME_ROLE_PLACEHOLDER = "runtime_role";
+  // 점(.)을 쓰면 SPRING_FLYWAY_PLACEHOLDERS_RUNTIME_ROLE 환경변수와 Spring 프로퍼티 키가 정확히 일치한다.
+  private static final String RUNTIME_ROLE_PLACEHOLDER = "runtime.role";
   private static final Pattern SAFE_ROLE_NAME = Pattern.compile("[A-Za-z0-9_.-]{1,63}");
 
   @Bean
@@ -75,11 +76,11 @@ public class FlywayRoleConfiguration {
       }
       if (runtimeRole == null) {
         throw new IllegalStateException(
-            "Flyway placeholder 'runtime_role' could not be determined from DATABASE_USERNAME");
+            "Flyway placeholder 'runtime.role' could not be determined from DATABASE_USERNAME");
       }
       if (!SAFE_ROLE_NAME.matcher(runtimeRole).matches()) {
         throw new IllegalStateException(
-            "Invalid PostgreSQL role name for Flyway placeholder 'runtime_role'");
+            "Invalid PostgreSQL role name for Flyway placeholder 'runtime.role'");
       }
       placeholders.put(RUNTIME_ROLE_PLACEHOLDER, runtimeRole);
       configuration.placeholders(placeholders);

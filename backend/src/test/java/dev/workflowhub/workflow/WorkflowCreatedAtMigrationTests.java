@@ -124,7 +124,7 @@ class WorkflowCreatedAtMigrationTests {
             .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
             .defaultSchema("workflow_hub")
             .schemas("workflow_hub")
-            .placeholders(Map.of("runtime_role", postgres.getUsername()));
+            .placeholders(Map.of("runtime.role", postgres.getUsername()));
     if (target != null) {
       config.target(target);
     }
