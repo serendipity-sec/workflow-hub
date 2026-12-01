@@ -1,14 +1,15 @@
 # 보안 검사 입력·출력·상태 API 계약
 
-> 상태: [#39](https://github.com/serendipity-sec/workflow-hub/issues/39)에서 합의하고 [#57](https://github.com/serendipity-sec/workflow-hub/issues/57)에서 백엔드 HTTP API·DB(V9)·워커 내부 API·임대 회수를 구현하고, [#62](https://github.com/serendipity-sec/workflow-hub/issues/62)에서 등록 시 자동 검사·검사 미수행(`skipped`, V10)·결과 최신 여부(`freshness`)를 추가한 공통 API 계약.
+> 상태: [#39](https://github.com/serendipity-sec/workflow-hub/issues/39)에서 합의하고 [#57](https://github.com/serendipity-sec/workflow-hub/issues/57)에서 백엔드 HTTP API·DB(V9)·워커 내부 API·임대 회수를 구현하고, [#62](https://github.com/serendipity-sec/workflow-hub/issues/62)에서 등록 시 자동 검사·검사 미수행(`skipped`, V10)·결과 최신 여부(`freshness`)를 추가했으며, [#63](https://github.com/serendipity-sec/workflow-hub/issues/63)에서 두 버전의 보안 변화를 비교하는 백엔드 API·DB(V11)·워커 비교 내부 API를 추가한 공통 API 계약(9절).
 >
-> 구현된 HTTP API의 단일 기준은 백엔드 컨트롤러의 OpenAPI 어노테이션(`/swagger-ui.html`, `/v3/api-docs`)이며 본 문서를 함께 동기화한다. 실제 AWS SQS/S3/Lambda 연동, 프론트엔드 검사 화면, 워커 Lambda 어댑터, 온디맨드 LLM 설명 생성 API, 사용자 수동 취소 API, 버전 간 보안 비교 API는 별도 후속 이슈에서 진행한다.
+> 구현된 HTTP API의 단일 기준은 백엔드 컨트롤러의 OpenAPI 어노테이션(`/swagger-ui.html`, `/v3/api-docs`)이며 본 문서를 함께 동기화한다. 실제 AWS SQS/S3/Lambda 연동, 프론트엔드 검사 화면, 워커 Lambda 어댑터, 온디맨드 LLM 설명 생성 API, 사용자 수동 취소 API, 워커의 비교 작업 처리(SQS 소비·`compareAssessment()` 실행·결과 제출)와 비교 화면은 별도 후속 이슈에서 진행한다.
 
 ## 1. 목적과 범위
 
 백엔드(`backend/`), 프론트엔드(`frontend/`), 보안 워커(`worker/`)가 **같은 워크플로 버전과 원본 파일 바이트(SHA-256)** 를 기준으로 검사 요청, 진행 상태 조회, 작업 전달, 결과 제출을 일관되게 처리하도록 요청·응답·상태·오류 계약을 정의한다.
 
 - **기준 워커 출력**: `worker/`의 통합 검사 진입점 `inspect` (`inspectionVersion: "1.1.0"` = `assessment 1.0.0` + `serviceReport 1.1.0`, [worker/docs/integration-handoff.md](../worker/docs/integration-handoff.md)).
+- **버전 간 비교(#63)**: 같은 워크플로의 두 버전을 각 버전의 최신 `completed` 검사로 비교하는 비동기 API와 워커 위임 계약을 9절에 둔다. 작업 메시지는 `taskKind`(`security_scan`, `assessment_comparison`)로 구분하며 같은 큐(`SCAN_QUEUE_URL`)를 쓴다(6.1절).
 - **`#14` 모의 계약과의 관계**: [worker/docs/contract.md](../worker/docs/contract.md)의 초기 SQL 단일 규칙 계약(`mock-once`, `POST /claim`, Presigned URL, 15초 lease)은 참고 자료로 검토했으며, 실제 서비스 계약은 본 문서를 따른다.
 - **불변·안전 원칙**:
   - 업로드한 워크플로·Code 노드·표현식은 서버와 워커 모두에서 실행하지 않는다.
@@ -300,11 +301,12 @@ stateDiagram-v2
 
 ### 6.1 SQS 작업 메시지 (`ScanTaskMessage`)
 
-백엔드가 `ScanRun`과 `AnalysisJob`을 DB에 커밋한 뒤 SQS에 발행하는 JSON 메시지다.
+백엔드가 `ScanRun`과 `AnalysisJob`을 DB에 커밋한 뒤 SQS에 발행하는 JSON 메시지다. 같은 큐에 보안 검사와 assessment 비교 메시지가 함께 흐르므로 모든 메시지는 `contractVersion` 다음에 작업 종류 `taskKind`를 가진다. 보안 검사 메시지는 항상 `"taskKind": "security_scan"`이다. 비교 메시지(`assessment_comparison`)는 9.5절을 따른다. 워커는 `taskKind`로 처리 경로를 고른다.
 
 ```json
 {
   "contractVersion": "1.0.0",
+  "taskKind": "security_scan",
   "taskId": "8a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
   "attemptId": "11111111-2222-4333-8444-555555555555",
   "scanRunId": "9f8e7d6c-5b4a-4321-9876-543210fedcba",
@@ -893,5 +895,505 @@ Idempotency-Key: <sha256-of-raw-request-body>
     "startedAt": null,
     "finishedAt": "2026-11-29T00:30:00Z"
   }
+}
+```
+
+---
+
+## 9. 버전 간 보안 변화 비교 (#63)
+
+수정본을 새 버전으로 등록하고 다시 검사한 뒤, 기준 버전과 비교해 이전에 보고된 정적 관찰이 그대로인지, 더 이상 보이지 않는지, 새로 생겼는지를 보여 주는 비동기 API다. 비교 계산은 워커의 `compareAssessment()`([worker/src/assessment/assessment-compare.ts](../worker/src/assessment/assessment-compare.ts), `comparisonVersion: "1.0.0"`)가 하고, 백엔드는 작업을 위임하고 결과의 출력 계약을 검증해 저장한다. 백엔드는 비교를 직접 계산하지 않는다. 구현된 HTTP API의 단일 기준은 `AssessmentComparisonController`·`WorkerComparisonTaskController`의 OpenAPI 어노테이션이며 본 절을 함께 동기화한다.
+
+### 9.1 목적과 해석 주의
+
+- **경고 수나 `not_observed`는 "해결"이 아니다.** 정적 분석은 워크플로를 실행하지 않는다. 경고가 줄었다는 사실만으로 취약점이 해결됐다고, 공격이 차단됐다고, 정상 기능이 보존됐다고 말할 수 없다. 노드가 지원하지 않는 형태로 바뀌어 경고가 사라진 경우나 엔진·규칙 버전이 바뀐 경우도 경고 수만 보면 같은 모양이 되므로, 워커는 판정할 수 없는 변화를 `inconclusive`로 남긴다. 해석의 근거는 [worker/docs/assessment-comparison.md](../worker/docs/assessment-comparison.md)다.
+- API 응답·화면·문구에 `not_observed`를 "해결", "고쳐짐", "차단됨"으로 표시하지 않는다. `compared` 상태도 워크플로 전체의 분석 완료나 안전 판정이 아니다.
+- `counts`는 이미 보고된 정적 관찰(정보성 포함)의 개수이며 취약점 개수가 아니다.
+- 워커 출력의 제한 정보(`limitations`, 9.4절)는 응답에 그대로 싣는다.
+
+### 9.2 비교의 식별과 입력
+
+- **식별**: 비교 실행(`comparisonRunId`)은 방향이 있는 (기준 `ScanRun`, 대상 `ScanRun`) 쌍으로 식별한다. `Idempotency-Key`는 받지 않는다. 쌍이 자연 키다.
+- **입력**: 각 버전의 가장 최근 `completed` 검사 실행(`created_at DESC, id DESC`)이다. 비교 입력인 `assessment` 원문이 이미 정리돼 키가 비어 있는 검사는 입력으로 쓰지 않는다. 어느 버전에 새 `completed` 검사가 생기면 다른 쌍이므로 새 비교 실행이 만들어진다.
+- **재사용**: 같은 쌍의 `queued`·`running` 실행이 있으면 새로 만들거나 SQS에 발행하지 않고 기존 실행을 `202`로 돌려준다. `completed` 실행이 있으면 발행 없이 `200`으로 돌려준다. 같은 쌍의 이전 실행이 `failed`·`timed_out`·`cancelled`뿐이면 새 실행을 만들어 `202`로 돌려준다(DB의 부분 유일 인덱스가 쌍당 `queued`·`running`·`completed` 한 건만 허용한다).
+- 기준 버전 ID는 버전 등록 시 기록하지 않는다. 사용자가 두 버전을 직접 지정한다(기존 `workflow_versions` 변경 없음). 그래프 diff용 `workflow_comparisons`(V5)와 무관하다.
+- 비교 실행 ID가 곧 워커 `taskId`다.
+
+### 9.3 사용자 API (Frontend ↔ Backend)
+
+기준 경로는 `/api/workflows/{workflowId}/assessment-comparisons`이며 Supabase 사용자 Bearer JWT가 필수다. 소유자는 토큰에서만 얻는다.
+
+#### 9.3.1 비교 요청
+
+- `POST /api/workflows/{workflowId}/assessment-comparisons`
+- **헤더**: `Authorization: Bearer <supabase-access-token>`, `Content-Type: application/json`
+- **요청 본문**: `{ "baseVersionId": "<uuid>", "targetVersionId": "<uuid>" }` (둘 다 필수, 같은 워크플로의 서로 다른 버전)
+- **응답**:
+  - `202 Accepted`: 새 비교 실행을 저장했거나 같은 쌍의 `queued`·`running` 실행을 돌려줬다(재사용 시 발행 없음). 발행 완료를 보장하지 않는다. 발행 결과를 알 수 없는 실패(시간 초과·연결 끊김·SQS 5xx 등) 뒤에도 실행을 보존해 `202`로 답하고, 발행이 확인되지 않은 시도는 회수기가 같은 `attemptId`로 다시 발행한다.
+  - `200 OK`: 같은 쌍의 `completed` 실행이 이미 있어 그대로 돌려줬다(발행 없음).
+  - `400 BAD_REQUEST`: 본문이 없거나 JSON이 아니다, `baseVersionId`·`targetVersionId`가 없거나 UUID가 아니다.
+  - `400 SAME_VERSION_COMPARISON`: 두 버전 ID가 같다.
+  - `401 UNAUTHORIZED`: 토큰 없음·유효하지 않음
+  - `404 WORKFLOW_NOT_FOUND` / `WORKFLOW_VERSION_NOT_FOUND`: 타인 소유, 존재하지 않음, 삭제됨, 다른 워크플로의 버전, 잘못된 경로 UUID 중 하나. 발행 중 삭제로 실행이 취소된 경우도 `WORKFLOW_VERSION_NOT_FOUND`다.
+  - `409 COMPLETED_SCAN_REQUIRED`: 기준 또는 대상 버전에 `completed` 검사가 없다(`failed`·진행 중 검사만 있는 버전 포함). `details.missing`에 `"base"`·`"target"` 중 부족한 쪽이 담긴다.
+  - `415 UNSUPPORTED_MEDIA_TYPE`: `Content-Type`이 `application/json`이 아님
+  - `503 COMPARISON_DISPATCH_UNAVAILABLE`: 최초 요청이 미확인 상태인 첫 시도를 여전히 맡고 있는 동안 SQS가 발행을 명확히 거부했다(SDK 재시도 없이 4xx). 실행은 `failed`(`error.code = comparison_dispatch_failed`, `retryable: false`)로 보존하므로 같은 쌍을 다시 요청하면 새 실행이 만들어진다. 워커가 이미 시작했거나 회수기가 발행을 넘겨받았다면 이 응답 대신 현재 실행을 `202`로 돌려준다.
+- 삭제와의 경합: 요청은 삭제와 같은 잠금 순서(워크플로 행 선잠금)로 소유권·버전 생존을 확인한 뒤 실행을 만든다. 삭제의 취소 처리가 끝난 버전에 새 활성 실행이 커밋되지 않는다.
+
+#### 9.3.2 상태·요약 조회 (폴링 대상)
+
+- `GET /api/workflows/{workflowId}/assessment-comparisons/{comparisonRunId}`
+- **프론트 폴링 규칙**: `executionStatus`가 `queued` 또는 `running`이면 2~3초 간격으로 재조회하고 종료 상태(`completed`, `failed`, `timed_out`, `cancelled`)에서 멈춘다.
+- **응답**: `200 OK`(`{ "data": ... }`, DB만 조회하며 S3 호출 없음), `401 UNAUTHORIZED`, `404 COMPARISON_NOT_FOUND`(타인 소유·없는 ID·잘못된 UUID·워크플로나 기준·대상 버전 삭제).
+
+응답 `data` 필드
+
+| 필드                                   | 의미                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| :------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `comparisonRunId`, `workflowId`        | 비교 실행·워크플로 ID                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `base`, `target`                       | `{ versionId, versionLabel, scanRunId }`. 입력이 된 버전과 그 `completed` 검사 실행                                                                                                                                                                                                                                                                                                                                                       |
+| `executionStatus`                      | `queued`, `running`, `completed`, `failed`, `timed_out`, `cancelled`                                                                                                                                                                                                                                                                                                                                                                      |
+| `result`                               | `completed`일 때만 값이 있고 그 밖에는 `null`. `{ comparisonVersion, status, workerStatus, basis, counts, codes, backendCodes, limitations }`. `status`는 서버가 확정한 요약 판정(`compared`·`inconclusive`), `workerStatus`는 워커 원래 판정, `codes`는 워커 전역 사유 코드, `backendCodes`는 서버가 덧붙인 사유 코드(현재 `scan_versions_changed`만, 9.7절), `basis`는 `same_input`·`same_assessment_contract`·`incompatible_or_failed` |
+| `result.counts`                        | `beforeFindings`, `afterFindings`, `persisting`, `notObserved`, `newlyObserved`, `inconclusive`                                                                                                                                                                                                                                                                                                                                           |
+| `result.codes`                         | 비교 전체의 사유 코드(워커 순서 그대로)                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `result.limitations`                   | 고정 값(9.4절)                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `error`                                | `failed`·`timed_out`일 때 `{ code, message, retryable }`, 그 밖에는(`cancelled` 포함) `null`                                                                                                                                                                                                                                                                                                                                              |
+| `createdAt`, `startedAt`, `finishedAt` | UTC 시각. 시작 전·종료 전에는 `null`                                                                                                                                                                                                                                                                                                                                                                                                      |
+
+#### 9.3.3 상세 결과 조회 (`comparison`, 지연 조회)
+
+- `GET /api/workflows/{workflowId}/assessment-comparisons/{comparisonRunId}/result`
+- 소유권(워크플로·두 버전의 생존 포함)을 확인한 뒤 비공개 S3의 검증 통과한 `comparison` JSON을 그대로 반환한다. S3 버킷·키·직접 URL은 브라우저에 노출하지 않는다.
+- **응답**:
+  - `200 OK`: `{ "data": { "comparisonRunId": "...", "status": "compared", "backendCodes": [], "comparison": { ... } } }`. `comparison`은 워커 출력 원문이고, `status`·`backendCodes`는 요약과 같은 서버 확정 판정이다(9.7절). 둘이 다르면 `status`를 따른다
+  - `401 UNAUTHORIZED`
+  - `404 COMPARISON_NOT_FOUND`: 위와 같다. 결과 객체는 기준·대상 버전이 삭제된 뒤에만 정리되므로, 정리된 결과도 이 코드로 응답한다
+  - `404 COMPARISON_RESULT_NOT_FOUND`: `completed` 실행인데 결과 객체 키가 없는 경우의 방어 응답. 정상 흐름에서는 발생하지 않는다
+  - `409 COMPARISON_NOT_COMPLETED`: 아직 `completed`가 아님
+  - `503 STORAGE_UNAVAILABLE`: 비공개 S3 읽기 또는 저장된 JSON 파싱 실패
+
+### 9.4 항목 상태와 제한 정보
+
+`comparison.rechecks`(이전 관찰마다 정확히 한 항목)와 `comparison.newFindings`(이전에 대응하는 관찰이 없는 이후 관찰)의 항목 `status`는 워커 계약 그대로다.
+
+| 항목 상태        | 허용되는 해석                                                                                                                                                    |
+| :--------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `persisting`     | 대응하는 정적 관찰이 양쪽에 있다. 같은 비밀 값·실제 수신자·실행 결과라는 뜻은 아니다                                                                             |
+| `not_observed`   | 비교 가능한 동일 분석 범위에서 이전 관찰이 다시 나타나지 않았다. 해결·차단·정상 기능 보존을 뜻하지 않는다                                                        |
+| `newly_observed` | 양쪽에서 해당 위치를 검사할 수 있었고 이후 보고서에서 새로 관찰됐다                                                                                              |
+| `inconclusive`   | 규칙·근거·도구·범위·식별자·파일 대응 때문에 변화의 의미를 판정할 수 없다(미지원 형태로 바뀐 노드, 하위 파일 변경, 엔진·규칙 버전 변경 등). 사유는 항목의 `codes` |
+
+제한 정보는 워커 출력의 고정 값을 응답에 그대로 포함한다. 요약 `result.limitations`와 상세 `comparison`(최상위 `scope`, `execution`, `behaviorPreserved`, `exploitBlocked`, `securityEquivalent`)의 값은 같다. 이 값과 다른 출력은 검증에서 거절한다(9.7절).
+
+```json
+{
+  "scope": "all_reported_static_findings",
+  "execution": "not_run",
+  "behaviorPreserved": "not_verified",
+  "exploitBlocked": "not_verified",
+  "securityEquivalent": "not_claimed"
+}
+```
+
+### 9.5 SQS 작업 메시지
+
+보안 검사와 같은 큐(`SCAN_QUEUE_URL`)에 발행하며 메시지 종류는 `taskKind`로 구분한다. 백엔드는 `WorkerTaskMessage`(`taskKind`·`taskId`·`attemptId`·`attemptNumber`를 가진 sealed 인터페이스)로 두 종류를 같은 경로(`ScanTaskDispatcher`)로 발행하고, 발행 확인은 종류에 맞는 시도 표(`analysis_job_attempts`, `assessment_comparison_attempts`)의 `dispatched_at`에 기록한다. 로그에는 `taskKind`가 남는다.
+
+| `taskKind`              | 메시지                  | 비고                                                                |
+| :---------------------- | :---------------------- | :------------------------------------------------------------------ |
+| `security_scan`         | `ScanTaskMessage`       | 6.1절. `contractVersion`은 `1.0.0` 그대로이며 `taskKind`만 추가됐다 |
+| `assessment_comparison` | `ComparisonTaskMessage` | `taskId`는 비교 실행 ID. 아래 예시                                  |
+
+```json
+{
+  "contractVersion": "1.0.0",
+  "taskKind": "assessment_comparison",
+  "taskId": "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f",
+  "attemptId": "d2e3f4a5-b6c7-4d8e-9f0a-1b2c3d4e5f60",
+  "baseScanRunId": "9f8e7d6c-5b4a-4321-9876-543210fedcba",
+  "targetScanRunId": "3a4b5c6d-7e8f-4901-a2b3-c4d5e6f70812",
+  "baseInputSha256": "a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef0123456789abcdef0",
+  "targetInputSha256": "b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef0123456789abcdef012",
+  "attemptNumber": 1,
+  "maxAttempts": 3,
+  "enqueuedAt": "2026-11-30T00:10:00Z"
+}
+```
+
+### 9.6 워커 내부 API (Backend ↔ Worker)
+
+기준 경로는 `/internal/worker/v1/comparison-tasks/{taskId}/attempts/{attemptId}`이며 보안 검사의 `/internal/worker/v1/tasks/**`와 같은 서비스 전용 Bearer 토큰(`/internal/**` 보안 체인, 2.2절)을 쓴다. 인증 실패는 `401 WORKER_UNAUTHORIZED` / `403 WORKER_FORBIDDEN`, 없는 작업·시도는 `404 TASK_ATTEMPT_NOT_FOUND`다. 임대·최대 시도·재발행 설정은 보안 검사와 같은 키(`SCAN_LEASE_DURATION`, `SCAN_MAX_ATTEMPTS`, `SCAN_QUEUED_TIMEOUT`, `SCAN_DISPATCH_RETRY_DELAY`)를 공유한다.
+
+```mermaid
+sequenceDiagram
+    participant FE as Frontend
+    participant BE as Spring Boot API + DB
+    participant SQS as AWS SQS
+    participant WK as Worker Lambda
+    participant S3 as Private S3
+
+    FE->>BE: POST /api/workflows/{workflowId}/assessment-comparisons
+    BE->>BE: 두 버전의 최신 completed 검사로 쌍 확정, 실행 저장 (queued)
+    BE->>SQS: ComparisonTaskMessage 발행
+    BE-->>FE: 202 Accepted (comparisonRunId)
+
+    SQS->>WK: 이벤트 트리거 (taskKind = assessment_comparison)
+    WK->>BE: GET .../assessments/before
+    BE->>S3: 기준 검사의 assessment 읽기
+    BE->>BE: queued -> running 전환, 임대 발급
+    BE-->>WK: 200 OK (assessment + X-Scan-Run-Id, X-Input-Sha256, X-Lease-Expires-At)
+    WK->>BE: GET .../assessments/after
+    BE-->>WK: 200 OK (대상 검사의 assessment, 임대 변화 없음)
+    WK->>WK: compareAssessment() 계산
+    WK->>BE: PUT .../result (Idempotency-Key)
+    BE->>BE: 출력 계약·입력 해시 검증, 검사 버전이 다르면 요약 status 조정
+    BE->>S3: comparison 비공개 저장 (pending_objects 보호)
+    BE-->>WK: 201 Created
+
+    FE->>BE: GET .../assessment-comparisons/{comparisonRunId} (폴링)
+    FE->>BE: GET .../{comparisonRunId}/result
+```
+
+#### 9.6.1 기준(before) assessment 다운로드와 실행 시작
+
+- `GET .../assessments/before`
+- **시작 호출**이다. `queued`이고 실행 가능한 시도만 받는다. 한 트랜잭션에서 `running`으로 전환하고 `started_at`과 임대(`now() + SCAN_LEASE_DURATION`)를 기록한 뒤 기준 검사(`scan_runs.assessment_s3_key`)의 assessment 원문 바이트를 `application/json`으로 그대로 반환한다. S3 읽기는 DB 잠금 밖에서 한다.
+- **응답 헤더**: `X-Scan-Run-Id`(기준 검사 실행 ID), `X-Input-Sha256`(그 검사 입력 워크플로 원본의 SHA-256), `X-Lease-Expires-At`(UTC ISO-8601 임대 만료)
+- **상태 코드**: `200 OK`, `401`/`403`, `404 TASK_ATTEMPT_NOT_FOUND`, `409 TASK_CANCELLED`(워크플로·버전 삭제 등으로 취소됨) / `TASK_NOT_RUNNABLE`(이미 시작한 시도의 두 번째 호출 등), `410 ATTEMPT_EXPIRED`, `503 STORAGE_UNAVAILABLE`
+- `HEAD`는 상태를 바꾸는 요청이므로 `405 METHOD_NOT_ALLOWED`(`Allow: GET`)로 거절한다.
+
+#### 9.6.2 대상(after) assessment 다운로드
+
+- `GET .../assessments/after`
+- `running`이고 임대가 유효한 시도에서만 호출할 수 있다(그 밖에는 `409 ATTEMPT_NOT_ACTIVE`, 만료는 `410 ATTEMPT_EXPIRED`, 취소는 `409 TASK_CANCELLED`). 임대 안에서 반복 호출할 수 있고 임대를 바꾸지 않는다. 응답 헤더 `X-Scan-Run-Id`·`X-Input-Sha256`은 대상 검사의 값이고 `X-Lease-Expires-At`은 현재 임대 만료 시각이다. `HEAD`는 `405`, S3 읽기 실패는 `503 STORAGE_UNAVAILABLE`이다.
+
+#### 9.6.3 임대 연장
+
+- `POST .../heartbeat`: 보안 검사와 같다(6.3절). 매번 `now() + 임대 길이`로 연장하고 `200 OK`로 `{ "data": { "taskId", "attemptId", "leaseExpiresAt" } }`를 돌려주며, `409 TASK_CANCELLED` / `ATTEMPT_NOT_ACTIVE`, `410 ATTEMPT_EXPIRED`를 반환한다.
+
+#### 9.6.4 비교 결과 제출
+
+- `PUT .../result`
+- **헤더**: `Authorization: Bearer <worker-service-token>`, `Content-Type: application/json`, `Idempotency-Key: <sha256-of-raw-request-body>`(필수, 소문자 hex 64자, 원본 바이트의 SHA-256과 같아야 함)
+- **본문 크기**: 최대 `COMPARISON_MAX_RESULT_BYTES`(기본 `3145728`, 3 MiB). `comparison` 자체는 계약상 2 MiB 이하다.
+- **본문 공통 필드**: `contractVersion`(`"1.0.0"`), `taskKind`(`"assessment_comparison"`), `taskId`, `attemptId`(경로 값과 같아야 함), `baseScanRunId`, `targetScanRunId`(작업에 기록된 값과 같아야 함), `outcome`(`completed` | `failed` | `timed_out`)
+  - `completed`: `comparison`(객체) 필수
+  - `failed`·`timed_out`: `error: { "code": "<소문자 snake_case, 최대 80자>", "retryable": <boolean> }` 필수
+- **처리 순서**: 헤더·본문 봉투 검사, 이미 수락한 시도의 멱등 재전송 확인, 실행 중·임대 유효 확인, 식별 확인, 출력 계약 검증, 저장. 같은 시도의 재전송은 임대가 만료된 뒤에도 같은 응답을 받는다. 실행 행을 먼저 잠근 뒤 시도 상태·임대 유효성을 별도 문장으로 읽는다(READ COMMITTED에서 잠금 대기 중 커밋된 변경을 놓치지 않기 위해).
+- **상태 코드**:
+  - `201 Created`: 최초 결과 수락. `{ "data": { "comparisonRunId": "...", "executionStatus": "completed" | "queued" | "failed" | "timed_out" } }`(재시도로 다시 큐에 넣었으면 `queued`)
+  - `200 OK`: 이미 수락한 동일 제출(`Idempotency-Key` 일치)의 멱등 재전송. 최초 응답과 같은 값을 돌려주며 저장·재발행을 다시 하지 않는다.
+  - `400 BAD_REQUEST`: `Idempotency-Key` 누락·형식 오류·본문 해시 불일치, JSON이 아닌 본문
+  - `401` / `403`: 워커 인증 실패
+  - `404 TASK_ATTEMPT_NOT_FOUND`
+  - `409 RESULT_IDENTITY_MISMATCH`: 본문 `taskId`·`attemptId`가 경로와 다르거나 `baseScanRunId`·`targetScanRunId`가 작업 기록과 다름. 결과를 저장하지 않는다.
+  - `409 IDEMPOTENCY_KEY_CONFLICT`: 이미 수락한 시도에 다른 `Idempotency-Key`로 재제출
+  - `409 TASK_CANCELLED` / `ATTEMPT_NOT_ACTIVE`: 취소됐거나 실행 중이 아닌 시도
+  - `410 ATTEMPT_EXPIRED`: 임대 만료 또는 새 시도로 대체된 지연 결과
+  - `413 PAYLOAD_TOO_LARGE`: 본문이 최대 크기를 초과
+  - `415 UNSUPPORTED_MEDIA_TYPE`: `Content-Type`이 `application/json`이 아님
+  - `422 INVALID_RESULT`: 본문 봉투 위반(객체가 아님, `contractVersion`·`taskKind`·`outcome` 오류, 필수 필드 누락, `error.code` 형식 오류, `retryable`이 불리언이 아님) 또는 `comparison`의 출력 계약 위반·입력 해시 불일치(9.7절). 두 검사의 버전 차이는 422가 아니라 `201` 수락 후 요약 판정 조정이다. **아무것도 저장하지 않고** 실행은 `running`에 남는다(임대가 만료되면 회수기가 처리).
+  - `503 STORAGE_UNAVAILABLE`: 결과 객체 저장 실패
+- **`failed`·`timed_out` 처리**:
+  - `outcome: "failed"`이고 `error.retryable`이 `true`이며 코드가 `cancelled`·`invalid_configuration`·`comparison_output_limit`이 아니고 남은 시도가 있으면 새 `attemptId`의 `queued` 시도를 만들어 다시 발행한다(응답 `201`, `executionStatus: "queued"`). 재발행이 실패해도 수락 응답은 바꾸지 않으며 미확인 시도는 회수기가 같은 `attemptId`로 다시 보낸다.
+  - 그 밖의 `failed`는 실행을 `failed`로 마감한다. `outcome: "timed_out"`은 재시도하지 않고 `timed_out`으로 마감한다. 마감한 실행의 `error.retryable`은 `false`다. 워커가 보낸 자유 문구는 저장하지 않고 코드만 저장하며 `message`는 서버의 고정 문구다.
+  - 재시도 소진·마감한 실행도 같은 쌍을 다시 요청하면 새 실행이 만들어진다(9.2절).
+
+### 9.7 결과 검증 (출력 계약)
+
+`outcome: "completed"`의 `comparison`은 저장 전에 `AssessmentComparisonValidator`가 워커의 `assessmentComparisonSchema`(`strictObject`, 값 범위, `.refine` 불변식)와 같은 규칙으로 검증한다. 입력 값은 오류 메시지에 담지 않는다. 비교는 Java에서 다시 계산하지 않고 형태와 불변식만 확인한다.
+
+- **형태**: 정의된 필드만 있어야 하고(추가·누락 필드 거절, `null` 허용 필드도 키는 있어야 함), `comparisonVersion`은 `1.0.0`이며 9.4절의 제한 정보 다섯 값이 고정 값과 같아야 한다. 해시는 소문자 hex 64자, 정수는 JSON 정수 표기, `files`는 18개 이하, 항목(`rechecks`+`newFindings`)은 4,096개 이하, 값은 허용 열거(규칙·분류·심각도·claim·사유 코드 등)에 속해야 한다. compact JSON의 UTF-8 크기는 2 MiB 이하여야 한다.
+- **불변식**: 파일 쌍 키 중복 금지, 항목 코드·파일 쌍 코드 중복 금지, `rechecks`는 이전 관찰이 있고 `newly_observed`가 아닌 항목만, `newFindings`는 이후 관찰만 있고 `newly_observed`·`inconclusive`만 허용, 항목 상태와 코드·양쪽 관찰의 일관성(예: `not_observed`는 `observation_not_seen_in_checked_scope` 포함·이후 관찰 없음), 분석 공백 코드가 있는 파일 쌍의 항목은 `inconclusive`만, `counts`는 항목에서 센 값과 정확히 같아야 한다.
+- **`basis`·`status`**: `incompatible_or_failed`이면 `status`는 `inconclusive`, 모든 항목은 `inconclusive`, 전역 `codes`는 비어 있지 않아야 한다. 호환 가능한 비교는 두 해시와 `files`가 있어야 하고, 두 해시가 같으면 `same_input`, 다르면 `same_assessment_contract`이며, 항목이나 파일 쌍에 불확실성이 있으면 `inconclusive`, 없으면 `compared`다.
+- **백엔드 교차 검증**(워커 출력 계약 밖, 이 실행의 검사 쌍과 대조):
+  - `beforeSha256`·`afterSha256`이 `null`이 아니면 각각 기준·대상 검사의 `input_sha256`과 같아야 한다. `null`은 `basis`가 `incompatible_or_failed`일 때만 허용한다.
+- 위반은 모두 `422 INVALID_RESULT`이며 S3 객체도 DB 행도 남기지 않는다.
+- **검사 버전 차이에 따른 요약 판정 조정**(거절하지 않음): 워커는 assessment 안의 엔진·계약 버전과 파일별 규칙 프로필만 보므로, 검사 실행에 기록된 `engine_version`·`rules_version`·`assessment_version`이 다르더라도 `compared`를 낼 수 있다. 이때 서버는 결과를 받아 저장하되 요약 `result.status`를 `inconclusive`로 낮추고 `result.backendCodes`에 `scan_versions_changed`를 남긴다. `result.workerStatus`는 워커의 원래 판정이며, S3 원문(`GET .../result`의 `comparison`)과 `counts`의 항목 상태는 워커 출력 그대로이며, `GET .../result`도 서버 확정 `status`·`backendCodes`를 함께 반환한다. 요약 판정의 기준은 `result.status`이고, `backendCodes`가 있으면 항목별 `not_observed`도 확정된 변화로 해석하지 않는다. 결과를 거절하면 같은 쌍이 재시도만 반복하다 `timed_out`으로 끝나므로 거절하지 않는다.
+
+### 9.8 임대·재시도·회수·삭제·정리
+
+보안 검사(7절)와 같은 규칙을 따른다. 차이만 적는다.
+
+| 항목               | 규칙                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| :----------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **시도·임대**      | 최대 `SCAN_MAX_ATTEMPTS`(기본 3)회. `GET .../assessments/before`가 `queued -> running`과 임대를 발급하고 `POST .../heartbeat`로 연장한다. 임대 만료 판정은 실행 행 잠금 뒤의 DB 시각 기준이다. 지연·대체된 시도의 결과는 `410 ATTEMPT_EXPIRED`로 거절한다.                                                                                                                                                                                                                          |
+| **회수**           | `ComparisonLeaseRecovery`가 `ScanLeaseRecovery`와 같은 방식으로 만료된 `running` 임대와 `SCAN_QUEUED_TIMEOUT` 동안 시작되지 않은 `queued` 실행을 찾아 새 `attemptId`로 다시 `queued`로 만들고 발행한다. 시도를 소진하면 `timed_out`으로 마감한다(`lease_expired`, 큐 대기는 `queue_timeout`). 발행이 확인되지 않은 `queued` 시도는 `SCAN_DISPATCH_RETRY_DELAY` 뒤 같은 `attemptId`로 다시 발행하며 시도 횟수를 쓰지 않는다. 버전·워크플로가 삭제된 실행은 재발행하지 않고 취소한다. |
+| **발행 실패**      | 최초 요청의 확정 거부는 9.3.1절. 발행 결과 불명이나 재시도 발행 실패는 실행을 보존한다.                                                                                                                                                                                                                                                                                                                                                                                             |
+| **삭제 중 실행**   | 워크플로를 삭제하거나, 기준·대상 어느 쪽이든 비교 입력이 된 버전을 삭제하면 같은 트랜잭션(`WorkflowDeletionEvent`)에서 진행 중(`queued`/`running`) 비교와 그 시도를 `cancelled`로 바꾼다(`ComparisonCancellationListener`). 이후 워커의 `assessments/before`·`after`·`heartbeat`·`result`는 `409 TASK_CANCELLED`, 사용자 조회는 `404 COMPARISON_NOT_FOUND`다. `completed`·`failed` 등 종료된 실행은 취소하지 않는다.                                                                |
+| **버전 purge**     | 버전 purge(`WorkflowVersionPurge`)가 그 버전이 기준 또는 대상인 비교 실행의 결과 객체(`result_s3_key`)도 함께 지운다. 객체를 지울 때마다 해당 행의 키를 비우고 실행당 S3 삭제 호출 상한(`MAX_DELETE_CALLS_PER_RUN`)에 포함하며, 모든 객체가 지워진 뒤에야 버전을 purge 완료로 표시한다. 요약(상태·개수)은 DB에 남지만, 버전이 이미 삭제된 상태이므로 실행 조회와 결과 조회는 모두 `404 COMPARISON_NOT_FOUND`다.                                                                     |
+| **고아 객체 정리** | `WorkflowObjectCleanup`은 `assessment_comparison_runs.result_s3_key`도 참조로 취급한다. 결과 객체는 `pending_objects`에 먼저 기록한 뒤 업로드하고 실행 행을 커밋할 때 해제한다.                                                                                                                                                                                                                                                                                                     |
+
+### 9.9 저장 경계 (DB와 S3)
+
+| 위치                                                           | 저장 내용                                                                                                                                                                                                                                                                                                                                                                         |
+| :------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PostgreSQL `workflow_hub.assessment_comparison_runs` (V11)     | 실행 ID(= `taskId`), 워크플로, 기준·대상 버전과 검사 실행, 실행 상태, 현재 시도·시도 횟수·최대 시도·임대 만료, 완료 요약(`comparison_version`, `comparison_status`, `basis`, 항목 개수, `codes`), `result_s3_key`, 오류(`error_code`, `error_message`, `error_retryable`), 시각. 요약은 `completed`일 때만 있고(`completed`이면 항상 있음) 결과 키는 purge로 먼저 사라질 수 있다. |
+| PostgreSQL `workflow_hub.assessment_comparison_attempts` (V11) | 시도 상태(`queued`, `running`, `accepted`, `expired`, `cancelled`), 시작·임대·종료 시각, 결과 `Idempotency-Key`, 수락 시 실행 상태, 발행 시도·확인 시각                                                                                                                                                                                                                           |
+| 비공개 S3                                                      | 검증을 통과한 `comparison` JSON(compact). 키는 `comparison-results/{workflowId}/{comparisonRunId}/{attemptId}/{uuid}/comparison.json`이며 같은 시도의 동시 재전송이 서로의 객체를 지우지 않도록 업로드마다 고유 경로를 쓴다. 브라우저에 노출하지 않는다.                                                                                                                          |
+| 읽기 전용 입력                                                 | 기존 `scan_runs`의 `assessment_s3_key`, `input_sha256`, `engine_version`, `rules_version`, `assessment_version`. 워커는 이 assessment 원문을 `assessments/before`·`after`로 받는다.                                                                                                                                                                                               |
+
+DB 제약: 기준·대상 버전과 검사 실행은 서로 달라야 하고, 같은 방향 쌍은 `queued`·`running`·`completed` 실행을 최대 1건만 허용하며(부분 유일 인덱스), 요약은 `completed`일 때만 있다.
+
+### 9.10 합성 예시
+
+모든 값은 합성 데이터다. 값은 워커 [fixtures](../backend/src/test/resources/analysis/comparison/README.md)의 형태를 따르지만 실제 워크플로·비밀·개인정보를 포함하지 않는다.
+
+#### 9.10.1 비교 요청과 완료 조회
+
+```http
+POST /api/workflows/0b6a8d7e-2f4c-4e0a-9a43-1d1f5c3e7a10/assessment-comparisons
+Authorization: Bearer <supabase-access-token>
+Content-Type: application/json
+```
+
+```json
+{
+  "baseVersionId": "5d2f7c1a-8b3e-4c6d-a1f0-9e4b2c7d8a33",
+  "targetVersionId": "7c3e9a2b-1d4f-4b8a-9c6e-2f5a8b1d0e44"
+}
+```
+
+응답 (`202 Accepted`):
+
+```json
+{
+  "data": {
+    "comparisonRunId": "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f",
+    "workflowId": "0b6a8d7e-2f4c-4e0a-9a43-1d1f5c3e7a10",
+    "base": {
+      "versionId": "5d2f7c1a-8b3e-4c6d-a1f0-9e4b2c7d8a33",
+      "versionLabel": "v1",
+      "scanRunId": "9f8e7d6c-5b4a-4321-9876-543210fedcba"
+    },
+    "target": {
+      "versionId": "7c3e9a2b-1d4f-4b8a-9c6e-2f5a8b1d0e44",
+      "versionLabel": "v2",
+      "scanRunId": "3a4b5c6d-7e8f-4901-a2b3-c4d5e6f70812"
+    },
+    "executionStatus": "queued",
+    "result": null,
+    "error": null,
+    "createdAt": "2026-11-30T00:10:00Z",
+    "startedAt": null,
+    "finishedAt": null
+  }
+}
+```
+
+완료 후 `GET .../assessment-comparisons/{comparisonRunId}` (`200 OK`). 이전 관찰 2건이 `not_observed`로 보이고 1건이 `persisting`이며 1건이 새로 관찰됐다. 이 응답은 취약점이 해결됐다는 뜻이 아니다.
+
+```json
+{
+  "data": {
+    "comparisonRunId": "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f",
+    "workflowId": "0b6a8d7e-2f4c-4e0a-9a43-1d1f5c3e7a10",
+    "base": {
+      "versionId": "5d2f7c1a-8b3e-4c6d-a1f0-9e4b2c7d8a33",
+      "versionLabel": "v1",
+      "scanRunId": "9f8e7d6c-5b4a-4321-9876-543210fedcba"
+    },
+    "target": {
+      "versionId": "7c3e9a2b-1d4f-4b8a-9c6e-2f5a8b1d0e44",
+      "versionLabel": "v2",
+      "scanRunId": "3a4b5c6d-7e8f-4901-a2b3-c4d5e6f70812"
+    },
+    "executionStatus": "completed",
+    "result": {
+      "comparisonVersion": "1.0.0",
+      "status": "compared",
+      "workerStatus": "compared",
+      "basis": "same_assessment_contract",
+      "counts": {
+        "beforeFindings": 3,
+        "afterFindings": 2,
+        "persisting": 1,
+        "notObserved": 2,
+        "newlyObserved": 1,
+        "inconclusive": 0
+      },
+      "codes": [],
+      "backendCodes": [],
+      "limitations": {
+        "scope": "all_reported_static_findings",
+        "execution": "not_run",
+        "behaviorPreserved": "not_verified",
+        "exploitBlocked": "not_verified",
+        "securityEquivalent": "not_claimed"
+      }
+    },
+    "error": null,
+    "createdAt": "2026-11-30T00:10:00Z",
+    "startedAt": "2026-11-30T00:10:02Z",
+    "finishedAt": "2026-11-30T00:10:09Z"
+  }
+}
+```
+
+#### 9.10.2 분석 공백으로 `inconclusive`가 된 경우
+
+노드가 지원하지 않는 형태로 바뀌어 경고가 사라진 경우의 요약이다. `not_observed`가 아니라 모든 항목이 `inconclusive`이며 상세 `comparison`의 항목 `codes`에 `coverage_changed`, `scope_not_checked`가 남는다. 엔진·규칙 버전이 다른 두 검사의 비교도 `status: "inconclusive"`다. 워커가 `compared`를 냈더라도 검사 실행의 버전이 다르면 서버가 `backendCodes: ["scan_versions_changed"]`와 함께 낮춘다(9.7절).
+
+```json
+{
+  "executionStatus": "completed",
+  "result": {
+    "comparisonVersion": "1.0.0",
+    "status": "inconclusive",
+    "workerStatus": "inconclusive",
+    "basis": "same_assessment_contract",
+    "counts": {
+      "beforeFindings": 5,
+      "afterFindings": 1,
+      "persisting": 0,
+      "notObserved": 0,
+      "newlyObserved": 0,
+      "inconclusive": 6
+    },
+    "codes": [],
+    "backendCodes": []
+  }
+}
+```
+
+#### 9.10.3 워커 → 백엔드: 결과 제출 (`PUT .../result`)
+
+```http
+PUT /internal/worker/v1/comparison-tasks/c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f/attempts/d2e3f4a5-b6c7-4d8e-9f0a-1b2c3d4e5f60/result
+Authorization: Bearer <worker-service-token>
+Content-Type: application/json
+Idempotency-Key: <sha256-of-raw-request-body>
+```
+
+`comparison`은 한 건의 `not_observed` 항목만 가진 최소 예시다(실제 출력은 워커의 `assessmentComparisonSchema`를 따른다).
+
+```json
+{
+  "contractVersion": "1.0.0",
+  "taskKind": "assessment_comparison",
+  "taskId": "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f",
+  "attemptId": "d2e3f4a5-b6c7-4d8e-9f0a-1b2c3d4e5f60",
+  "baseScanRunId": "9f8e7d6c-5b4a-4321-9876-543210fedcba",
+  "targetScanRunId": "3a4b5c6d-7e8f-4901-a2b3-c4d5e6f70812",
+  "outcome": "completed",
+  "comparison": {
+    "comparisonVersion": "1.0.0",
+    "status": "compared",
+    "basis": "same_assessment_contract",
+    "beforeSha256": "a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef0123456789abcdef0",
+    "afterSha256": "b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef0123456789abcdef012",
+    "scope": "all_reported_static_findings",
+    "execution": "not_run",
+    "behaviorPreserved": "not_verified",
+    "exploitBlocked": "not_verified",
+    "securityEquivalent": "not_claimed",
+    "files": [
+      {
+        "key": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+        "before": {
+          "analysisKey": "d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35",
+          "inputSha256": "a1b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef0123456789abcdef0",
+          "depth": 0,
+          "coverageStatus": "analyzed",
+          "policyDecision": "review"
+        },
+        "after": {
+          "analysisKey": "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce",
+          "inputSha256": "b2c3d4e5f60718293a4b5c6d7e8f90123456789abcdef0123456789abcdef012",
+          "depth": 0,
+          "coverageStatus": "analyzed",
+          "policyDecision": "allow"
+        },
+        "correspondence": "root",
+        "codes": []
+      }
+    ],
+    "rechecks": [
+      {
+        "filePairKey": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+        "before": {
+          "id": "4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a",
+          "ruleId": "CONTENT_SECRET_CANDIDATE",
+          "category": "secrets",
+          "severity": "high",
+          "claim": "candidate",
+          "nodeKey": null
+        },
+        "after": null,
+        "status": "not_observed",
+        "detailsChanged": false,
+        "codes": ["observation_not_seen_in_checked_scope"]
+      }
+    ],
+    "newFindings": [],
+    "counts": {
+      "beforeFindings": 1,
+      "afterFindings": 0,
+      "persisting": 0,
+      "notObserved": 1,
+      "newlyObserved": 0,
+      "inconclusive": 0
+    },
+    "codes": []
+  }
+}
+```
+
+응답 (`201 Created`):
+
+```json
+{
+  "data": {
+    "comparisonRunId": "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f",
+    "executionStatus": "completed"
+  }
+}
+```
+
+실패 제출 예시(`outcome: "failed"`, 재시도 가능하면 새 시도가 `queued`로 배정되고 응답의 `executionStatus`는 `queued`다):
+
+```json
+{
+  "contractVersion": "1.0.0",
+  "taskKind": "assessment_comparison",
+  "taskId": "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f",
+  "attemptId": "d2e3f4a5-b6c7-4d8e-9f0a-1b2c3d4e5f60",
+  "baseScanRunId": "9f8e7d6c-5b4a-4321-9876-543210fedcba",
+  "targetScanRunId": "3a4b5c6d-7e8f-4901-a2b3-c4d5e6f70812",
+  "outcome": "failed",
+  "error": { "code": "comparison_output_limit", "retryable": false }
+}
+```
+
+#### 9.10.4 주요 거절 응답
+
+- **검사가 없는 버전 (`409 Conflict`)**:
+
+```json
+{
+  "code": "COMPLETED_SCAN_REQUIRED",
+  "message": "Both versions need a completed security scan before they can be compared",
+  "requestId": "3f1c0f5e-52a8-4d2b-9a43-6b2f6f8f0c11",
+  "details": { "missing": ["target"] }
+}
+```
+
+- **같은 버전끼리 비교 (`400 Bad Request`)**:
+
+```json
+{
+  "code": "SAME_VERSION_COMPARISON",
+  "message": "baseVersionId and targetVersionId must be different versions",
+  "requestId": "4a2d1e6f-63b9-4e3c-8b54-7c3a7a9a1d22"
+}
+```
+
+- **출력 계약 위반 결과 제출 (`422 Unprocessable Content`)**: 위반 사유만 담고 입력 값은 담지 않는다. 아무것도 저장하지 않는다.
+
+```json
+{
+  "code": "INVALID_RESULT",
+  "message": "comparison violates the output contract: counts do not match the entries",
+  "requestId": "5b3e2f7a-74ca-4f4d-9c65-8d4b8b0b2e33"
 }
 ```

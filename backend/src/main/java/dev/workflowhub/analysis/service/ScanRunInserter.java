@@ -90,6 +90,7 @@ class ScanRunInserter {
 
     return new ScanTaskMessage(
         ScanModels.CONTRACT_VERSION,
+        ScanTaskMessage.TASK_KIND,
         taskId,
         attemptId,
         scanRunId,

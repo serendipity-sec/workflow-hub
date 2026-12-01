@@ -134,6 +134,7 @@ class ScanAutoDispatcherTests {
   private static ScanTaskMessage message() {
     return new ScanTaskMessage(
         "1.0.0",
+        ScanTaskMessage.TASK_KIND,
         UUID.randomUUID(),
         UUID.randomUUID(),
         UUID.randomUUID(),

@@ -10,7 +10,13 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-@RestControllerAdvice(assignableTypes = {ScanController.class, WorkerTaskController.class})
+@RestControllerAdvice(
+    assignableTypes = {
+      ScanController.class,
+      WorkerTaskController.class,
+      AssessmentComparisonController.class,
+      WorkerComparisonTaskController.class
+    })
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class ScanExceptionHandler {
   private static final Logger log = LoggerFactory.getLogger(ScanExceptionHandler.class);

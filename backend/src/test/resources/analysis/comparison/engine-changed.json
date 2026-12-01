@@ -1,0 +1,186 @@
+{
+  "description": "기준 보고서는 엔진 0.3.0 형식(현재 보고서에서 워커 테스트와 같은 방식으로 파생), 대상 보고서는 현재 엔진이다. 엔진이 달라 비교 전체가 inconclusive이며 basis는 incompatible_or_failed다.",
+  "base": {
+    "inputSha256": "b5426bfc06b85bf527905b2da02642024b1fe9f0d880a2c004ac4427084dd935",
+    "engineVersion": "0.3.0",
+    "rulesVersion": "0.3.0",
+    "assessmentVersion": "1.0.0"
+  },
+  "target": {
+    "inputSha256": "1f6431f4636d97afddd32a8a8a7d4075e130e107a5c8896db63579151ebabfc8",
+    "engineVersion": "0.10.0",
+    "rulesVersion": "0.10.0",
+    "assessmentVersion": "1.0.0"
+  },
+  "comparison": {
+    "comparisonVersion": "1.0.0",
+    "status": "inconclusive",
+    "basis": "incompatible_or_failed",
+    "beforeSha256": "b5426bfc06b85bf527905b2da02642024b1fe9f0d880a2c004ac4427084dd935",
+    "afterSha256": "1f6431f4636d97afddd32a8a8a7d4075e130e107a5c8896db63579151ebabfc8",
+    "scope": "all_reported_static_findings",
+    "execution": "not_run",
+    "behaviorPreserved": "not_verified",
+    "exploitBlocked": "not_verified",
+    "securityEquivalent": "not_claimed",
+    "files": [
+      {
+        "key": "c029e61844f1db9c15420e477f8a813e6b6096a37b5f127365570645f16233ed",
+        "before": {
+          "analysisKey": "8023fb91bbdca9f18017ccd8cf056be9f8fba5cdc7dfed2b222ebb8b130a645a",
+          "inputSha256": "b5426bfc06b85bf527905b2da02642024b1fe9f0d880a2c004ac4427084dd935",
+          "depth": 0,
+          "coverageStatus": "partial",
+          "policyDecision": "inconclusive"
+        },
+        "after": {
+          "analysisKey": "b8345ff8a1d92021edcd9e1d35cc106caa6388afd78075ec2f3660e1417c1cb0",
+          "inputSha256": "1f6431f4636d97afddd32a8a8a7d4075e130e107a5c8896db63579151ebabfc8",
+          "depth": 0,
+          "coverageStatus": "partial",
+          "policyDecision": "inconclusive"
+        },
+        "correspondence": "root",
+        "codes": [
+          "assessment_engine_changed",
+          "node_inventory_unavailable"
+        ]
+      }
+    ],
+    "rechecks": [
+      {
+        "filePairKey": "c029e61844f1db9c15420e477f8a813e6b6096a37b5f127365570645f16233ed",
+        "before": {
+          "id": "f9dcd4e822ceceb869c5d2e27c7670cbda1fd31178039c7f3d2093521d9b448d",
+          "ruleId": "N8N_TRANSPORT_SETTINGS",
+          "category": "transport",
+          "severity": "high",
+          "claim": "configuration",
+          "nodeKey": "56d6f32151ad8474f40d7b939c2161ee2bbf10023f4af1dbb3e13260ebdc6342"
+        },
+        "after": null,
+        "status": "inconclusive",
+        "detailsChanged": false,
+        "codes": [
+          "assessment_engine_changed",
+          "node_inventory_unavailable",
+          "node_removed"
+        ]
+      },
+      {
+        "filePairKey": "c029e61844f1db9c15420e477f8a813e6b6096a37b5f127365570645f16233ed",
+        "before": {
+          "id": "feb29f97d2fde6e67d719fc2de6e6f46e41705f709a2cf01f01248eb347bafda",
+          "ruleId": "N8N_DEPENDENCY_CAPABILITIES",
+          "category": "dependencies",
+          "severity": "info",
+          "claim": "configuration",
+          "nodeKey": "56d6f32151ad8474f40d7b939c2161ee2bbf10023f4af1dbb3e13260ebdc6342"
+        },
+        "after": {
+          "id": "feb29f97d2fde6e67d719fc2de6e6f46e41705f709a2cf01f01248eb347bafda",
+          "ruleId": "N8N_DEPENDENCY_CAPABILITIES",
+          "category": "dependencies",
+          "severity": "info",
+          "claim": "configuration",
+          "nodeKey": "56d6f32151ad8474f40d7b939c2161ee2bbf10023f4af1dbb3e13260ebdc6342"
+        },
+        "status": "inconclusive",
+        "detailsChanged": false,
+        "codes": [
+          "assessment_engine_changed",
+          "node_inventory_unavailable",
+          "node_removed",
+          "observation_present_both"
+        ]
+      },
+      {
+        "filePairKey": "c029e61844f1db9c15420e477f8a813e6b6096a37b5f127365570645f16233ed",
+        "before": {
+          "id": "cb11ea37d6ff1e2c90acb371223550ae090419f26c2e41c1d64db2f679f51854",
+          "ruleId": "N8N_HTTP_EGRESS",
+          "category": "egress",
+          "severity": "info",
+          "claim": "configuration",
+          "nodeKey": "56d6f32151ad8474f40d7b939c2161ee2bbf10023f4af1dbb3e13260ebdc6342"
+        },
+        "after": {
+          "id": "cb11ea37d6ff1e2c90acb371223550ae090419f26c2e41c1d64db2f679f51854",
+          "ruleId": "N8N_HTTP_EGRESS",
+          "category": "egress",
+          "severity": "info",
+          "claim": "configuration",
+          "nodeKey": "56d6f32151ad8474f40d7b939c2161ee2bbf10023f4af1dbb3e13260ebdc6342"
+        },
+        "status": "inconclusive",
+        "detailsChanged": false,
+        "codes": [
+          "assessment_engine_changed",
+          "node_inventory_unavailable",
+          "node_removed",
+          "observation_present_both"
+        ]
+      },
+      {
+        "filePairKey": "c029e61844f1db9c15420e477f8a813e6b6096a37b5f127365570645f16233ed",
+        "before": {
+          "id": "fda52efbd439c5d47df96a9b342cac54c354245a7bf15402c303fce7e596b649",
+          "ruleId": "N8N_EXTENDED_OUTBOUND_DATA",
+          "category": "egress",
+          "severity": "info",
+          "claim": "configuration",
+          "nodeKey": "56d6f32151ad8474f40d7b939c2161ee2bbf10023f4af1dbb3e13260ebdc6342"
+        },
+        "after": {
+          "id": "fda52efbd439c5d47df96a9b342cac54c354245a7bf15402c303fce7e596b649",
+          "ruleId": "N8N_EXTENDED_OUTBOUND_DATA",
+          "category": "egress",
+          "severity": "info",
+          "claim": "configuration",
+          "nodeKey": "56d6f32151ad8474f40d7b939c2161ee2bbf10023f4af1dbb3e13260ebdc6342"
+        },
+        "status": "inconclusive",
+        "detailsChanged": false,
+        "codes": [
+          "assessment_engine_changed",
+          "node_inventory_unavailable",
+          "node_removed",
+          "observation_present_both"
+        ]
+      }
+    ],
+    "newFindings": [
+      {
+        "filePairKey": "c029e61844f1db9c15420e477f8a813e6b6096a37b5f127365570645f16233ed",
+        "before": null,
+        "after": {
+          "id": "3658c11641fe6070a240ffeffc41156f62720146d54379229da1a138609dbe6f",
+          "ruleId": "N8N_MAPPED_HTTP_DESTINATION",
+          "category": "ssrf",
+          "severity": "info",
+          "claim": "configuration",
+          "nodeKey": "56d6f32151ad8474f40d7b939c2161ee2bbf10023f4af1dbb3e13260ebdc6342"
+        },
+        "status": "inconclusive",
+        "detailsChanged": false,
+        "codes": [
+          "assessment_engine_changed",
+          "node_inventory_unavailable",
+          "rule_missing",
+          "node_added"
+        ]
+      }
+    ],
+    "counts": {
+      "beforeFindings": 4,
+      "afterFindings": 4,
+      "persisting": 0,
+      "notObserved": 0,
+      "newlyObserved": 0,
+      "inconclusive": 5
+    },
+    "codes": [
+      "assessment_engine_changed"
+    ]
+  }
+}

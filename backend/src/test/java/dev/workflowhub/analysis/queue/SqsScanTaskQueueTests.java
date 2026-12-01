@@ -37,6 +37,7 @@ class SqsScanTaskQueueTests {
     var message =
         new ScanTaskMessage(
             "1.0.0",
+            ScanTaskMessage.TASK_KIND,
             UUID.randomUUID(),
             UUID.randomUUID(),
             UUID.randomUUID(),
@@ -54,6 +55,36 @@ class SqsScanTaskQueueTests {
     assertThat(captor.getValue().queueUrl()).isEqualTo("https://sqs.example/queue");
     assertThat(captor.getValue().messageBody()).contains(message.taskId().toString());
     assertThat(captor.getValue().messageBody()).contains(message.inputSha256());
+    assertThat(captor.getValue().messageBody()).contains("\"taskKind\":\"security_scan\"");
+  }
+
+  @Test
+  void sendsComparisonTaskMessageWithItsTaskKind() {
+    SqsClient sqs = mock(SqsClient.class);
+    var queue = new SqsScanTaskQueue(sqs, "https://sqs.example/queue", mapper);
+    var message =
+        new ComparisonTaskMessage(
+            "1.0.0",
+            ComparisonTaskMessage.TASK_KIND,
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            "a".repeat(64),
+            "b".repeat(64),
+            1,
+            3,
+            Instant.parse("2026-11-30T00:10:00Z"));
+
+    queue.enqueue(message);
+
+    var captor = ArgumentCaptor.forClass(SendMessageRequest.class);
+    verify(sqs).sendMessage(captor.capture());
+    var body = mapper.readTree(captor.getValue().messageBody());
+    assertThat(body.get("taskKind").asString()).isEqualTo("assessment_comparison");
+    assertThat(body.get("taskId").asString()).isEqualTo(message.taskId().toString());
+    assertThat(body.get("baseScanRunId").asString()).isEqualTo(message.baseScanRunId().toString());
+    assertThat(body.get("targetInputSha256").asString()).isEqualTo("b".repeat(64));
   }
 
   @Test
@@ -61,6 +92,7 @@ class SqsScanTaskQueueTests {
     var message =
         new ScanTaskMessage(
             "1.0.0",
+            ScanTaskMessage.TASK_KIND,
             UUID.randomUUID(),
             UUID.randomUUID(),
             UUID.randomUUID(),

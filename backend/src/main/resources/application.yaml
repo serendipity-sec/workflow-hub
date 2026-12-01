@@ -53,6 +53,8 @@ app:
     queue-call-timeout: ${SQS_CALL_TIMEOUT:30s}
     max-file-bytes: ${SCAN_MAX_FILE_BYTES:262144}
     max-result-bytes: ${SCAN_MAX_RESULT_BYTES:6291456}
+    # 비교 결과(comparison JSON은 계약상 2 MiB 이하)를 담은 워커 제출 본문의 최대 크기
+    comparison-max-result-bytes: ${COMPARISON_MAX_RESULT_BYTES:3145728}
     lease-duration: ${SCAN_LEASE_DURATION:60s}
     queued-timeout: ${SCAN_QUEUED_TIMEOUT:5m}
     max-attempts: ${SCAN_MAX_ATTEMPTS:3}
