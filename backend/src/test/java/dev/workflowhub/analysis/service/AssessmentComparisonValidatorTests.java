@@ -685,21 +685,32 @@ class AssessmentComparisonValidatorTests {
     counts.put("afterFindings", 0);
     counts.put("persisting", 0);
 
-    assertInvalid(comparison, "requires both hashes and files");
+    assertInvalid(comparison, "compatible comparison requires files");
   }
 
   @Test
   void rejectsCompatibleComparisonWithNullHash() throws IOException {
     ObjectNode comparison = fixtureComparison("persisting");
-    ((ArrayNode) comparison.get("files")).removeAll();
+    // 파일은 유지해 파일 누락 검사와 분리한다. 루트 쌍을 before_only로 바꿔 이후 쪽 루트 해시 바인딩 검사가 먼저 실패하지 않게 한다.
+    ObjectNode root = (ObjectNode) comparison.get("files").get(0);
+    root.put("correspondence", "before_only");
+    root.putNull("after");
     ((ArrayNode) comparison.get("rechecks")).removeAll();
+    ((ArrayNode) comparison.get("newFindings")).removeAll();
     ObjectNode counts = (ObjectNode) comparison.get("counts");
     counts.put("beforeFindings", 0);
     counts.put("afterFindings", 0);
     counts.put("persisting", 0);
+    counts.put("notObserved", 0);
+    counts.put("newlyObserved", 0);
+    counts.put("inconclusive", 0);
     comparison.putNull("afterSha256");
 
-    assertInvalid(comparison, "requires both hashes and files");
+    assertInvalid(comparison, "compatible comparison requires both hashes");
+    // 대조: 같은 입력에서 afterSha256만 되돌리면 유효하다. 위 실패가 해시 검사 때문임을 보인다.
+    ObjectNode control = comparison.deepCopy();
+    control.put("afterSha256", fixtureComparison("persisting").get("afterSha256").stringValue());
+    assertThat(validator.validate(control).status()).isEqualTo("compared");
   }
 
   // ------------------------------------------------------------------ 크기 한계

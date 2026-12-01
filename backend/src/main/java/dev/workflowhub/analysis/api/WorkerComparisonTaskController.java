@@ -265,7 +265,7 @@ public class WorkerComparisonTaskController {
   @Operation(
       summary = "워커 비교 결과 제출",
       description =
-          "Idempotency-Key(원본 요청 본문 SHA-256)와 시도·임대·식별(baseScanRunId·targetScanRunId)을 검증한 뒤 결과를 저장한다. outcome=completed이면 comparison이 워커 출력 계약(assessmentComparisonSchema, comparisonVersion 1.0.0)을 모두 지키는지, beforeSha256·afterSha256이 두 검사의 입력 해시와 같은지(basis가 incompatible_or_failed일 때만 null 허용), 두 검사의 엔진·규칙·assessment 버전이 다르면 status가 inconclusive인지를 확인하고 통과한 경우에만 compact JSON을 비공개 S3에 저장한다. 계약을 위반하면 422를 돌려주고 아무것도 저장하지 않으며 실행은 running으로 남는다. failed·timed_out은 error.retryable이 true이고 재시도 불가 코드가 아니며 남은 시도가 있으면 새 시도로 다시 큐에 넣고, 아니면 실행을 failed 또는 timed_out으로 마감한다.",
+          "Idempotency-Key(원본 요청 본문 SHA-256)와 시도·임대·식별(baseScanRunId·targetScanRunId)을 검증한 뒤 결과를 저장한다. outcome=completed이면 comparison이 워커 출력 계약(assessmentComparisonSchema, comparisonVersion 1.0.0)을 모두 지키는지, beforeSha256·afterSha256이 두 검사의 입력 해시와 같은지(basis가 incompatible_or_failed일 때만 null 허용)를 확인하고 통과한 경우에만 compact JSON을 비공개 S3에 저장한다. 계약 위반이나 해시 불일치는 422를 돌려주고 아무것도 저장하지 않으며 실행은 running으로 남는다. 두 검사의 엔진·규칙·assessment 버전이 다른 것은 거절 사유가 아니다. 이때 워커가 compared를 냈더라도 201로 수락하고 S3 원문과 workerStatus는 그대로 두며, 사용자 요약 status만 inconclusive로 낮추고 backendCodes에 scan_versions_changed를 남긴다. outcome=failed는 error.retryable이 true이고 재시도 불가 코드가 아니며 남은 시도가 있으면 새 시도로 다시 큐에 넣고, 아니면 실행을 failed로 마감한다. outcome=timed_out은 retryable·남은 시도와 관계없이 실행을 timed_out으로 마감한다.",
       requestBody =
           @io.swagger.v3.oas.annotations.parameters.RequestBody(
               required = true,
@@ -324,7 +324,8 @@ public class WorkerComparisonTaskController {
         content = @Content(schema = @Schema(implementation = ApiError.class))),
     @ApiResponse(
         responseCode = "422",
-        description = "결과 스키마·출력 계약·입력 해시·버전 규칙 위반(INVALID_RESULT). 아무것도 저장하지 않는다",
+        description =
+            "결과 스키마·출력 계약 위반 또는 입력 해시 불일치(INVALID_RESULT). 아무것도 저장하지 않는다. 검사 버전 차이는 422가 아니라 요약 판정 조정(201)이다",
         content = @Content(schema = @Schema(implementation = ApiError.class))),
     @ApiResponse(
         responseCode = "500",

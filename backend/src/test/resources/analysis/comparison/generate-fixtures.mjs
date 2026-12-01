@@ -158,7 +158,8 @@ await emit(
 );
 
 // b) 경고가 있던 노드를 지원하지 않는 버전으로 바꾼다 -> inconclusive
-const unsupported = http(false);
+// 기준과 같은 http(true)에서 typeVersion만 바꿔 변수를 하나로 통제한다.
+const unsupported = http(true);
 unsupported.typeVersion = 99;
 await emit(
   "unsupported-node",
@@ -166,13 +167,24 @@ await emit(
   await report(document(http(true))),
   await report(document(unsupported)),
   (comparison) => {
-    const entry = comparison.rechecks.find(
-      (item) => item.before?.ruleId === "N8N_TRANSPORT_SETTINGS",
-    );
-    assert.ok(entry, "전송 설정 관찰이 rechecks에 없다");
-    assert.equal(entry.status, "inconclusive");
+    // 전체 결과를 검사한다: 항목 수가 정확히 6개이고 모두 inconclusive여야 한다.
+    const entries = [...comparison.rechecks, ...comparison.newFindings];
+    assert.equal(comparison.status, "inconclusive");
+    assert.equal(comparison.rechecks.length, 5);
+    assert.equal(comparison.newFindings.length, 1);
+    assert.equal(entries.length, 6);
+    for (const item of entries) {
+      assert.equal(item.status, "inconclusive");
+    }
     assert.ok(
-      comparison.rechecks.every((item) => item.status !== "not_observed"),
+      entries.every((item) => item.status !== "not_observed"),
+      "미지원 노드 결과에 not_observed가 있다",
+    );
+    assert.ok(
+      comparison.rechecks.some(
+        (item) => item.before?.ruleId === "N8N_TRANSPORT_SETTINGS",
+      ),
+      "전송 설정 관찰이 rechecks에 없다",
     );
   },
 );

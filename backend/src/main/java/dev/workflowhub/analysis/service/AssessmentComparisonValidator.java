@@ -522,8 +522,11 @@ public class AssessmentComparisonValidator {
       }
       return;
     }
-    if (header.beforeSha256() == null || header.afterSha256() == null || files.isEmpty()) {
-      throw invalid("compatible comparison requires both hashes and files");
+    if (header.beforeSha256() == null || header.afterSha256() == null) {
+      throw invalid("compatible comparison requires both hashes");
+    }
+    if (files.isEmpty()) {
+      throw invalid("compatible comparison requires files");
     }
     String expectedBasis =
         header.beforeSha256().equals(header.afterSha256())

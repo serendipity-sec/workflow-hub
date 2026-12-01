@@ -243,7 +243,7 @@ public class AssessmentComparisonController {
   @Operation(
       summary = "완료된 assessment 비교의 상세 결과(comparison) 조회",
       description =
-          "소유권을 검증한 뒤 비공개 S3에 저장된, 출력 계약 검증을 통과한 comparison JSON을 그대로 반환한다. S3 키나 직접 URL은 브라우저에 노출하지 않는다. rechecks의 항목 상태는 persisting·not_observed·newly_observed·inconclusive이며, not_observed를 취약점 해결·공격 차단·정상 기능 보존으로 표시하면 안 된다. 출력의 limitations는 정적 관찰만 비교했고 실행·동작 보존·익스플로잇 차단·보안 동등성은 확인하지 않았음을 고정 값으로 담는다. 판정의 기준은 함께 반환하는 status·backendCodes다. 두 검사의 엔진·규칙·assessment 버전이 다르면 원문 comparison.status가 compared여도 status는 inconclusive이고 backendCodes에 scan_versions_changed가 있다.")
+          "소유권을 검증한 뒤 비공개 S3에 저장된, 출력 계약 검증을 통과한 comparison JSON을 그대로 반환한다. S3 키나 직접 URL은 브라우저에 노출하지 않는다. rechecks(이전 관찰마다 한 항목)의 상태는 persisting·not_observed·inconclusive이고, newFindings(이후에만 있는 관찰)의 상태는 newly_observed·inconclusive다. newly_observed는 rechecks에 올 수 없다. not_observed를 취약점 해결·공격 차단·정상 기능 보존으로 표시하면 안 된다. 출력의 limitations는 정적 관찰만 비교했고 실행·동작 보존·익스플로잇 차단·보안 동등성은 확인하지 않았음을 고정 값으로 담는다. 판정의 기준은 함께 반환하는 status·backendCodes다. 두 검사의 엔진·규칙·assessment 버전이 다르면 원문 comparison.status가 compared여도 status는 inconclusive이고 backendCodes에 scan_versions_changed가 있다.")
   @ApiResponses({
     @ApiResponse(
         responseCode = "200",

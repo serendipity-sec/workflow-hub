@@ -1046,7 +1046,7 @@ sequenceDiagram
     BE-->>WK: 200 OK (대상 검사의 assessment, 임대 변화 없음)
     WK->>WK: compareAssessment() 계산
     WK->>BE: PUT .../result (Idempotency-Key)
-    BE->>BE: 출력 계약·해시·버전 교차 검증
+    BE->>BE: 출력 계약·입력 해시 검증, 검사 버전이 다르면 요약 status 조정
     BE->>S3: comparison 비공개 저장 (pending_objects 보호)
     BE-->>WK: 201 Created
 
@@ -1092,7 +1092,7 @@ sequenceDiagram
   - `410 ATTEMPT_EXPIRED`: 임대 만료 또는 새 시도로 대체된 지연 결과
   - `413 PAYLOAD_TOO_LARGE`: 본문이 최대 크기를 초과
   - `415 UNSUPPORTED_MEDIA_TYPE`: `Content-Type`이 `application/json`이 아님
-  - `422 INVALID_RESULT`: 본문 봉투 위반(객체가 아님, `contractVersion`·`taskKind`·`outcome` 오류, 필수 필드 누락, `error.code` 형식 오류, `retryable`이 불리언이 아님) 또는 `comparison`의 출력 계약·해시·버전 교차 검증 위반(9.7절). **아무것도 저장하지 않고** 실행은 `running`에 남는다(임대가 만료되면 회수기가 처리).
+  - `422 INVALID_RESULT`: 본문 봉투 위반(객체가 아님, `contractVersion`·`taskKind`·`outcome` 오류, 필수 필드 누락, `error.code` 형식 오류, `retryable`이 불리언이 아님) 또는 `comparison`의 출력 계약 위반·입력 해시 불일치(9.7절). 두 검사의 버전 차이는 422가 아니라 `201` 수락 후 요약 판정 조정이다. **아무것도 저장하지 않고** 실행은 `running`에 남는다(임대가 만료되면 회수기가 처리).
   - `503 STORAGE_UNAVAILABLE`: 결과 객체 저장 실패
 - **`failed`·`timed_out` 처리**:
   - `outcome: "failed"`이고 `error.retryable`이 `true`이며 코드가 `cancelled`·`invalid_configuration`·`comparison_output_limit`이 아니고 남은 시도가 있으면 새 `attemptId`의 `queued` 시도를 만들어 다시 발행한다(응답 `201`, `executionStatus: "queued"`). 재발행이 실패해도 수락 응답은 바꾸지 않으며 미확인 시도는 회수기가 같은 `attemptId`로 다시 보낸다.

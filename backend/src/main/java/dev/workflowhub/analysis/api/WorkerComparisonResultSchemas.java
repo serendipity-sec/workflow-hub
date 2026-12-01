@@ -75,7 +75,7 @@ public final class WorkerComparisonResultSchemas {
           String code,
       @Schema(
               description =
-                  "true이고 재시도 불가 코드가 아니며 남은 시도가 있으면 새 시도로 다시 큐에 넣는다. 서버는 워커가 보낸 메시지를 저장하지 않고 안전한 고정 메시지를 쓴다")
+                  "outcome=failed에서만 쓴다: true이고 재시도 불가 코드가 아니며 남은 시도가 있으면 새 시도로 다시 큐에 넣는다. outcome=timed_out은 이 값과 남은 시도에 관계없이 실행을 timed_out으로 마감한다. 서버는 워커가 보낸 메시지를 저장하지 않고 안전한 고정 메시지를 쓴다")
           boolean retryable) {}
 
   @Schema(

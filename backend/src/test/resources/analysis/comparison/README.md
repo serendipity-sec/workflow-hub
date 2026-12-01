@@ -9,7 +9,7 @@
 | 이름               | 기준 -> 대상 변경                                                                                  | 비교 결과                                                                                                                                  |
 | ------------------ | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | `secret-removed`   | 합성 자격 증명 값이 박힌 노드의 `password`를 `={{ $env.DB_PASSWORD }}` 참조로 바꾼다.              | `compared` / `same_assessment_contract`. 비밀 후보 관찰은 `not_observed`, 의존성 관찰은 `persisting`.                                       |
-| `unsupported-node` | 경고가 있던 HTTP Request 노드의 `typeVersion`을 지원하지 않는 99로 바꾼다.                         | `inconclusive` / `same_assessment_contract`. 6개 항목 모두 `inconclusive`(`coverage_changed`, `scope_not_checked`). `not_observed`는 없다. |
+| `unsupported-node` | 경고가 있던 HTTP Request 노드(`allowUnauthorizedCerts: true`)에서 `typeVersion`만 지원하지 않는 99로 바꾼다. 기준과 대상의 다른 값은 같다. | `inconclusive` / `same_assessment_contract`. `rechecks` 5개와 `newFindings` 1개, 총 6개 항목이 모두 `inconclusive`(`coverage_changed`, `scope_not_checked`). `not_observed`는 없다. |
 | `engine-changed`   | 기준 보고서가 엔진 0.3.0 형식, 대상 보고서가 엔진 0.10.0이다.                                      | `inconclusive` / `incompatible_or_failed`. 전역 코드 `assessment_engine_changed`, 모든 항목 `inconclusive`.                                 |
 | `persisting`       | 노드 배열 순서만 바꾼다(입력 해시는 달라진다).                                                     | `compared` / `same_assessment_contract`. 6개 항목 모두 `persisting`.                                                                        |
 
@@ -25,7 +25,7 @@
 
 ## 다시 만들기
 
-Node 24 이상과 저장소 루트 기준 경로가 필요하다. 생성 스크립트는 워커 빌드 결과(`worker/dist`)를 직접 import하고, 각 비교가 워커의 `assessmentComparisonSchema`를 통과하는지와 위 표의 기대 상태를 확인한 뒤에만 파일을 쓴다.
+Node 24 이상과 저장소 루트 기준 경로가 필요하다. 생성 스크립트는 워커 빌드 결과(`worker/dist`)를 직접 import하고, 각 비교가 워커의 `assessmentComparisonSchema`를 통과하는지와 위 표의 기대 상태를 확인한 뒤에만 파일을 쓴다. `unsupported-node`는 비교 상태, `rechecks` 5개와 `newFindings` 1개(합계 정확히 6개)를 확인하고, 합친 모든 항목이 `inconclusive`이며 `not_observed`가 하나도 없는지 검사한다.
 
 ```sh
 npm --prefix worker ci

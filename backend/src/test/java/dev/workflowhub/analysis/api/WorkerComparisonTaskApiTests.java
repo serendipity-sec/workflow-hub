@@ -22,7 +22,9 @@ import dev.workflowhub.workflow.storage.InMemoryWorkflowObjectStore;
 import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
 import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -368,7 +370,18 @@ class WorkerComparisonTaskApiTests {
     MvcResult result = mvc.perform(get(runUrl(s, q.runId()) + "/result").with(user())).andReturn();
     JsonNode comparison =
         mapper.readTree(result.getResponse().getContentAsString()).get("data").get("comparison");
-    assertThat(comparison.get("rechecks").valueStream())
+    // noneMatch/allMatch는 빈 배열에서도 통과하므로 항목 수를 먼저 고정한다.
+    assertThat(comparison.get("rechecks").size())
+        .isEqualTo(fixture.comparison().get("rechecks").size());
+    assertThat(comparison.get("newFindings").size())
+        .isEqualTo(fixture.comparison().get("newFindings").size());
+    List<JsonNode> entries =
+        Stream.concat(
+                comparison.get("rechecks").valueStream(),
+                comparison.get("newFindings").valueStream())
+            .toList();
+    assertThat(entries).hasSize(6);
+    assertThat(entries)
         .noneMatch(e -> "not_observed".equals(e.get("status").asString()))
         .allMatch(e -> "inconclusive".equals(e.get("status").asString()));
   }

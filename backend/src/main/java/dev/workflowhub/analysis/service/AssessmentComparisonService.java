@@ -128,7 +128,8 @@ public class AssessmentComparisonService {
           message.attemptId());
     }
     // 발행을 기다리는 사이 삭제가 실행을 취소했을 수 있으므로 최신 상태를 다시 읽는다.
-    return new ComparisonRequestOutcome(readPreservedRun(message.taskId()), false);
+    return new ComparisonRequestOutcome(
+        readPreservedRun(owner, workflowId, message.taskId()), false);
   }
 
   public ComparisonRunView getComparison(
@@ -234,8 +235,9 @@ public class AssessmentComparisonService {
       throw ScanException.versionNotFound();
     }
 
-    InputScan baseScan = latestCompletedScan(baseVersionId);
-    InputScan targetScan = latestCompletedScan(targetVersionId);
+    InputScans inputs = latestCompletedScans(baseVersionId, targetVersionId);
+    InputScan baseScan = inputs.base();
+    InputScan targetScan = inputs.target();
     if (baseScan == null || targetScan == null) {
       List<String> missing = new ArrayList<>();
       if (baseScan == null) {
@@ -336,24 +338,47 @@ public class AssessmentComparisonService {
         .orElse(null);
   }
 
-  /** 버전의 가장 최근 completed 검사 실행. 비교 입력인 assessment 원문이 이미 지워졌으면 입력으로 쓰지 않는다. */
-  private InputScan latestCompletedScan(UUID versionId) {
+  /**
+   * 두 버전의 가장 최근 completed 검사 실행. 비교 입력인 assessment 원문이 이미 지워졌으면 입력으로 쓰지 않는다. 검사 완료는 워크플로 행을 잠그지
+   * 않으므로, 두 조회를 따로 하면 그 사이 커밋된 검사로 어느 시점에도 최신이 아니었던 쌍이 만들어질 수 있다. 한 SQL 문장(같은 스냅샷)에서 함께 읽는다.
+   */
+  private InputScans latestCompletedScans(UUID baseVersionId, UUID targetVersionId) {
     return jdbc.sql(
             """
-            SELECT id, input_sha256
-            FROM workflow_hub.scan_runs
-            WHERE workflow_version_id = :versionId
-              AND execution_status = 'completed'
-              AND assessment_s3_key IS NOT NULL
-            ORDER BY created_at DESC, id DESC
-            LIMIT 1
+            SELECT b.id AS base_id, b.input_sha256 AS base_sha256,
+                   t.id AS target_id, t.input_sha256 AS target_sha256
+            FROM (SELECT 1) one
+            LEFT JOIN LATERAL (
+                SELECT id, input_sha256
+                FROM workflow_hub.scan_runs
+                WHERE workflow_version_id = :baseVersionId
+                  AND execution_status = 'completed'
+                  AND assessment_s3_key IS NOT NULL
+                ORDER BY created_at DESC, id DESC
+                LIMIT 1) b ON true
+            LEFT JOIN LATERAL (
+                SELECT id, input_sha256
+                FROM workflow_hub.scan_runs
+                WHERE workflow_version_id = :targetVersionId
+                  AND execution_status = 'completed'
+                  AND assessment_s3_key IS NOT NULL
+                ORDER BY created_at DESC, id DESC
+                LIMIT 1) t ON true
             """)
-        .param("versionId", versionId)
+        .param("baseVersionId", baseVersionId)
+        .param("targetVersionId", targetVersionId)
         .query(
             (rs, index) ->
-                new InputScan(rs.getObject("id", UUID.class), rs.getString("input_sha256")))
-        .optional()
-        .orElse(null);
+                new InputScans(
+                    inputScan(rs, "base_id", "base_sha256"),
+                    inputScan(rs, "target_id", "target_sha256")))
+        .single();
+  }
+
+  private static InputScan inputScan(ResultSet rs, String idColumn, String shaColumn)
+      throws SQLException {
+    UUID id = rs.getObject(idColumn, UUID.class);
+    return id == null ? null : new InputScan(id, rs.getString(shaColumn));
   }
 
   /**
@@ -433,9 +458,13 @@ public class AssessmentComparisonService {
         });
   }
 
-  /** 발행 뒤 보존한 실행을 돌려준다. 그사이 버전·워크플로 삭제로 취소됐으면 다른 삭제 경합과 같게 404로 답한다. */
-  private ComparisonRunView readPreservedRun(UUID runId) {
-    ComparisonRunView view = readRunById(runId);
+  /**
+   * 발행 뒤 보존한 실행을 돌려준다. 발행을 기다리는 사이 버전·워크플로가 삭제됐으면 실행이 취소됐든(진행 중이던 경우) 이미 완료됐든 다른 삭제 경합과 같게 404로
+   * 답한다. 모든 조회 경로와 같게 소유권과 삭제 여부를 함께 확인한다.
+   */
+  private ComparisonRunView readPreservedRun(String owner, UUID workflowId, UUID runId) {
+    ComparisonRunView view =
+        readOwnedRun(owner, workflowId, runId).orElseThrow(ScanException::versionNotFound);
     if ("cancelled".equals(view.executionStatus())) {
       throw ScanException.versionNotFound();
     }
@@ -562,6 +591,8 @@ public class AssessmentComparisonService {
       boolean takenOver) {}
 
   private record InputScan(UUID scanRunId, String inputSha256) {}
+
+  private record InputScans(InputScan base, InputScan target) {}
 
   private record LiveRun(UUID id, String status) {}
 

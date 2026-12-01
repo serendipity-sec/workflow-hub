@@ -161,6 +161,10 @@ public class WorkerComparisonTaskService {
       throw ScanException.taskCancelled();
     }
     byte[] content = readAssessment(row, row.targetAssessmentKey(), "after");
+    // S3를 읽는 사이 heartbeat가 임대를 연장했거나 시도가 끝났을 수 있으므로, 응답 직전에 다시 읽어 최신 임대 시각을 돌려준다.
+    AttemptRow current =
+        queryAttempt(taskId, attemptId).orElseThrow(ScanException::taskAttemptNotFound);
+    requireRunningAndLeaseValid(current);
 
     log.info(
         "event=analysis.comparison_worker.after_served taskId={} attemptId={} scanRunId={}",
@@ -168,7 +172,10 @@ public class WorkerComparisonTaskService {
         attemptId,
         row.targetScanRunId());
     return new ComparisonAssessmentDownload(
-        content, row.targetScanRunId(), row.targetInputSha256(), row.leaseExpiresAt().toInstant());
+        content,
+        row.targetScanRunId(),
+        row.targetInputSha256(),
+        current.leaseExpiresAt().toInstant());
   }
 
   private byte[] readAssessment(AttemptRow row, String objectKey, String side) {
@@ -346,6 +353,9 @@ public class WorkerComparisonTaskService {
                 if (!cleanup.releasePendingObject(resultKey)) {
                   throw ScanException.storageUnavailable();
                 }
+                // 잠금 읽기 때 계산한 임대 유효성은 정리 기록 해제 전 값이다. 저장 직전에 DB 시각으로 다시 확인해 만료된 임대의 결과를 받지 않는다.
+                // 여기서 던지면 트랜잭션이 롤백되고 아래 catch가 미참조 객체를 정리한다.
+                requireLeaseStillValid(preCheck.attemptId());
 
                 OffsetDateTime now = databaseNow();
                 ValidatedComparison.Counts c = validated.counts();
@@ -631,6 +641,22 @@ public class WorkerComparisonTaskService {
     }
     if (!"queued".equals(row.attemptStatus()) || !"queued".equals(row.runStatus())) {
       throw ScanException.taskNotRunnable();
+    }
+  }
+
+  private void requireLeaseStillValid(UUID attemptId) {
+    boolean valid =
+        jdbc.sql(
+                """
+                SELECT lease_expires_at IS NOT NULL AND lease_expires_at > clock_timestamp()
+                FROM workflow_hub.assessment_comparison_attempts
+                WHERE id = :attemptId
+                """)
+            .param("attemptId", attemptId)
+            .query(Boolean.class)
+            .single();
+    if (!valid) {
+      throw ScanException.attemptExpired();
     }
   }
 
