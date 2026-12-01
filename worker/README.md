@@ -1,5 +1,7 @@
 # Workflow Security Worker
 
+SQL 기본/확장 규칙의 같은 값 Guard와 상수/template 판정을 [공통화](docs/sql-common-semantics.md)했습니다. SQL 프로필은 1.6.0, 명령 실행 규칙은 1.1.0이며 패키지는 0.10.0입니다. 서로 다른 분석 프로필의 경고 소실은 수정 완료와 구분합니다.
+
 Workflow Hub의 `worker/`에서 n8n JSON을 정적으로 분석합니다. 결과에 적용된 규칙과 분석 범위를 기록합니다. 설계 기준은 [보안 설계](../docs/SECURITY_DESIGN.md)와 [Workflow Hub PR #7](https://github.com/serendipity-sec/workflow-hub/pull/7)입니다.
 
 현재 서비스용 진입점은 **`inspect`**입니다. 0.10.0의 10개 범주 정적 검사, 고정 한국어 기능·위험·조치 설명, 선택적 OpenRouter GLM 설명을 한 결과로 제공합니다. `inspect workflow.json --llm`은 승인한 범위에서 최소화한 근거를 모델에 보내며, 생략하면 외부 LLM 호출 없이 동작합니다. [서비스 결과와 연결 문서](docs/integration-handoff.md), [결과 표시 계약](docs/service-report.md), [LLM 설정과 경계](docs/llm-review.md), [0.10.0 성능·범위 개선 기록](docs/performance-and-scope-0.10.0.md)을 확인하세요.

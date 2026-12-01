@@ -1,4 +1,3 @@
-import { parse } from "acorn";
 import type {
   AssessmentEvidence,
   DataClass,
@@ -46,7 +45,7 @@ function makeRule(ruleId: string, category: "egress" | "output"): RuleResult {
   return {
     ruleId,
     category,
-    profileVersion: "1.5.0",
+    profileVersion: ruleId === "N8N_EXTENDED_OUTPUT_DATA" ? "1.6.0" : "1.5.0",
     coverage: [],
     findings: [],
     diagnostics: [],
@@ -2209,85 +2208,27 @@ function logFields(
     scope.diagnostic("unsupported_log_code_profile");
     return;
   }
-  const source = node.parameters.jsCode;
-  try {
-    const ast: unknown = parse(source, {
-      ecmaVersion: "latest",
-      sourceType: "script",
-      allowReturnOutsideFunction: true,
-      allowAwaitOutsideFunction: true,
-    });
-    const pending: unknown[] = [ast];
-    let count = 0;
-    const argumentsToInspect: { start: number; end: number }[] = [];
-    while (pending.length && count++ < 10000) {
-      const item = pending.pop();
-      if (!isObject(item)) continue;
-      if (
-        item.type === "CallExpression" &&
-        isObject(item.callee) &&
-        item.callee.type === "MemberExpression" &&
-        isObject(item.callee.object) &&
-        item.callee.object.type === "Identifier" &&
-        item.callee.object.name === "console" &&
-        isObject(item.callee.property) &&
-        ["log", "info", "warn", "error", "debug", "table", "dir"].includes(
-          String(
-            item.callee.computed === true &&
-              item.callee.property.type === "Literal"
-              ? item.callee.property.value
-              : item.callee.computed === false
-                ? item.callee.property.name
-                : undefined,
-          ),
-        )
-      ) {
-        for (const arg of Array.isArray(item.arguments) ? item.arguments : [])
-          if (
-            isObject(arg) &&
-            Number.isInteger(arg.start) &&
-            Number.isInteger(arg.end)
-          )
-            argumentsToInspect.push({
-              start: arg.start as number,
-              end: arg.end as number,
-            });
-      }
-      for (const child of Object.values(item)) {
-        if (Array.isArray(child)) pending.push(...child);
-        else if (isObject(child)) pending.push(child);
-      }
-    }
-    if (pending.length) scope.diagnostic("javascript_ast_limit");
-    for (const arg of argumentsToInspect.slice(0, 128)) {
-      const value = flow.resolveExpression(
-        node.key,
-        source.slice(arg.start, arg.end),
-      );
-      const kinds = data(
-        scope,
-        { pointer: "/parameters/jsCode", value: "" },
-        value,
-        evidence,
-        true,
-      );
-      scope.finding(
-        "console_output_call_candidate",
-        "/parameters/jsCode",
-        "candidate",
-        value,
-        "low",
-      );
-      policy(scope, "log", "execution_log", kinds, evidence);
-    }
-    if (argumentsToInspect.length > 128) scope.diagnostic("log_argument_limit");
-    // Parse-only AST matching does not establish lexical bindings or all logging APIs.
-    scope.diagnostic("code_logging_semantics_partial");
-  } catch {
-    scope.diagnostic("javascript_parse_unavailable");
+  const analysis = flow.inspectCodeLogs(node.key, node.parameters.jsCode);
+  for (const code of analysis.diagnostics) scope.diagnostic(code);
+  for (const value of analysis.arguments) {
+    const kinds = data(
+      scope,
+      { pointer: "/parameters/jsCode", value: "" },
+      value,
+      evidence,
+      true,
+    );
+    scope.finding(
+      "console_output_call_candidate",
+      "/parameters/jsCode",
+      "candidate",
+      value,
+      "low",
+    );
+    policy(scope, "log", "execution_log", kinds, evidence);
   }
+  scope.diagnostic("code_logging_semantics_partial");
 }
-
 function finish(result: RuleResult): RuleResult {
   if (!result.coverage.length)
     result.coverage.push({

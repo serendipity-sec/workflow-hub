@@ -187,7 +187,9 @@ register(
    ai_vector_query_connection_unresolved ai_vector_update_profile_unreviewed ai_vector_reranker_unreviewed
    ai_lookup_tool_request_content_unverified binary_pinned_output_unverified
    binary_connection_unresolved ai_chat_message_type_unresolved binary_expression_effects_unresolved
-   code_loop_carried_state_unverified tool_cross_field_match`,
+   code_loop_carried_state_unverified tool_cross_field_match
+   code_logging_scope_unresolved code_log_loop_summary code_log_alias_mutation_unresolved
+   code_log_call_unresolved code_log_scope_limit`,
   {
     kind: "analyzer_extension",
     scopeOnly: false,
@@ -203,7 +205,8 @@ register(
    code_transfer_budget_exceeded code_value_shape_limit database_mapping_limit definition_diagnostic_limit
    definition_finding_limit definition_origin_limit native_field_size_limit native_total_text_limit native_finding_limit
    python_ast_limit python_alias_analysis_limit error_payload_analysis_limit
-   binary_provenance_limit ai_document_analysis_limit javascript_ast_limit log_argument_limit flow_alternative_limit`,
+   binary_provenance_limit ai_document_analysis_limit javascript_ast_limit log_argument_limit flow_alternative_limit
+   code_log_ast_limit code_log_transfer_limit code_log_source_limit code_log_value_shape_limit`,
   {
     kind: "analyzer_extension",
     scopeOnly: false,

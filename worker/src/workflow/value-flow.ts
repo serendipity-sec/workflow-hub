@@ -1,3 +1,4 @@
+import { parameterTemplate } from "./parameter-template.js";
 import { createHash } from "node:crypto";
 import { parse, parseExpressionAt } from "acorn";
 import {
@@ -11,6 +12,7 @@ import {
   matchLocalCatalogEffect,
 } from "./node-catalog.js";
 import { preserveValueShape } from "./value-shape.js";
+import { analyzeCodeLogs, type CodeLogResult } from "./code-log-flow.js";
 import type { NormalizedNode } from "./n8n.js";
 import { isObject, stringSelector } from "./static-context.js";
 import type { Context } from "./static-context.js";
@@ -109,6 +111,7 @@ export interface ResolveOptions {
   fieldName?: string;
 }
 export interface ValueFlow {
+  inspectCodeLogs(nodeKey: string, source: string): CodeLogResult;
   resolve(
     nodeKey: string,
     value: unknown,
@@ -432,12 +435,42 @@ class ValueFlowAnalyzer implements ValueFlow {
   private readonly cache = new Map<string, AbstractValue>();
   private readonly codeOutputs = new Map<string, AbstractValue>();
   private readonly resolvedInputs = new Map<string, AbstractValue>();
+  private readonly codeLogs = new Map<string, CodeLogResult>();
+  private logValues?: ValueFlowAnalyzer;
   private requests = 0;
   private constantCharacters = 0;
   constructor(
     private readonly context: Context,
     private readonly options: ValueFlowOptions,
   ) {}
+
+  inspectCodeLogs(nodeKey: string, source: string): CodeLogResult {
+    if (source.length > valueFlowLimits.expressionCharacters)
+      return { arguments: [], diagnostics: ["code_log_source_limit"] };
+    const cacheKey = hash([nodeKey, source]);
+    const cached = this.codeLogs.get(cacheKey);
+    if (cached) return structuredClone(cached);
+    const node = this.context.nodeByKey.get(nodeKey);
+    if (!node)
+      return { arguments: [], diagnostics: ["code_logging_scope_unresolved"] };
+    // Effect inspection has its own bounded value-flow budget. A long Code
+    // node must not consume the SQL/egress rules' shared transfer budget.
+    this.logValues ??= new ValueFlowAnalyzer(this.context, this.options);
+    try {
+      const ast: unknown = parse(source, {
+        ecmaVersion: "latest",
+        allowReturnOutsideFunction: true,
+        allowAwaitOutsideFunction: true,
+      });
+      if (!isObject(ast)) throw new Error("invalid_ast");
+      const result = analyzeCodeLogs(ast, this.logValues.codeHost(node, 0));
+      if (this.codeLogs.size < 128)
+        this.codeLogs.set(cacheKey, structuredClone(result));
+      return result;
+    } catch {
+      return { arguments: [], diagnostics: ["javascript_parse_unavailable"] };
+    }
+  }
 
   resolve(
     nodeKey: string,
@@ -737,27 +770,24 @@ class ValueFlowAnalyzer implements ValueFlow {
       (options.expressionMode !== "template" && !value.startsWith("="))
     )
       return this.literal(nodeKey, value, options.fieldName, depth + 1);
-    const text = value.startsWith("=") ? value.slice(1) : value;
-    const matches = [...text.matchAll(/\{\{([\s\S]*?)\}\}/g)];
-    if (!matches.length)
-      return /\{\{|\}\}/.test(text)
-        ? this.unknown(nodeKey, "expression_syntax_unsupported")
-        : this.literal(nodeKey, text, options.fieldName, depth + 1);
-    const values = matches.map((match) =>
-      this.expression(nodeKey, match[1]!, depth + 1),
+    const template = parameterTemplate(value, options.expressionMode);
+    const { text, holes } = template;
+    const values = holes.map((hole) =>
+      this.expression(nodeKey, hole.expression.slice(2, -2), depth + 1),
     );
-    const remainder = text.replace(/\{\{([\s\S]*?)\}\}/g, "");
-    if (remainder.includes("{{") || remainder.includes("}}"))
+    if (template.malformed)
       return this.unknown(nodeKey, "expression_syntax_unsupported", values);
-    if (matches.length === 1 && text === matches[0]![0]) return values[0]!;
+    if (!holes.length)
+      return this.literal(nodeKey, text, options.fieldName, depth + 1);
+    if (holes.length === 1 && text === holes[0]!.expression) return values[0]!;
     const ordered: AbstractValue[] = [];
     let offset = 0;
-    for (const [index, match] of matches.entries()) {
+    for (const [index, match] of holes.entries()) {
       ordered.push(
-        this.literal(nodeKey, text.slice(offset, match.index)),
+        this.literal(nodeKey, text.slice(offset, match.offset)),
         values[index]!,
       );
-      offset = match.index + match[0].length;
+      offset = match.end;
     }
     ordered.push(this.literal(nodeKey, text.slice(offset)));
     return this.transform(nodeKey, ordered, "concatenation");
@@ -3359,18 +3389,7 @@ class ValueFlowAnalyzer implements ValueFlow {
       typeof source !== "string"
     )
       return this.simpleCodeValue(node, path, depth);
-    const host: BoundedCodeHost = {
-      evaluate: (value) => this.astValue(node.key, value, depth + 1),
-      literal: (value) => this.literal(node.key, value, "", depth + 1),
-      union: (values) => join(values, node.key, undefined, true),
-      project: (value, selected) =>
-        safeParts(selected)
-          ? this.project(value, selected, node.key, depth + 1)
-          : this.unknown(node.key, "unsafe_field_reference", [value]),
-      unknown: (code, values) => this.unknown(node.key, code, values),
-      input: () => this.input(node.key, [], depth + 1),
-      bounded: () => this.bounded(node.key, depth + 1),
-    };
+    const host = this.codeHost(node, depth);
     const finish = (output: AbstractValue): AbstractValue => {
       this.codeOutputs.set(node.key, structuredClone(output));
       return this.project(output, path, node.key, depth + 1);
@@ -3428,6 +3447,21 @@ class ValueFlowAnalyzer implements ValueFlow {
           )
         : this.unknown(node.key, "code_parse_unavailable", [simple]);
     }
+  }
+
+  private codeHost(node: NormalizedNode, depth: number): BoundedCodeHost {
+    return {
+      evaluate: (value) => this.astValue(node.key, value, depth + 1),
+      literal: (value) => this.literal(node.key, value, "", depth + 1),
+      union: (values) => join(values, node.key, undefined, true),
+      project: (value, selected) =>
+        safeParts(selected)
+          ? this.project(value, selected, node.key, depth + 1)
+          : this.unknown(node.key, "unsafe_field_reference", [value]),
+      unknown: (code, values) => this.unknown(node.key, code, values),
+      input: () => this.input(node.key, [], depth + 1),
+      bounded: () => this.bounded(node.key, depth + 1),
+    };
   }
 
   private simpleCodeValue(
