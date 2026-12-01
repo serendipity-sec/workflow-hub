@@ -115,7 +115,7 @@ cd backend
 
 실행 전에 `backend/.env.example`을 참고해 `DATABASE_URL`(JDBC URL), `DATABASE_USERNAME`, `DATABASE_PASSWORD`, `WORKFLOW_BUCKET`, `SCAN_QUEUE_URL`, `WORKER_API_TOKENS`(로컬에서 S3·SQS·워커를 호출하지 않을 때는 임의 값)을 터미널이나 IDE의 프로세스 환경변수로 지정합니다. Supabase JWT issuer, JWKS 등 인증 설정도 환경변수로 전달합니다. Spring Boot는 `.env` 파일을 자동으로 읽지 않습니다.
 
-백엔드는 시작 시 Flyway로 `backend/src/main/resources/db/migration/`의 마이그레이션을 적용합니다. 초기 연결 계정은 `workflow_hub` 스키마와 테이블·마이그레이션 이력을 관리할 권한이 필요합니다. Supabase에서는 이 스키마를 Data API의 exposed schemas에 추가하지 않습니다. 현재 하나의 datasource로 마이그레이션도 실행하므로 운영 역할 분리는 별도 보강 대상입니다.
+백엔드는 시작 시(`FLYWAY_ENABLED=true`, 기본값) Flyway로 `backend/src/main/resources/db/migration/`의 마이그레이션을 적용합니다. `DATABASE_MIGRATION_USERNAME`/`DATABASE_MIGRATION_PASSWORD`를 지정하면 마이그레이션 전용 계정으로 연결하고, 비워 두면 로컬 개발용으로 런타임 계정을 그대로 씁니다. V12 마이그레이션은 런타임 계정에 `workflow_hub` 스키마 `USAGE`와 테이블 DML만 부여하며, Supabase에서는 이 스키마를 Data API의 exposed schemas에 추가하지 않습니다. 실제 Supabase 계정 생성과 TLS·권한 설정은 별도 환경에서 확인합니다.
 
 이 명령은 현재 인증·DB 기반을 실행하는 절차이며 S3·검사 워커 실행은 포함하지 않습니다. 실제 Google·Supabase·S3 연동, TLS·역할별 권한은 별도 환경에서 확인해야 합니다. [설정 문서](docs/SETUP.md)
 
