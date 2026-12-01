@@ -62,12 +62,12 @@ public class ScanController {
   @Operation(
       summary = "워크플로 버전 보안 검사 요청",
       description =
-          "소유한 워크플로 버전의 비동기 보안 검사를 요청하고 SQS 작업을 발행한다. 버전 등록 직후에는 검사가 자동으로 시작되므로, 그 검사가 진행 중이면 이 요청은 SCAN_ALREADY_IN_PROGRESS(409)를 받는다. 같은 버전에 이미 진행 중인 검사가 있거나 해시가 없으면 409, 파일이 검사 파일 크기 한도(SCAN_MAX_FILE_BYTES, 기본 262144바이트 = 256 KiB)를 초과하면 422로 거절한다. 202는 서버가 실행을 저장해 보존하고 처리한다는 뜻이며 SQS 발행 완료를 보장하지 않는다. 발행 결과를 알 수 없는 실패(시간 초과 등)이면 실행을 보존하고 202를 돌려준다. 발행이 확인되지 않은 queued 시도는 회수기가 같은 attemptId로 다시 발행한다. SQS가 첫 발행을 명확히 거부하면 최초 요청이 해당 미확인 시도를 여전히 맡고 있을 때만 실행을 failed(scan_dispatch_failed)로 마감하고 503을 돌려준다. 워커가 이미 시작했거나 회수기가 발행을 넘겨받았으면 202로 현재 실행을 돌려준다. 발행 중 삭제로 실행이 취소됐으면 404를 돌려준다. 같은 Idempotency-Key 재전송은 최초 요청이 아직 확정 거부로 실행을 마감할 수 있는 동안에만 503을 돌려준다. 키가 유지된 나머지 실행은 같은 scanRunId로 202를 돌려준다. 확정 거부로 키가 해제된 뒤에는 같은 키로 요청해도 새 검사가 만들어진다.")
+          "소유한 워크플로 버전의 비동기 보안 검사를 요청하고 SQS 작업을 발행한다. 버전 등록 직후에는 검사가 자동으로 시작되므로, 그 검사가 진행 중이면 이 요청은 SCAN_ALREADY_IN_PROGRESS(409)를 받는다. 같은 버전에 이미 진행 중인 검사가 있거나 해시가 없으면 409, 파일이 검사 파일 크기 한도(SCAN_MAX_FILE_BYTES, 기본 262144바이트 = 256 KiB)를 초과하면 422로 거절한다. 202는 서버가 실행을 저장해 보존하고 처리한다는 뜻이며 SQS 발행 완료를 보장하지 않는다. 발행 결과를 알 수 없는 실패(시간 초과 등)이면 실행을 보존하고 202를 돌려준다. 발행이 확인되지 않은 queued 시도는 회수기가 같은 attemptId로 다시 발행한다. SQS가 첫 발행을 명확히 거부하면 최초 요청이 해당 미확인 시도를 여전히 맡고 있을 때만 실행을 failed(scan_dispatch_failed)로 마감하고 503을 돌려준다. 워커가 이미 시작했거나, 소유자가 수동 취소했거나, 회수기가 발행을 넘겨받았으면 202로 현재 실행을 돌려준다. 발행 중 워크플로·버전 삭제로 실행이 취소됐으면 404를 돌려준다. 같은 Idempotency-Key 재전송은 최초 요청이 아직 확정 거부로 실행을 마감할 수 있는 동안에만 503을 돌려준다. 키가 유지된 나머지 실행은 같은 scanRunId로 202를 돌려준다. 확정 거부로 키가 해제된 뒤에는 같은 키로 요청해도 새 검사가 만들어진다.")
   @ApiResponses({
     @ApiResponse(
         responseCode = "202",
         description =
-            "검사 실행을 저장해 보존했다. 발행 결과를 알 수 없고 시도가 queued 상태이면 회수기가 다시 발행한다. 워커가 이미 시작했거나 회수기가 발행을 넘겨받은 경우에는 최초 SQS 호출이 끝나기 전의 동일 Idempotency-Key 재전송도 같은 scanRunId로 이 응답을 받는다. 확정 거부로 키가 해제된 뒤 같은 키로 요청하면 새 scanRunId로 이 응답을 받는다",
+            "검사 실행을 저장해 보존했다. 발행 결과를 알 수 없고 시도가 queued 상태이면 회수기가 다시 발행한다. 워커가 이미 시작했거나, 소유자가 수동 취소했거나, 회수기가 발행을 넘겨받은 경우에는 최초 SQS 호출이 끝나기 전의 동일 Idempotency-Key 재전송도 같은 scanRunId로 이 응답을 받는다. 확정 거부로 키가 해제된 뒤 같은 키로 요청하면 새 scanRunId로 이 응답을 받는다",
         content =
             @Content(
                 schema = @Schema(implementation = ScanRunResponse.class),
@@ -290,6 +290,54 @@ public class ScanController {
           String scanRunId) {
     return new ScanRunResponse(
         ScanRunData.from(scans.getScan(jwt.getSubject(), workflowId, versionId, scanRunId)));
+  }
+
+  @PostMapping("/api/workflows/{workflowId}/versions/{versionId}/scans/{scanRunId}/cancel")
+  @Operation(
+      summary = "진행 중인 보안 검사 수동 취소",
+      description =
+          "소유한 워크플로 버전의 진행 중(queued·running) 보안 검사를 직접 취소한다. analysis_jobs·analysis_job_attempts·scan_runs를 cancelled로 전환해 버전당 진행 중 검사 1건 제약을 즉시 푼다. SQS 메시지는 회수하지 않으며 워커의 후속 요청은 409 TASK_CANCELLED로 거절된다. 이미 cancelled인 실행의 재취소는 상태 변경 없이 200을 반환하며 Idempotency-Key는 받지 않는다. completed·failed·timed_out·skipped는 409 SCAN_NOT_CANCELLABLE로 거절한다.")
+  @ApiResponses({
+    @ApiResponse(
+        responseCode = "200",
+        description = "보안 검사를 취소했거나 이미 취소된 실행의 현재 상태를 반환했다",
+        content = @Content(schema = @Schema(implementation = ScanRunResponse.class))),
+    @ApiResponse(
+        responseCode = "401",
+        description = UNAUTHORIZED,
+        content = @Content(schema = @Schema(implementation = ApiError.class))),
+    @ApiResponse(
+        responseCode = "404",
+        description = SCAN_NOT_FOUND,
+        content = @Content(schema = @Schema(implementation = ApiError.class))),
+    @ApiResponse(
+        responseCode = "409",
+        description = "이미 completed·failed·timed_out·skipped 종료 상태라 취소할 수 없다(SCAN_NOT_CANCELLABLE)",
+        content = @Content(schema = @Schema(implementation = ApiError.class))),
+    @ApiResponse(
+        responseCode = "500",
+        description = SERVER_ERROR,
+        content = @Content(schema = @Schema(implementation = ApiError.class)))
+  })
+  public ScanRunResponse cancelScan(
+      @AuthenticationPrincipal @Parameter(hidden = true) Jwt jwt,
+      @PathVariable("workflowId")
+          @Parameter(
+              description = "워크플로 ID",
+              schema = @Schema(format = "uuid"),
+              example = WORKFLOW_ID)
+          String workflowId,
+      @PathVariable("versionId")
+          @Parameter(description = "버전 ID", schema = @Schema(format = "uuid"), example = VERSION_ID)
+          String versionId,
+      @PathVariable("scanRunId")
+          @Parameter(
+              description = "취소할 보안 검사 실행 ID",
+              schema = @Schema(format = "uuid"),
+              example = SCAN_RUN_ID)
+          String scanRunId) {
+    return new ScanRunResponse(
+        ScanRunData.from(scans.cancelScan(jwt.getSubject(), workflowId, versionId, scanRunId)));
   }
 
   @GetMapping("/api/workflows/{workflowId}/versions/{versionId}/scans/{scanRunId}/report")
