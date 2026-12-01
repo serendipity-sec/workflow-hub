@@ -8,7 +8,10 @@ spring:
     username: ${DATABASE_USERNAME}
     password: ${DATABASE_PASSWORD}
   flyway:
+    enabled: ${FLYWAY_ENABLED:true}
     default-schema: workflow_hub
+    user: ${DATABASE_MIGRATION_USERNAME:}
+    password: ${DATABASE_MIGRATION_PASSWORD:}
   servlet:
     multipart:
       max-file-size: 5MB

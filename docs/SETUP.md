@@ -57,9 +57,52 @@ await (async () => {
 
 백엔드는 `DATABASE_URL`(JDBC URL), `DATABASE_USERNAME`, `DATABASE_PASSWORD` 환경변수로 PostgreSQL에 연결한다. Supabase 연결 시 제공되는 TLS 연결 설정을 사용하고, 비밀번호를 URL이나 저장소에 넣지 않는다. `.env` 파일은 자동으로 읽지 않는다.
 
-시작 시 Flyway가 `backend/src/main/resources/db/migration/`의 SQL을 적용한다. 초기 연결 계정은 `workflow_hub` 스키마를 생성하고 테이블과 마이그레이션 이력을 관리할 권한이 필요하다. DB 연결이나 마이그레이션이 실패하면 시작도 실패한다. 배포 시 마이그레이션과 런타임 계정을 분리한다면 각 계정의 권한을 별도로 확인한다.
+### 마이그레이션 계정과 런타임 계정 분리
 
-`workflow_hub`는 백엔드 전용 스키마로 두고, Supabase Data API의 exposed schemas에 추가하지 않는다. 실제 Supabase 프로젝트의 연결·권한·노출 설정은 별도 검증한다. 백엔드 테스트는 Docker에서 일회용 PostgreSQL을 실행하며 운영 자격 증명을 사용하지 않는다.
+| 환경 변수                     | 기본값               | 의미                                                                                                        |
+| ----------------------------- | -------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `DATABASE_USERNAME`           | 필수                 | 앱 런타임 datasource 계정. Flyway placeholder `runtime_role`의 기본값으로도 쓰인다.                         |
+| `DATABASE_PASSWORD`           | 필수                 | 앱 런타임 datasource 비밀번호                                                                               |
+| `DATABASE_MIGRATION_USERNAME` | 비움 (런타임과 동일) | Flyway 마이그레이션 전용 계정(`spring.flyway.user`). 비워 두면 런타임 계정으로 마이그레이션한다.            |
+| `DATABASE_MIGRATION_PASSWORD` | 비움 (런타임과 동일) | Flyway 마이그레이션 전용 비밀번호(`spring.flyway.password`). 계정 없이 비밀번호만 지정하면 시작이 실패한다. |
+| `FLYWAY_ENABLED`              | `true`               | 앱 시작 시 Flyway 실행 여부. 배포에서 마이그레이션을 별도 단계로 실행할 때 `false`로 둔다.                  |
+
+로컬 개발에서는 `DATABASE_MIGRATION_*`를 비워 두면 기존처럼 단일 계정으로 시작 시 마이그레이션까지 실행된다. 운영·스테이징에서 계정을 분리할 때는 마이그레이션을 처음 실행하기 전에 런타임 계정을 먼저 만든다(실제 비밀번호는 비밀 저장소에서 관리한다).
+
+```sql
+-- DB 관리자(CREATEROLE 권한 및 DB 소유자)로 한 번만 실행한다.
+CREATE ROLE workflow_hub_app LOGIN PASSWORD '<runtime-password>';
+GRANT CONNECT ON DATABASE <database_name> TO workflow_hub_app;
+```
+
+마이그레이션 계정은 `workflow_hub` 스키마와 테이블·마이그레이션 이력을 관리할 권한(`CREATE` on database 등)을 가진다. 시작 시(또는 별도 단계에서) Flyway가 `V12__grant_runtime_role_privileges.sql`을 적용하면 런타임 계정(`runtime_role`, 기본값 `DATABASE_USERNAME`)에 다음 권한만 자동으로 부여한다.
+
+- `workflow_hub` 스키마 `USAGE` (`CREATE` 미부여)
+- 기존 테이블의 `SELECT`, `INSERT`, `UPDATE`, `DELETE` (`TRUNCATE`, `REFERENCES`, `TRIGGER` 미부여; 계정이 분리된 경우 Flyway 이력 테이블은 제외)
+- `ALTER DEFAULT PRIVILEGES IN SCHEMA workflow_hub`로 이후 마이그레이션 계정이 만드는 테이블에도 같은 DML 권한 자동 부여
+
+Supabase 풀러 사용자명(`<role>.<project-ref>`)처럼 `DATABASE_USERNAME`이 실제 PostgreSQL role 이름과 다르면 `SPRING_FLYWAY_PLACEHOLDERS_RUNTIME_ROLE=<role>`로 대상 role을 명시한다. 또한 V12는 버전 마이그레이션이므로 이미 단일 계정으로 V12까지 적용한 환경에서 나중에 런타임 계정을 새로 분리할 때는 V12가 다시 실행되지 않는다(새 마이그레이션으로 권한을 부여하거나 1회 수동 적용한다).
+
+DB 연결이나 마이그레이션 인증이 실패하면 앱 시작이 실패하고 원인이 로그에 남는다(비밀번호는 로그에 남기지 않는다).
+
+### 마이그레이션을 앱 기동과 분리해 실행하기
+
+배포 파이프라인이나 일회성 작업으로 마이그레이션을 먼저 실행한다면, 상시 실행되는 백엔드 프로세스에는 `FLYWAY_ENABLED=false`를 설정하고 `DATABASE_MIGRATION_*` 자격 증명을 주입하지 않는다. 별도 단계에서는 Flyway CLI 등으로 같은 마이그레이션 디렉터리를 실행한다(비밀번호는 명령 인자 대신 환경변수로 전달한다).
+
+```sh
+export FLYWAY_URL="jdbc:postgresql://<host>:<port>/<database_name>"
+export FLYWAY_USER="<migration-username>"
+export FLYWAY_PASSWORD="<migration-password>"
+
+flyway \
+  -defaultSchema=workflow_hub \
+  -schemas=workflow_hub \
+  -locations=filesystem:backend/src/main/resources/db/migration \
+  -placeholders.runtime_role=workflow_hub_app \
+  migrate
+```
+
+`workflow_hub`는 백엔드 전용 스키마로 두고, Supabase Data API의 exposed schemas에 추가하지 않는다. 계정 분리·권한 거부·기본 권한·업그레이드는 Testcontainers 일회용 PostgreSQL로 자동 검증하며, 실제 Supabase 프로젝트의 계정 생성·TLS 인증서 검증·Data API 비노출 설정과 배포 파이프라인 마이그레이션 단계는 별도 실환경 구성에서 확인한다.
 
 ## S3: 업로드 저장소
 

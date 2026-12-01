@@ -185,11 +185,11 @@ Supabase의 RTR과 재사용 탐지 기능을 사용한다. 병렬 갱신을 위
 
 ## 7. PostgreSQL 경계와 운영 연결
 
-백엔드는 `DATABASE_URL`(JDBC URL), `DATABASE_USERNAME`, `DATABASE_PASSWORD`로 PostgreSQL에 접속하고 시작 시 Flyway 마이그레이션을 적용한다. 연결·마이그레이션 실패는 시작 실패로 처리한다. 서비스 테이블은 `workflow_hub` 스키마에 두고 Supabase Data API의 exposed schemas에 추가하지 않는다. 브라우저의 Data API 직접 접근은 초기 구성에 포함하지 않는다. 향후 노출한다면 grants와 RLS를 함께 구성한다.
+백엔드는 `DATABASE_URL`(JDBC URL), `DATABASE_USERNAME`, `DATABASE_PASSWORD`로 PostgreSQL에 접속한다. Flyway는 `FLYWAY_ENABLED`(기본 `true`)가 켜져 있을 때 시작 시 마이그레이션을 적용하며, `DATABASE_MIGRATION_USERNAME`/`DATABASE_MIGRATION_PASSWORD`를 지정하면 런타임 datasource와 별도 계정으로 연결하고 비워 두면 런타임 계정을 그대로 쓴다(#68). 연결·마이그레이션 실패는 시작 실패로 처리한다. 서비스 테이블은 `workflow_hub` 스키마에 두고 Supabase Data API의 exposed schemas에 추가하지 않는다. 브라우저의 Data API 직접 접근은 초기 구성에 포함하지 않는다. 향후 노출한다면 grants와 RLS를 함께 구성한다.
 
 Spring이 검증한 JWT의 사용자 문맥이 일반 JDBC 연결에 자동 전달된다고 가정하지 않는다. 사용자별 인가는 API에서 검증한다. RLS를 추가 방어선으로 도입하면 사용자 문맥 전달, 트랜잭션·연결 풀 경계, 실제 DB 역할의 우회 권한을 함께 설계하고 부정 사례로 확인한다.
 
-현재 하나의 datasource로 앱 시작 시 마이그레이션도 수행하므로 초기 연결 계정은 스키마·테이블·Flyway 이력을 관리할 권한이 필요하다. 런타임·마이그레이션 역할 분리는 운영 보강 제안이며 아직 적용되지 않았다. Supabase 관리 스키마는 서비스 마이그레이션의 대상에서 제외한다. DB 비밀번호나 secret/service-role 키를 브라우저·샘플·로그에 전달하지 않는다.
+V12 마이그레이션은 런타임 계정(`runtime_role` placeholder, 기본 `DATABASE_USERNAME`)에 `workflow_hub` 스키마 `USAGE`와 기존·신규 테이블 DML(`SELECT`/`INSERT`/`UPDATE`/`DELETE`)만 부여하고 `CREATE`·`TRUNCATE`·`REFERENCES`·`TRIGGER`와(계정 분리 시) `workflow_hub.flyway_schema_history` 접근은 부여하지 않는다. 이 분리는 로컬 Testcontainers에서 검증했으며, 실제 Supabase 계정 생성·TLS·Data API 비노출은 배포 환경에서 별도 확인한다. Supabase 관리 스키마는 서비스 마이그레이션의 대상에서 제외한다. DB 비밀번호나 secret/service-role 키를 브라우저·샘플·로그에 전달하지 않는다.
 
 Flyway로 스키마 변경을 버전 관리하고 ORM의 자동 스키마 변경에 의존하지 않는다. 백엔드 테스트는 Testcontainers의 일회용 PostgreSQL을 사용한다. 개발·운영 환경을 분리하고, 실제 Supabase 연결, TLS 서버 검증·역할별 권한·연결 풀·백업·복원·삭제 정책은 배포 환경에서 별도 확인한다. 지속 실행되는 Spring 서버의 직접 연결 또는 세션 풀러 선택도 배포 네트워크에 맞춰 검토한다. 현재 실행 설정과 후속 운영 검증은 [SETUP.md](SETUP.md)를 따른다.
 

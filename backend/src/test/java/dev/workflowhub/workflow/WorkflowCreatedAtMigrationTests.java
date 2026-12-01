@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
+import java.util.Map;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
@@ -38,7 +39,7 @@ class WorkflowCreatedAtMigrationTests {
           .update();
 
       var current = flyway(postgres, null);
-      assertThat(current.migrate().migrationsExecuted).isEqualTo(9);
+      assertThat(current.migrate().migrationsExecuted).isEqualTo(10);
       assertThat(
               jdbc.sql("SELECT created_at FROM workflow_hub.workflows WHERE id = :id")
                   .param("id", workflowId)
@@ -46,7 +47,7 @@ class WorkflowCreatedAtMigrationTests {
                   .single())
           .isEqualTo(OffsetDateTime.parse("2026-10-20T01:00:00Z"));
       assertThat(current.info().current().getScript())
-          .isEqualTo("V11__create_assessment_comparisons.sql");
+          .isEqualTo("V12__grant_runtime_role_privileges.sql");
       // 기존 버전의 해시·크기는 알 수 없으므로 미확인(NULL)으로 남고 기존 행은 그대로 유지된다.
       assertThat(
               jdbc.sql(
@@ -122,7 +123,8 @@ class WorkflowCreatedAtMigrationTests {
         Flyway.configure()
             .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
             .defaultSchema("workflow_hub")
-            .schemas("workflow_hub");
+            .schemas("workflow_hub")
+            .placeholders(Map.of("runtime_role", postgres.getUsername()));
     if (target != null) {
       config.target(target);
     }
