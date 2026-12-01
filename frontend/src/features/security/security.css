@@ -76,6 +76,16 @@
 .scan-card-where {
   overflow-wrap: anywhere;
 }
+.scan-evidence {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0 0 0 16px;
+}
+.scan-evidence li {
+  display: grid;
+  gap: 2px;
+}
 .scan-severity {
   display: inline-block;
   padding: 2px 8px;

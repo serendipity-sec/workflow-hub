@@ -45,6 +45,20 @@ function FindingCards({
               <strong>조치:</strong> {card.action}
             </p>
             <Where pointer={card.location.pointer} />
+            {card.evidence.length > 0 && (
+              <ul className="scan-evidence">
+                {card.evidence.map((item, index) => (
+                  <li key={`${item.location.pointer}-${index}`}>
+                    {item.location.pointer && (
+                      <span className="muted scan-card-where">
+                        근거 위치: {item.location.pointer}
+                      </span>
+                    )}
+                    <span>{item.explanation}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
             {card.remediation.map((fix) => (
               <p key={fix.id} className="muted">
                 수정 방법: {fix.label}

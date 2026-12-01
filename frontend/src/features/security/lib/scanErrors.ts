@@ -71,3 +71,14 @@ export function describeScanFailure(error: ScanError | null): string {
   const known = error ? FAILURE_MESSAGES[error.code] : undefined;
   return known ?? '검사를 끝내지 못했습니다.';
 }
+
+/**
+ * `retryable` is the server's own automatic retry: false means it will not try
+ * this run again. A person can always start a new scan, so say both apart.
+ */
+export function describeScanRetry(error: ScanError | null): string {
+  if (!error) return '새 검사를 요청할 수 있습니다.';
+  return error.retryable
+    ? '일시적인 문제일 수 있습니다. 잠시 후 새 검사를 요청해 보세요.'
+    : '같은 검사를 자동으로 다시 시도하지 않습니다. 원인을 확인한 뒤 새 검사를 직접 요청할 수 있습니다.';
+}

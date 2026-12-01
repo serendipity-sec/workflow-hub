@@ -9,6 +9,7 @@ import type { ScanRun } from '../api/types';
 import {
   describeScanError,
   describeScanFailure,
+  describeScanRetry,
   describeSkipReason,
 } from '../lib/scanErrors';
 import {
@@ -150,7 +151,12 @@ function ScanState({
       {(kind === 'failed' ||
         kind === 'timed_out' ||
         kind === 'dispatch_failed') && (
-        <p>{describeScanFailure(run.error)} 다시 검사를 요청할 수 있습니다.</p>
+        <>
+          <p>
+            {describeScanFailure(run.error)} {describeScanRetry(run.error)}
+          </p>
+          {run.error && <p className="muted">오류 코드: {run.error.code}</p>}
+        </>
       )}
       {kind === 'skipped' && <p>{describeSkipReason(run.skipReason)}</p>}
       {kind === 'cancelled' && (
