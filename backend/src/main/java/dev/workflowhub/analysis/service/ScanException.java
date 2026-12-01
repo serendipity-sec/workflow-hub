@@ -141,6 +141,13 @@ public class ScanException extends RuntimeException {
         "Scan report is only available for completed scans");
   }
 
+  public static ScanException scanNotCancellable() {
+    return new ScanException(
+        HttpStatus.CONFLICT,
+        "SCAN_NOT_CANCELLABLE",
+        "Only queued or running scans can be cancelled");
+  }
+
   public static ScanException taskCancelled() {
     return new ScanException(HttpStatus.CONFLICT, "TASK_CANCELLED", "Scan task has been cancelled");
   }

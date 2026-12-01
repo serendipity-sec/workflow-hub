@@ -1,7 +1,10 @@
 package dev.workflowhub.analysis.service;
 
 import dev.workflowhub.common.events.WorkflowDeletionEvent;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -10,7 +13,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 /**
- * 워크플로·버전 삭제 트랜잭션 안에서 진행 중(queued/running)인 보안 검사를 함께 cancelled로 전환한다.
+ * 워크플로·버전 삭제와 소유자 수동 취소에서 진행 중(queued/running)인 보안 검사를 cancelled로 전환한다.
  *
  * <p>WorkerTaskService·ScanLeaseRecovery와 같은 잠금 순서(analysis_jobs -> analysis_job_attempts ->
  * scan_runs)를 지켜 AB-BA 교착을 막는다.
@@ -47,91 +50,87 @@ public class ScanCancellationListener {
     }
   }
 
+  /** 이미 FOR UPDATE로 잠근 작업의 작업·시도·실행을 삭제 취소와 같은 순서로 cancelled로 바꾼다. 트랜잭션 안에서 호출한다. */
+  int cancelLockedJob(UUID jobId, UUID scanRunId, OffsetDateTime now) {
+    return cancelLockedJobs(List.of(new LockedJob(jobId, scanRunId)), now);
+  }
+
   private int cancelForVersion(UUID versionId, OffsetDateTime now) {
-    jdbc.sql(
-            """
-            WITH locked AS (
-                SELECT id
+    List<LockedJob> locked =
+        jdbc.sql(
+                """
+                SELECT id, scan_run_id
                 FROM workflow_hub.analysis_jobs
                 WHERE workflow_version_id = :versionId
                   AND status IN ('queued', 'running')
                 ORDER BY id
                 FOR UPDATE
-            )
-            UPDATE workflow_hub.analysis_jobs j
-            SET status = 'cancelled', lease_expires_at = NULL, updated_at = :now
-            FROM locked
-            WHERE j.id = locked.id
-            """)
-        .param("now", now)
-        .param("versionId", versionId)
-        .update();
-    jdbc.sql(
-            """
-            UPDATE workflow_hub.analysis_job_attempts a
-            SET status = 'cancelled', lease_expires_at = NULL, finished_at = :now
-            FROM workflow_hub.analysis_jobs j
-            WHERE a.job_id = j.id
-              AND j.workflow_version_id = :versionId
-              AND a.status IN ('queued', 'running')
-            """)
-        .param("now", now)
-        .param("versionId", versionId)
-        .update();
-    return jdbc.sql(
-            """
-            UPDATE workflow_hub.scan_runs
-            SET execution_status = 'cancelled', analysis_coverage = 'unknown', finished_at = :now
-            WHERE workflow_version_id = :versionId
-              AND execution_status IN ('queued', 'running')
-            """)
-        .param("now", now)
-        .param("versionId", versionId)
-        .update();
+                """)
+            .param("versionId", versionId)
+            .query(this::mapLockedJob)
+            .list();
+    return cancelLockedJobs(locked, now);
   }
 
   private int cancelForWorkflow(UUID workflowId, OffsetDateTime now) {
-    jdbc.sql(
-            """
-            WITH locked AS (
-                SELECT j.id
+    List<LockedJob> locked =
+        jdbc.sql(
+                """
+                SELECT j.id, j.scan_run_id
                 FROM workflow_hub.analysis_jobs j
                 JOIN workflow_hub.scan_runs s ON s.id = j.scan_run_id
                 WHERE s.workflow_id = :workflowId
                   AND j.status IN ('queued', 'running')
                 ORDER BY j.id
                 FOR UPDATE OF j
-            )
-            UPDATE workflow_hub.analysis_jobs j
+                """)
+            .param("workflowId", workflowId)
+            .query(this::mapLockedJob)
+            .list();
+    return cancelLockedJobs(locked, now);
+  }
+
+  private int cancelLockedJobs(List<LockedJob> lockedJobs, OffsetDateTime now) {
+    if (lockedJobs.isEmpty()) {
+      return 0;
+    }
+    List<UUID> jobIds = lockedJobs.stream().map(LockedJob::jobId).toList();
+    List<UUID> scanRunIds = lockedJobs.stream().map(LockedJob::scanRunId).toList();
+    jdbc.sql(
+            """
+            UPDATE workflow_hub.analysis_jobs
             SET status = 'cancelled', lease_expires_at = NULL, updated_at = :now
-            FROM locked
-            WHERE j.id = locked.id
+            WHERE id IN (:jobIds)
+              AND status IN ('queued', 'running')
             """)
         .param("now", now)
-        .param("workflowId", workflowId)
+        .param("jobIds", jobIds)
         .update();
     jdbc.sql(
             """
-            UPDATE workflow_hub.analysis_job_attempts a
+            UPDATE workflow_hub.analysis_job_attempts
             SET status = 'cancelled', lease_expires_at = NULL, finished_at = :now
-            FROM workflow_hub.analysis_jobs j
-            JOIN workflow_hub.scan_runs s ON s.id = j.scan_run_id
-            WHERE a.job_id = j.id
-              AND s.workflow_id = :workflowId
-              AND a.status IN ('queued', 'running')
+            WHERE job_id IN (:jobIds)
+              AND status IN ('queued', 'running')
             """)
         .param("now", now)
-        .param("workflowId", workflowId)
+        .param("jobIds", jobIds)
         .update();
     return jdbc.sql(
             """
             UPDATE workflow_hub.scan_runs
             SET execution_status = 'cancelled', analysis_coverage = 'unknown', finished_at = :now
-            WHERE workflow_id = :workflowId
+            WHERE id IN (:scanRunIds)
               AND execution_status IN ('queued', 'running')
             """)
         .param("now", now)
-        .param("workflowId", workflowId)
+        .param("scanRunIds", scanRunIds)
         .update();
   }
+
+  private LockedJob mapLockedJob(ResultSet rs, int index) throws SQLException {
+    return new LockedJob(rs.getObject("id", UUID.class), rs.getObject("scan_run_id", UUID.class));
+  }
+
+  private record LockedJob(UUID jobId, UUID scanRunId) {}
 }
