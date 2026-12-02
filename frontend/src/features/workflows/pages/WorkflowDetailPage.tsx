@@ -8,7 +8,7 @@ import { Icon } from '../../../shared/ui/Icon';
 import { PageHeader } from '../../../shared/ui/PageHeader';
 import { ErrorState, LoadingState } from '../../../shared/ui/PageStates';
 import { Tag } from '../../../shared/ui/Tag';
-import { SecurityCheckPanel } from '../../security/SecurityCheckPanel';
+import { SecurityCheckPanel } from '../../security/components/SecurityCheckPanel';
 import { deleteWorkflow, getWorkflow } from '../api/api';
 import { deletionNotice, isStaleError } from '../lib/deletion';
 import { describeWorkflowError } from '../lib/errorMessages';
@@ -206,7 +206,7 @@ function WorkflowDetail({ workflowId }: { workflowId: string }) {
             }}
             onRegistered={registered}
           />
-          <SecurityCheckPanel versionLabel={latest?.versionLabel} />
+          <SecurityCheckPanel workflowId={workflowId} version={latest} />
         </div>
       </div>
     </>
