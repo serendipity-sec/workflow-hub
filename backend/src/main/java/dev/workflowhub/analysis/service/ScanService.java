@@ -12,6 +12,7 @@ import dev.workflowhub.analysis.service.ScanModels.ScanVersions;
 import dev.workflowhub.workflow.storage.WorkflowObjectStore;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -20,6 +21,7 @@ import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.core.simple.JdbcClient.StatementSpec;
@@ -31,7 +33,8 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 소유자용 보안 검사 요청·이력·최신·상세·리포트 조회 서비스(#39, #57).
  *
- * <p>상태·요약 조회(목록/최신/단건)는 DB만 읽어 빠르게 응답하고, 상세 리포트(serviceReport)는 별도 요청에서 소유권 확인 후 비공개 S3에서 읽어 반환한다.
+ * <p>목록과 단건 상태·요약은 DB만 읽는다. 최신 조회는 경고 기록이 없을 때 비공개 assessment를 읽어 확인된 값을 저장할 수 있다. 상세
+ * 리포트(serviceReport)는 소유권 확인 후 별도 요청에서 비공개 S3에서 읽는다.
  */
 @Service
 public class ScanService {
@@ -230,11 +233,19 @@ public class ScanService {
                 return Optional.<LatestScan>empty();
               }
               ScanRunView view = mapScanRun(rs, index);
+              // Only scans whose warning was never checked read the private assessment once.
               String legacyAssessmentKey =
-                  view.summary() != null && view.summary().personalDataWarning() == null
+                  "completed".equals(view.executionStatus())
+                          && view.summary() != null
+                          && view.summary().personalDataWarning() == null
+                          && rs.getObject("summary_personal_data_warning_checked_at") == null
                       ? rs.getString("assessment_s3_key")
                       : null;
-              return Optional.of(new LatestScan(view, legacyAssessmentKey));
+              return Optional.of(
+                  new LatestScan(
+                      view,
+                      legacyAssessmentKey,
+                      rs.getObject("summary_finding_count", Integer.class)));
             })
         .optional()
         .orElseThrow(ScanException::versionNotFound)
@@ -245,22 +256,64 @@ public class ScanService {
     if (latest.legacyAssessmentKey() == null) {
       return latest.view();
     }
+    UUID scanRunId = latest.view().scanRunId();
+    byte[] assessment;
     try {
-      Boolean warning =
-          ScanPersonalDataWarning.fromAssessment(
-              mapper.readTree(store.get(latest.legacyAssessmentKey())),
-              latest.view().summary().findingCount());
-      return warning == null ? latest.view() : latest.view().withPersonalDataWarning(warning);
+      assessment = store.get(latest.legacyAssessmentKey());
     } catch (RuntimeException e) {
+      // A storage failure may be transient, so the check stays open for a later read.
       log.warn(
           "event=analysis.scan.assessment_read_failed scanRunId={} cause={}",
-          latest.view().scanRunId(),
+          scanRunId,
           e.getClass().getSimpleName());
       return latest.view();
     }
+    Boolean warning;
+    try {
+      warning =
+          ScanPersonalDataWarning.fromAssessment(
+              mapper.readTree(assessment), latest.findingCount());
+    } catch (RuntimeException e) {
+      log.warn(
+          "event=analysis.scan.assessment_parse_failed scanRunId={} cause={}",
+          scanRunId,
+          e.getClass().getSimpleName());
+      warning = null;
+    }
+
+    try {
+      // Unknown (null) results are recorded too, so they are not read again on every request.
+      int updated =
+          jdbc.sql(
+                  """
+                  UPDATE workflow_hub.scan_runs
+                  SET summary_personal_data_warning = :warning,
+                      summary_personal_data_warning_checked_at = statement_timestamp()
+                  WHERE id = :id
+                    AND execution_status = 'completed'
+                    AND assessment_s3_key = :assessmentKey
+                    AND summary_personal_data_warning IS NULL
+                    AND summary_personal_data_warning_checked_at IS NULL
+                  """)
+              .param("warning", warning, Types.BOOLEAN)
+              .param("id", scanRunId)
+              .param("assessmentKey", latest.legacyAssessmentKey())
+              .update();
+      log.info(
+          "event=analysis.scan.assessment_warning_checked scanRunId={} warning={} persisted={}",
+          scanRunId,
+          warning,
+          updated == 1);
+    } catch (DataAccessException e) {
+      log.warn(
+          "event=analysis.scan.assessment_warning_write_failed scanRunId={} cause={}",
+          scanRunId,
+          e.getClass().getSimpleName());
+    }
+    return warning == null ? latest.view() : latest.view().withPersonalDataWarning(warning);
   }
 
-  private record LatestScan(ScanRunView view, String legacyAssessmentKey) {}
+  private record LatestScan(ScanRunView view, String legacyAssessmentKey, Integer findingCount) {}
 
   /**
    * 살아 있는 소유 버전과 그 검사 이력을 한 SQL 문(같은 스냅샷)에서 읽는다. 버전이 없거나 삭제됐으면 행이 없고, 버전은 있지만 검사 이력이 없으면 검사 열이 모두
@@ -908,22 +961,17 @@ public class ScanService {
     if (headline == null) {
       return null;
     }
-    int findingCount = rs.getInt("summary_finding_count");
-    Boolean personalDataWarning = rs.getObject("summary_personal_data_warning", Boolean.class);
-    if (personalDataWarning == null && findingCount == 0) {
-      personalDataWarning = false;
-    }
     return new ScanSummary(
         headline,
         rs.getString("summary_analysis_status"),
-        findingCount,
+        rs.getInt("summary_finding_count"),
         rs.getInt("summary_high_risk_finding_count"),
         rs.getInt("summary_observation_count"),
         rs.getInt("summary_analysis_gap_count"),
         rs.getInt("summary_sink_reachable_gap_count"),
         rs.getInt("summary_environment_check_count"),
         rs.getBoolean("summary_security_review_required"),
-        personalDataWarning);
+        rs.getObject("summary_personal_data_warning", Boolean.class));
   }
 
   private static ScanError mapError(ResultSet rs) throws SQLException {

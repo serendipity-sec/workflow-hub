@@ -32,18 +32,20 @@ public class PublicWorkflowQueryService {
       """;
   private static final String LIST =
       """
-      SELECT w.id AS workflow_id, w.title, w.created_at AS workflow_created_at, latest.*
-      FROM workflow_hub.workflows w
-      JOIN LATERAL (
-          SELECT v.id AS version_id, v.version AS version_label, v.created_at AS version_created_at,
-                 p.published_at
-          %s
-          ORDER BY v.created_at DESC, v.id DESC
-          LIMIT 1
-      ) latest ON TRUE
+      SELECT w.id AS workflow_id, w.title, w.created_at AS workflow_created_at,
+             latest.version_id, latest.version_label, latest.version_created_at, latest.published_at
+      FROM (
+          SELECT DISTINCT ON (v.workflow_id)
+                 v.workflow_id, v.id AS version_id, v.version AS version_label,
+                 v.created_at AS version_created_at, p.published_at
+          FROM workflow_hub.workflow_version_publications p
+          JOIN workflow_hub.workflow_versions v ON v.id = p.workflow_version_id
+          WHERE p.withdrawn_at IS NULL AND v.deleted_at IS NULL AND v.publication_status = 'published'
+          ORDER BY v.workflow_id, v.created_at DESC, v.id DESC
+      ) latest
+      JOIN workflow_hub.workflows w ON w.id = latest.workflow_id
       WHERE w.deleted_at IS NULL
-      """
-          .formatted(FROM_PUBLISHED_VERSIONS);
+      """;
   private static final String DETAIL =
       """
       SELECT w.title, w.created_at AS workflow_created_at, published.*
@@ -82,6 +84,7 @@ public class PublicWorkflowQueryService {
   }
 
   public Page list(String sortParam, Integer limit, String cursorParam) {
+    long startedAt = System.nanoTime();
     Sort sort = Sort.parse(sortParam);
     Cursor cursor = Cursor.decode(sort, cursorParam);
     int pageLimit = WorkflowQueryService.validateLimit(limit);
@@ -115,13 +118,17 @@ public class PublicWorkflowQueryService {
     String nextCursor =
         rows.size() > pageLimit ? Cursor.encode(sort, rows.get(pageLimit - 1)) : null;
     log.debug(
-        "event=workflow.public.list.read count={} hasNext={}",
+        "event=workflow.public.list.read sort={} limit={} count={} hasNext={} durationMs={}",
+        sort.parameter,
+        pageLimit,
         Math.min(rows.size(), pageLimit),
-        nextCursor != null);
+        nextCursor != null,
+        elapsedMillis(startedAt));
     return new Page(rows.stream().limit(pageLimit).toList(), nextCursor);
   }
 
   public Detail detail(String workflowId, String versionId) {
+    long startedAt = System.nanoTime();
     UUID workflow = parseId(workflowId);
     UUID selected = versionId == null ? null : parseId(versionId);
     List<DetailRow> rows =
@@ -142,11 +149,21 @@ public class PublicWorkflowQueryService {
         rows.stream()
             .filter(row -> row.detail() != null)
             .findFirst()
-            .orElseThrow(WorkflowQueryException::publicWorkflowVersionNotFound);
+            .orElseThrow(
+                () -> {
+                  log.debug(
+                      "event=workflow.public.detail.miss workflowId={} versionId={} durationMs={}",
+                      workflow,
+                      selected,
+                      elapsedMillis(startedAt));
+                  return WorkflowQueryException.publicWorkflowVersionNotFound();
+                });
     log.debug(
-        "event=workflow.public.detail.read workflowId={} versionId={}",
+        "event=workflow.public.detail.read workflowId={} versionId={} count={} durationMs={}",
         workflow,
-        selectedRow.version().versionId());
+        selectedRow.version().versionId(),
+        rows.size(),
+        elapsedMillis(startedAt));
     return new Detail(
         workflow,
         selectedRow.title(),
@@ -156,6 +173,7 @@ public class PublicWorkflowQueryService {
   }
 
   public DownloadedVersion download(String workflowId, String versionId) {
+    long startedAt = System.nanoTime();
     UUID workflow = parseId(workflowId);
     UUID version = parseId(versionId);
     DownloadMetadata metadata =
@@ -171,33 +189,48 @@ public class PublicWorkflowQueryService {
                         rs.getString("content_sha256"),
                         rs.getString("publication_sha256")))
             .optional()
-            .orElseThrow(WorkflowQueryException::publicWorkflowVersionNotFound);
+            .orElseThrow(
+                () -> {
+                  log.debug(
+                      "event=workflow.public.download.miss workflowId={} versionId={} durationMs={}",
+                      workflow,
+                      version,
+                      elapsedMillis(startedAt));
+                  return WorkflowQueryException.publicWorkflowVersionNotFound();
+                });
 
     byte[] content;
     try {
       content = store.get(metadata.objectKey());
     } catch (RuntimeException e) {
       log.error(
-          "event=workflow.public.download.storage_failed workflowId={} versionId={}",
+          "event=workflow.public.download.storage_failed workflowId={} versionId={} errorType={} durationMs={}",
           workflow,
           version,
-          e);
+          e.getClass().getSimpleName(),
+          elapsedMillis(startedAt));
       throw WorkflowQueryException.storageUnavailable();
     }
     String actual = WorkflowFileIdentity.of(content).sha256();
     if (!actual.equals(metadata.contentSha256()) || !actual.equals(metadata.publicationSha256())) {
       log.error(
-          "event=workflow.public.download.hash_mismatch workflowId={} versionId={}",
+          "event=workflow.public.download.hash_mismatch workflowId={} versionId={} durationMs={}",
           workflow,
-          version);
+          version,
+          elapsedMillis(startedAt));
       throw WorkflowQueryException.storageUnavailable();
     }
     log.debug(
-        "event=workflow.public.download.read workflowId={} versionId={} size={}",
+        "event=workflow.public.download.read workflowId={} versionId={} size={} durationMs={}",
         workflow,
         version,
-        content.length);
+        content.length,
+        elapsedMillis(startedAt));
     return new DownloadedVersion(metadata.title(), metadata.versionLabel(), content);
+  }
+
+  private static long elapsedMillis(long startedAt) {
+    return (System.nanoTime() - startedAt) / 1_000_000;
   }
 
   private VersionDetail versionDetail(ResultSet rs, VersionSummary version) throws SQLException {

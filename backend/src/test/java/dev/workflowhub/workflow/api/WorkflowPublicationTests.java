@@ -225,9 +225,14 @@ class WorkflowPublicationTests {
         .andExpect(jsonPath("$.data.version.scanSummary.policy.warning").value(true))
         .andExpect(jsonPath("$.data.version.scanSummary.analysisCoverage").value("partial"));
 
+    // A later failed scan neither blocks a retried publish nor changes the existing publication.
     seedScan(version, "failed", "unknown", version.sha(), "1.0.0", 0);
-    assertPublishConflict(version, "PUBLISH_SCAN_NOT_COMPLETED");
-    mvc.perform(get(PUBLIC_VERSION, version.workflowId(), version.id())).andExpect(status().isOk());
+    mvc.perform(publish(version, PUBLISH_BODY).with(user(OWNER)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.publicationStatus").value("published"));
+    mvc.perform(get(PUBLIC_VERSION, version.workflowId(), version.id()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.version.scanSummary.analysisCoverage").value("partial"));
   }
 
   @Test
@@ -243,6 +248,42 @@ class WorkflowPublicationTests {
           .andExpect(jsonPath("$.code").value("BAD_REQUEST"));
     }
     assertPrivateV1(version, OWNER);
+  }
+
+  @Test
+  void rejectsOversizedPublicMetadataAndAcceptsTheCodePointLimits() throws Exception {
+    Version version = upload(OWNER, ORIGINAL);
+    seedScan(version, "completed", "checked", version.sha(), "1.0.0", 0);
+    String urlPrefix = "https://example.test/";
+    String payload = PUBLISH_BODY.replace("\"MIT\"", "\"CUSTOM\"").stripTrailing();
+    String fields = payload.substring(0, payload.length() - 1);
+    String displayName = "🌱".repeat(80);
+    String sourceUrl = urlPrefix + "a".repeat(2048 - urlPrefix.length());
+    String note = "가".repeat(1000);
+
+    assertPublicMetadataLimit(version, fields, "authorDisplayName", displayName + "a", 80);
+    assertPublicMetadataLimit(version, fields, "sourceUrl", sourceUrl + "a", 2048);
+    assertPublicMetadataLimit(version, fields, "redistributionNote", note + "a", 1000);
+    assertPrivateV1(version, OWNER);
+
+    String request =
+        fields
+            + """
+            , "authorDisplayName": "%s", "sourceUrl": "%s", "redistributionNote": "%s"}
+            """
+                .formatted(displayName, sourceUrl, note);
+    mvc.perform(publish(version, request).with(user(OWNER))).andExpect(status().isOk());
+  }
+
+  private void assertPublicMetadataLimit(
+      Version version, String fields, String field, String value, int limit) throws Exception {
+    String note = "redistributionNote".equals(field) ? "" : ", \"redistributionNote\": \"합성 조건\"";
+    String request = fields + ", \"%s\": \"%s\"%s}".formatted(field, value, note);
+    mvc.perform(publish(version, request).with(user(OWNER)))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("PUBLICATION_METADATA_TOO_LONG"))
+        .andExpect(jsonPath("$.details.field").value(field))
+        .andExpect(jsonPath("$.details.maxLength").value(limit));
   }
 
   @Test
@@ -270,6 +311,37 @@ class WorkflowPublicationTests {
         .andExpect(jsonPath("$.data.latestVersion.versionId").value(second.id()))
         .andExpect(jsonPath("$.data.latestVersion.publicationStatus").value("private"));
     mvc.perform(get(PUBLIC_VERSION, second.workflowId(), second.id()))
+        .andExpect(status().isNotFound());
+  }
+
+  @Test
+  void repeatedPublishAndWithdrawKeepTheCurrentState() throws Exception {
+    Version version = upload(OWNER, ORIGINAL);
+    mvc.perform(withdraw(version).with(user(OWNER)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.publicationStatus").value("private"));
+    assertPrivateV1(version, OWNER);
+
+    seedScan(version, "completed", "checked", version.sha(), "1.0.0", 0);
+    mvc.perform(publish(version, PUBLISH_BODY).with(user(OWNER))).andExpect(status().isOk());
+    // A newer outdated scan must not turn a retried publish of a public version into a conflict.
+    seedScan(version, "completed", "checked", version.sha(), "0.9.0", 0);
+    mvc.perform(publish(version, PUBLISH_BODY).with(user(OWNER)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.publicationStatus").value("published"));
+    assertThat(
+            jdbc.sql("SELECT count(*) FROM workflow_hub.workflow_version_publications")
+                .query(Long.class)
+                .single())
+        .isOne();
+
+    mvc.perform(withdraw(version).with(user(OWNER)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.publicationStatus").value("withdrawn"));
+    mvc.perform(withdraw(version).with(user(OWNER)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.publicationStatus").value("withdrawn"));
+    mvc.perform(get(PUBLIC_VERSION, version.workflowId(), version.id()))
         .andExpect(status().isNotFound());
   }
 
@@ -373,6 +445,10 @@ class WorkflowPublicationTests {
     return post(OWNED_VERSION + "/publish", version.workflowId(), version.id())
         .contentType(MediaType.APPLICATION_JSON)
         .content(body);
+  }
+
+  private MockHttpServletRequestBuilder withdraw(Version version) {
+    return post(OWNED_VERSION + "/withdraw", version.workflowId(), version.id());
   }
 
   private Version upload(String owner, byte[] bytes) throws Exception {

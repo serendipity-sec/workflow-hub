@@ -45,6 +45,59 @@ class PublicWorkflowQueryTests {
   }
 
   @Test
+  void updatedAtPagesUseTheLatestActiveRegistrationForEachLiveWorkflow() throws Exception {
+    seed(FIRST, "A", "2026-11-21T00:00:00Z", "2026-11-24T00:00:00Z");
+    seed(SECOND, "B", "2026-11-21T00:00:00Z", "2026-11-26T00:00:00Z");
+    seed(THIRD, "C", "2026-11-21T00:00:00Z", "2026-11-30T00:00:00Z");
+    addVersion(FIRST, "v2", "2026-11-25T00:00:00Z");
+    addVersion(FIRST, "v3", "2026-11-27T00:00:00Z");
+    addVersion(FIRST, "v4", "2026-11-28T00:00:00Z");
+    addVersion(FIRST, "v5", "2026-11-29T00:00:00Z");
+
+    // 공개 시각이 더 늦은 v1도 버전 등록 시각 기준으로 v2보다 앞서지 않는다.
+    // v3과 v4는 각 공개 조건을 독립적으로 검증하기 위해 두 상태를 다르게 둔다.
+    jdbc.sql(
+            """
+            UPDATE workflow_hub.workflow_version_publications p
+            SET published_at = CASE WHEN v.version = 'v1' THEN now() + interval '1 day'
+                                    ELSE published_at END,
+                withdrawn_at = CASE WHEN v.version IN ('v3', 'v5') THEN now() END
+            FROM workflow_hub.workflow_versions v
+            WHERE p.workflow_version_id = v.id AND v.workflow_id = :workflow
+            """)
+        .param("workflow", UUID.fromString(FIRST))
+        .update();
+    jdbc.sql(
+            """
+            UPDATE workflow_hub.workflow_versions
+            SET publication_status = CASE WHEN version = 'v4' THEN 'private' ELSE 'withdrawn' END,
+                deleted_at = CASE WHEN version = 'v5' THEN now() END,
+                delete_after = CASE WHEN version = 'v5' THEN now() + interval '7 days' END
+            WHERE workflow_id = :workflow AND version IN ('v4', 'v5')
+            """)
+        .param("workflow", UUID.fromString(FIRST))
+        .update();
+    jdbc.sql("UPDATE workflow_hub.workflows SET deleted_at = now() WHERE id = :workflow")
+        .param("workflow", UUID.fromString(THIRD))
+        .update();
+
+    String firstPage =
+        mvc.perform(get(PUBLIC).param("sort", "updatedAt").param("limit", "1"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.items[0].workflowId").value(SECOND))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    String cursor = JsonPath.read(firstPage, "$.data.nextCursor");
+    mvc.perform(get(PUBLIC).param("sort", "updatedAt").param("limit", "1").param("cursor", cursor))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.items.length()").value(1))
+        .andExpect(jsonPath("$.data.items[0].workflowId").value(FIRST))
+        .andExpect(jsonPath("$.data.items[0].latestPublishedVersion.versionLabel").value("v2"))
+        .andExpect(jsonPath("$.data.nextCursor").value(org.hamcrest.Matchers.nullValue()));
+  }
+
+  @Test
   void onlyTheThreePublicReadGetsPermitAnonymousRequests() throws Exception {
     String workflow = PUBLIC + "/" + FIRST;
     String version = workflow + "/versions/" + SECOND;
@@ -89,14 +142,23 @@ class PublicWorkflowQueryTests {
   private void seed(String id, String title, String workflowCreatedAt, String versionCreatedAt) {
     jdbc.sql(
             """
-            WITH w AS (
-              INSERT INTO workflow_hub.workflows (id, owner_id, title, created_at)
-              VALUES (:workflow, 'synthetic-owner', :title, :workflowCreatedAt)
-              RETURNING id
-            ), v AS (
+            INSERT INTO workflow_hub.workflows (id, owner_id, title, created_at)
+            VALUES (:workflow, 'synthetic-owner', :title, :workflowCreatedAt)
+            """)
+        .param("workflow", UUID.fromString(id))
+        .param("title", title)
+        .param("workflowCreatedAt", OffsetDateTime.parse(workflowCreatedAt))
+        .update();
+    addVersion(id, "v1", versionCreatedAt);
+  }
+
+  private void addVersion(String id, String version, String versionCreatedAt) {
+    jdbc.sql(
+            """
+            WITH v AS (
               INSERT INTO workflow_hub.workflow_versions
                 (workflow_id, version, s3_object_key, content_sha256, size_bytes, created_at, publication_status)
-              SELECT id, 'v1', :key, :hash, 2, :versionCreatedAt, 'published' FROM w
+              VALUES (:workflow, :version, :key, :hash, 2, :versionCreatedAt, 'published')
               RETURNING id, workflow_id
             ), scan AS (
               INSERT INTO workflow_hub.scan_runs
@@ -112,10 +174,9 @@ class PublicWorkflowQueryTests {
                    '{}'::jsonb, 'synthetic-owner', '{}'::jsonb, 'confirmed', now() FROM scan
             """)
         .param("workflow", UUID.fromString(id))
-        .param("title", title)
-        .param("key", "test/public/" + id + "/v1.json")
+        .param("version", version)
+        .param("key", "test/public/" + id + "/" + version + ".json")
         .param("hash", "a".repeat(64))
-        .param("workflowCreatedAt", OffsetDateTime.parse(workflowCreatedAt))
         .param("versionCreatedAt", OffsetDateTime.parse(versionCreatedAt))
         .update();
   }

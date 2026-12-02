@@ -1,10 +1,30 @@
 package dev.workflowhub.analysis.service;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Pattern;
 import tools.jackson.databind.JsonNode;
 
 final class ScanPersonalDataWarning {
+  private static final Set<String> ASSESSMENT_STATUSES =
+      Set.of("analyzed", "partial", "unsupported");
+  private static final Set<String> SEVERITIES = Set.of("info", "low", "medium", "high");
+  private static final Set<String> CATEGORIES =
+      Set.of(
+          "secrets",
+          "pii",
+          "request_auth",
+          "egress",
+          "ssrf",
+          "sql",
+          "code_execution",
+          "transport",
+          "output",
+          "dependencies");
+  private static final Set<String> CLAIMS = Set.of("configuration", "candidate", "supported_path");
+  private static final Pattern FINDING_ID = Pattern.compile("[a-f0-9]{64}");
+  private static final Pattern EVIDENCE_CODE = Pattern.compile("[a-z][a-z0-9_]{0,79}");
   private static final Set<String> PERSONAL_DATA_EVIDENCE =
       Set.of(
           "personal_data_candidate_transferred",
@@ -17,49 +37,75 @@ final class ScanPersonalDataWarning {
 
   private ScanPersonalDataWarning() {}
 
-  static Boolean fromAssessment(JsonNode assessment, int findingCount) {
-    if (findingCount == 0) {
-      return false;
-    }
+  static Boolean fromAssessment(JsonNode assessment, Integer findingCount) {
     JsonNode files = assessment.path("files");
-    if (!files.isArray()) {
+    if (!ASSESSMENT_STATUSES.contains(assessment.path("status").stringValue(""))
+        || !files.isArray()
+        || files.isEmpty()) {
       return null;
     }
-    boolean hasFindings = false;
+    boolean complete = true;
+    int nonObservationCount = 0;
     for (JsonNode file : files) {
-      for (JsonNode rules : List.of(file.path("base").path("rules"), file.path("extensionRules"))) {
-        if (!rules.isArray()) {
+      JsonNode base = file.path("base");
+      if (!ASSESSMENT_STATUSES.contains(base.path("status").stringValue(""))) {
+        complete = false;
+      }
+      // The service report counts each finding ID once per file and excludes observations.
+      Set<String> findingIds = new HashSet<>();
+      for (JsonNode rules : List.of(base.path("rules"), file.path("extensionRules"))) {
+        if (!rules.isArray() || rules.isEmpty()) {
+          complete = false;
           continue;
         }
         for (JsonNode rule : rules) {
           JsonNode findings = rule.path("findings");
-          if (findings.isArray()) {
-            for (JsonNode finding : findings) {
-              if (isMediumPersonalDataCandidate(finding)) {
-                return true;
-              }
-              hasFindings |= finding.path("severity").isString();
+          if (!findings.isArray()) {
+            complete = false;
+            continue;
+          }
+          for (JsonNode finding : findings) {
+            Boolean candidate = isMediumPersonalDataCandidate(finding);
+            if (Boolean.TRUE.equals(candidate)) {
+              return true;
+            }
+            if (candidate == null) {
+              complete = false;
+            } else if (!"info".equals(finding.path("severity").stringValue(""))) {
+              findingIds.add(finding.path("id").stringValue(""));
             }
           }
         }
       }
+      nonObservationCount += findingIds.size();
     }
-    return hasFindings ? Boolean.FALSE : null;
-  }
-
-  private static boolean isMediumPersonalDataCandidate(JsonNode finding) {
-    if (!"medium".equals(finding.path("severity").stringValue(""))) {
+    if (complete && findingCount != null && nonObservationCount == findingCount) {
       return false;
     }
-    if ("pii".equals(finding.path("category").stringValue(""))
-        && "candidate".equals(finding.path("claim").stringValue(""))) {
-      return true;
+    return null;
+  }
+
+  private static Boolean isMediumPersonalDataCandidate(JsonNode finding) {
+    String severity = finding.path("severity").stringValue("");
+    String category = finding.path("category").stringValue("");
+    String claim = finding.path("claim").stringValue("");
+    JsonNode evidence = finding.path("evidence");
+    if (!SEVERITIES.contains(severity)
+        || !CATEGORIES.contains(category)
+        || !CLAIMS.contains(claim)
+        || !FINDING_ID.matcher(finding.path("id").stringValue("")).matches()
+        || !evidence.isArray()
+        || evidence.isEmpty()) {
+      return null;
     }
-    for (JsonNode evidence : finding.path("evidence")) {
-      if (PERSONAL_DATA_EVIDENCE.contains(evidence.path("code").stringValue(""))) {
-        return true;
+    boolean personalData = "pii".equals(category) && "candidate".equals(claim);
+    for (JsonNode entry : evidence) {
+      String code = entry.path("code").stringValue("");
+      if (!EVIDENCE_CODE.matcher(code).matches()) {
+        return null;
       }
+      personalData |= PERSONAL_DATA_EVIDENCE.contains(code);
     }
-    return false;
+    return "medium".equals(severity) && personalData;
   }
 }

@@ -79,10 +79,11 @@ public class WorkflowDeletionService {
               OffsetDateTime now = databaseNow();
               OffsetDateTime after = now.plus(grace);
               if (alive > 1) {
-                deleteVersionRows(workflow, version, now, after);
+                int withdrawn = deleteVersionRows(workflow, version, now, after);
                 events.publishEvent(
                     new WorkflowDeletionEvent.WorkflowVersionDeleted(workflow, version, now));
-                return new Deletion(workflow, version, false, now.toInstant(), after.toInstant());
+                return new Deletion(
+                    workflow, version, false, now.toInstant(), after.toInstant(), withdrawn);
               }
               if (!allowWorkflowDelete) {
                 log.warn(
@@ -91,15 +92,17 @@ public class WorkflowDeletionService {
                     version);
                 throw WorkflowQueryException.lastVersionRemaining();
               }
-              deleteWorkflowRows(workflow, now, after);
-              return new Deletion(workflow, version, true, now.toInstant(), after.toInstant());
+              int withdrawn = deleteWorkflowRows(workflow, now, after);
+              return new Deletion(
+                  workflow, version, true, now.toInstant(), after.toInstant(), withdrawn);
             });
     log.info(
-        "event=workflow.version.deleted workflowId={} versionId={} workflowDeleted={} restoreUntil={}",
+        "event=workflow.version.deleted workflowId={} versionId={} workflowDeleted={} restoreUntil={} publicationsWithdrawn={}",
         workflow,
         version,
         result.workflowDeleted(),
-        result.restoreUntil());
+        result.restoreUntil(),
+        result.publicationsWithdrawn());
     return result;
   }
 
@@ -112,11 +115,15 @@ public class WorkflowDeletionService {
               lockAliveWorkflow(owner, workflow, WorkflowQueryException::workflowNotFound);
               OffsetDateTime now = databaseNow();
               OffsetDateTime after = now.plus(grace);
-              deleteWorkflowRows(workflow, now, after);
-              return new Deletion(workflow, null, true, now.toInstant(), after.toInstant());
+              int withdrawn = deleteWorkflowRows(workflow, now, after);
+              return new Deletion(
+                  workflow, null, true, now.toInstant(), after.toInstant(), withdrawn);
             });
     log.info(
-        "event=workflow.deleted workflowId={} restoreUntil={}", workflow, result.restoreUntil());
+        "event=workflow.deleted workflowId={} restoreUntil={} publicationsWithdrawn={}",
+        workflow,
+        result.restoreUntil(),
+        result.publicationsWithdrawn());
     return result;
   }
 
@@ -287,18 +294,19 @@ public class WorkflowDeletionService {
         .optional();
   }
 
-  private void deleteWorkflowRows(UUID workflow, OffsetDateTime now, OffsetDateTime after) {
+  private int deleteWorkflowRows(UUID workflow, OffsetDateTime now, OffsetDateTime after) {
     jdbc.sql("UPDATE workflow_hub.workflows SET deleted_at = :now WHERE id = :id")
         .param("now", now)
         .param("id", workflow)
         .update();
-    deleteVersionRows(workflow, null, now, after);
+    int withdrawn = deleteVersionRows(workflow, null, now, after);
     events.publishEvent(new WorkflowDeletionEvent.WorkflowDeleted(workflow, now));
+    return withdrawn;
   }
 
-  private void deleteVersionRows(
+  private int deleteVersionRows(
       UUID workflow, UUID version, OffsetDateTime now, OffsetDateTime after) {
-    jdbc.sql(
+    return jdbc.sql(
             """
             WITH deleted AS (
                 UPDATE workflow_hub.workflow_versions
@@ -465,7 +473,8 @@ public class WorkflowDeletionService {
       UUID versionId,
       boolean workflowDeleted,
       Instant deletedAt,
-      Instant restoreUntil) {}
+      Instant restoreUntil,
+      int publicationsWithdrawn) {}
 
   public record Restoration(
       UUID workflowId,

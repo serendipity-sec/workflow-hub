@@ -358,6 +358,7 @@ public class WorkerTaskService {
                             summary_environment_check_count = :environmentCheckCount,
                             summary_security_review_required = :securityReviewRequired,
                             summary_personal_data_warning = :personalDataWarning,
+                            summary_personal_data_warning_checked_at = :now,
                             service_report_s3_key = :serviceReportKey,
                             assessment_s3_key = :assessmentKey,
                             error_code = NULL,

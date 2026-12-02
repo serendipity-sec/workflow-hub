@@ -5,8 +5,11 @@ import dev.workflowhub.analysis.service.PublicationScanReader.Evidence;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -16,7 +19,11 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Service
 public class WorkflowPublicationService {
+  private static final Logger log = LoggerFactory.getLogger(WorkflowPublicationService.class);
   private static final String POLICY_VERSION = "1.0.0";
+  private static final int AUTHOR_NAME_MAX_LENGTH = 80;
+  private static final int SOURCE_URL_MAX_LENGTH = 2048;
+  private static final int REDISTRIBUTION_NOTE_MAX_LENGTH = 1000;
   private static final Set<String> REDISTRIBUTION_TYPES =
       Set.of("MIT", "CC_BY_4_0", "PERSONAL_USE_ONLY", "CUSTOM");
   private static final Set<String> REVIEW_ITEMS =
@@ -55,6 +62,10 @@ public class WorkflowPublicationService {
       }
       reviewScope.put(item, true);
     }
+    validateLength(request.authorDisplayName(), "authorDisplayName", AUTHOR_NAME_MAX_LENGTH);
+    validateLength(request.sourceUrl(), "sourceUrl", SOURCE_URL_MAX_LENGTH);
+    validateLength(
+        request.redistributionNote(), "redistributionNote", REDISTRIBUTION_NOTE_MAX_LENGTH);
     String redistributionType = clean(request.redistributionType());
     String note = cleanPublicText(request.redistributionNote());
     String displayName = cleanPublicText(request.authorDisplayName());
@@ -70,11 +81,17 @@ public class WorkflowPublicationService {
     if (sourceUrl != null) {
       requireWebUrl(sourceUrl);
     }
-    Evidence scan = scans.latest(version).orElseThrow(WorkflowPublicationService::scanNotCompleted);
-    String decision = evaluatePolicy(workflow, version, target.sha256(), scan);
     if ("published".equals(target.status())) {
+      // A retry keeps the existing publication. Changing its metadata requires withdraw and
+      // publish.
+      log.info(
+          "event=workflow.publication.already_published workflowId={} versionId={}",
+          workflow,
+          version);
       return new PublicationResult(workflow, version, "published");
     }
+    Evidence scan = scans.latest(version).orElseThrow(WorkflowPublicationService::scanNotCompleted);
+    String decision = evaluateAndLogPolicy(workflow, version, target.sha256(), scan);
 
     if (displayName == null) {
       displayName = "사용자-" + UUID.randomUUID().toString().substring(0, 6);
@@ -136,19 +153,19 @@ public class WorkflowPublicationService {
         WorkflowQueryService.parseId(workflowId, WorkflowQueryException::versionNotFound);
     UUID version = WorkflowQueryService.parseId(versionId, WorkflowQueryException::versionNotFound);
     var target = lockOwnedVersion(owner, workflow, version);
-    if ("published".equals(target.status())) {
-      jdbc.sql(
-              """
-              UPDATE workflow_hub.workflow_version_publications
-              SET withdrawn_at = statement_timestamp()
-              WHERE workflow_version_id = :versionId AND withdrawn_at IS NULL
-              """)
-          .param("versionId", version)
-          .update();
+    if (!"published".equals(target.status())) {
+      // A version that was never published stays private; a repeated withdrawal is a no-op.
+      return new PublicationResult(workflow, version, target.status());
     }
-    if (!"withdrawn".equals(target.status())) {
-      setStatus(version, "withdrawn");
-    }
+    jdbc.sql(
+            """
+            UPDATE workflow_hub.workflow_version_publications
+            SET withdrawn_at = statement_timestamp()
+            WHERE workflow_version_id = :versionId AND withdrawn_at IS NULL
+            """)
+        .param("versionId", version)
+        .update();
+    setStatus(version, "withdrawn");
     return new PublicationResult(workflow, version, "withdrawn");
   }
 
@@ -186,6 +203,35 @@ public class WorkflowPublicationService {
         .param("status", status)
         .param("id", version)
         .update();
+  }
+
+  private static String evaluateAndLogPolicy(
+      UUID workflow, UUID version, String sha256, Evidence scan) {
+    try {
+      String decision = evaluatePolicy(workflow, version, sha256, scan);
+      log.info(
+          "event=workflow.publication.policy_evaluated workflowId={} versionId={} scanRunId={} policyVersion={} decision={} coverage={}",
+          workflow,
+          version,
+          scan.scanRunId(),
+          POLICY_VERSION,
+          decision,
+          scan.analysisCoverage());
+      return decision;
+    } catch (WorkflowPublicationException error) {
+      log.info(
+          "event=workflow.publication.policy_rejected workflowId={} versionId={} scanRunId={} policyVersion={} code={} executionStatus={} freshness={} coverage={} highRiskFindingCount={}",
+          workflow,
+          version,
+          scan.scanRunId(),
+          POLICY_VERSION,
+          error.code(),
+          scan.executionStatus(),
+          scan.freshness(),
+          scan.analysisCoverage(),
+          scan.highRiskFindingCount());
+      throw error;
+    }
   }
 
   private static String evaluatePolicy(UUID workflow, UUID version, String sha256, Evidence scan) {
@@ -244,6 +290,16 @@ public class WorkflowPublicationService {
     return new WorkflowPublicationException(HttpStatus.CONFLICT, code, message);
   }
 
+  private static void validateLength(String value, String field, int maxLength) {
+    if (value != null && value.codePointCount(0, value.length()) > maxLength) {
+      throw new WorkflowPublicationException(
+          HttpStatus.UNPROCESSABLE_CONTENT,
+          "PUBLICATION_METADATA_TOO_LONG",
+          "%s must be at most %d characters".formatted(field, maxLength),
+          Map.of("field", field, "maxLength", maxLength));
+    }
+  }
+
   private static void requireWebUrl(String value) {
     try {
       URI uri = new URI(value);
@@ -278,11 +334,11 @@ public class WorkflowPublicationService {
 
   @Schema(requiredProperties = {"redistributionType", "sensitiveDataReview"})
   public record PublishRequest(
-      String authorDisplayName,
-      String sourceUrl,
+      @Schema(maxLength = AUTHOR_NAME_MAX_LENGTH) String authorDisplayName,
+      @Schema(maxLength = SOURCE_URL_MAX_LENGTH) String sourceUrl,
       @Schema(allowableValues = {"MIT", "CC_BY_4_0", "PERSONAL_USE_ONLY", "CUSTOM"})
           String redistributionType,
-      String redistributionNote,
+      @Schema(maxLength = REDISTRIBUTION_NOTE_MAX_LENGTH) String redistributionNote,
       @Schema(implementation = SensitiveDataReview.class) JsonNode sensitiveDataReview) {}
 
   @Schema(

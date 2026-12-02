@@ -517,9 +517,9 @@ class FlywayRoleSeparationTests {
             .schemas("workflow_hub")
             .placeholders(Map.of("runtime.role", runtime))
             .load();
-    assertThat(current.migrate().migrationsExecuted).isEqualTo(3);
+    assertThat(current.migrate().migrationsExecuted).isEqualTo(4);
     assertThat(current.info().current().getScript())
-        .isEqualTo("V14__add_scan_personal_data_warning.sql");
+        .isEqualTo("V15__track_scan_personal_data_warning_check.sql");
     assertThat(current.migrate().migrationsExecuted).isZero();
 
     // 기존 데이터와 기존 역할(observer)의 권한이 그대로 유지된다.
