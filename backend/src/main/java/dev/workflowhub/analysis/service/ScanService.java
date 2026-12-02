@@ -224,10 +224,43 @@ public class ScanService {
     UUID versionId = parseId(versionIdRaw, ScanException::versionNotFound);
 
     return aliveVersionScans(owner, workflowId, versionId, "", "LIMIT 1")
-        .query(this::mapAliveVersionScan)
+        .query(
+            (rs, index) -> {
+              if (rs.getObject("id") == null) {
+                return Optional.<LatestScan>empty();
+              }
+              ScanRunView view = mapScanRun(rs, index);
+              String legacyAssessmentKey =
+                  view.summary() != null && view.summary().personalDataWarning() == null
+                      ? rs.getString("assessment_s3_key")
+                      : null;
+              return Optional.of(new LatestScan(view, legacyAssessmentKey));
+            })
         .optional()
-        .orElseThrow(ScanException::versionNotFound);
+        .orElseThrow(ScanException::versionNotFound)
+        .map(this::addLegacyPersonalDataWarning);
   }
+
+  private ScanRunView addLegacyPersonalDataWarning(LatestScan latest) {
+    if (latest.legacyAssessmentKey() == null) {
+      return latest.view();
+    }
+    try {
+      Boolean warning =
+          ScanPersonalDataWarning.fromAssessment(
+              mapper.readTree(store.get(latest.legacyAssessmentKey())),
+              latest.view().summary().findingCount());
+      return warning == null ? latest.view() : latest.view().withPersonalDataWarning(warning);
+    } catch (RuntimeException e) {
+      log.warn(
+          "event=analysis.scan.assessment_read_failed scanRunId={} cause={}",
+          latest.view().scanRunId(),
+          e.getClass().getSimpleName());
+      return latest.view();
+    }
+  }
+
+  private record LatestScan(ScanRunView view, String legacyAssessmentKey) {}
 
   /**
    * 살아 있는 소유 버전과 그 검사 이력을 한 SQL 문(같은 스냅샷)에서 읽는다. 버전이 없거나 삭제됐으면 행이 없고, 버전은 있지만 검사 이력이 없으면 검사 열이 모두
@@ -237,7 +270,7 @@ public class ScanService {
       String owner, UUID workflowId, UUID versionId, String cursorClause, String limitClause) {
     return jdbc.sql(
             """
-            SELECT s.*, v.version AS version_label
+            SELECT s.*, v.version AS version_label, v.publication_status AS version_publication_status
             FROM workflow_hub.workflow_versions v
             JOIN workflow_hub.workflows w ON w.id = v.workflow_id
             LEFT JOIN workflow_hub.scan_runs s ON s.workflow_version_id = v.id %s
@@ -321,7 +354,7 @@ public class ScanService {
       String owner, UUID workflowId, UUID versionId, UUID scanRunId) {
     return jdbc.sql(
             """
-            SELECT s.*, v.version AS version_label
+            SELECT s.*, v.version AS version_label, v.publication_status AS version_publication_status
             FROM workflow_hub.scan_runs s
             JOIN workflow_hub.workflow_versions v ON v.id = s.workflow_version_id
             JOIN workflow_hub.workflows w ON w.id = v.workflow_id
@@ -445,7 +478,7 @@ public class ScanService {
     VersionRow version =
         jdbc.sql(
                 """
-                SELECT version, content_sha256, size_bytes
+                SELECT version, content_sha256, size_bytes, publication_status
                 FROM workflow_hub.workflow_versions
                 WHERE id = :versionId AND workflow_id = :workflowId AND deleted_at IS NULL
                 """)
@@ -456,7 +489,8 @@ public class ScanService {
                     new VersionRow(
                         rs.getString("version"),
                         rs.getString("content_sha256"),
-                        nullableLong(rs, "size_bytes")))
+                        nullableLong(rs, "size_bytes"),
+                        rs.getString("publication_status")))
             .optional()
             .orElseThrow(ScanException::versionNotFound);
 
@@ -528,7 +562,7 @@ public class ScanService {
             "unknown",
             ScanFreshness.UNKNOWN,
             new ScanPolicy("not_applicable", null, null),
-            "private",
+            version.publicationStatus(),
             new ScanLlm("not_requested"),
             null,
             false,
@@ -632,7 +666,7 @@ public class ScanService {
   private ScanRunView readPreservedRun(UUID scanRunId) {
     return jdbc.sql(
             """
-            SELECT s.*, v.version AS version_label
+            SELECT s.*, v.version AS version_label, v.publication_status AS version_publication_status
             FROM workflow_hub.scan_runs s
             JOIN workflow_hub.workflow_versions v ON v.id = s.workflow_version_id
             JOIN workflow_hub.workflows w ON w.id = v.workflow_id
@@ -649,7 +683,7 @@ public class ScanService {
   private ScanRunView readScanRunById(UUID scanRunId) {
     return jdbc.sql(
             """
-            SELECT s.*, v.version AS version_label
+            SELECT s.*, v.version AS version_label, v.publication_status AS version_publication_status
             FROM workflow_hub.scan_runs s
             JOIN workflow_hub.workflow_versions v ON v.id = s.workflow_version_id
             WHERE s.id = :scanRunId
@@ -845,7 +879,7 @@ public class ScanService {
             rs.getString("policy_evaluation_status"),
             rs.getString("policy_decision"),
             rs.getString("policy_advisory_decision")),
-        rs.getString("publication_status"),
+        rs.getString("version_publication_status"),
         new ScanLlm(rs.getString("llm_status")),
         summary,
         rs.getString("service_report_s3_key") != null,
@@ -874,16 +908,22 @@ public class ScanService {
     if (headline == null) {
       return null;
     }
+    int findingCount = rs.getInt("summary_finding_count");
+    Boolean personalDataWarning = rs.getObject("summary_personal_data_warning", Boolean.class);
+    if (personalDataWarning == null && findingCount == 0) {
+      personalDataWarning = false;
+    }
     return new ScanSummary(
         headline,
         rs.getString("summary_analysis_status"),
-        rs.getInt("summary_finding_count"),
+        findingCount,
         rs.getInt("summary_high_risk_finding_count"),
         rs.getInt("summary_observation_count"),
         rs.getInt("summary_analysis_gap_count"),
         rs.getInt("summary_sink_reachable_gap_count"),
         rs.getInt("summary_environment_check_count"),
-        rs.getBoolean("summary_security_review_required"));
+        rs.getBoolean("summary_security_review_required"),
+        personalDataWarning);
   }
 
   private static ScanError mapError(ResultSet rs) throws SQLException {
@@ -899,7 +939,8 @@ public class ScanService {
     return rs.wasNull() ? null : value;
   }
 
-  private record VersionRow(String versionLabel, String contentSha256, Long sizeBytes) {}
+  private record VersionRow(
+      String versionLabel, String contentSha256, Long sizeBytes, String publicationStatus) {}
 
   private record IdempotencyRow(UUID workflowVersionId, UUID scanRunId) {}
 

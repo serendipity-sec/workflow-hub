@@ -79,12 +79,7 @@ public class WorkflowDeletionService {
               OffsetDateTime now = databaseNow();
               OffsetDateTime after = now.plus(grace);
               if (alive > 1) {
-                jdbc.sql(
-                        "UPDATE workflow_hub.workflow_versions SET deleted_at = :now, delete_after = :after WHERE id = :id")
-                    .param("now", now)
-                    .param("after", after)
-                    .param("id", version)
-                    .update();
+                deleteVersionRows(workflow, version, now, after);
                 events.publishEvent(
                     new WorkflowDeletionEvent.WorkflowVersionDeleted(workflow, version, now));
                 return new Deletion(workflow, version, false, now.toInstant(), after.toInstant());
@@ -297,17 +292,33 @@ public class WorkflowDeletionService {
         .param("now", now)
         .param("id", workflow)
         .update();
+    deleteVersionRows(workflow, null, now, after);
+    events.publishEvent(new WorkflowDeletionEvent.WorkflowDeleted(workflow, now));
+  }
+
+  private void deleteVersionRows(
+      UUID workflow, UUID version, OffsetDateTime now, OffsetDateTime after) {
     jdbc.sql(
             """
-            UPDATE workflow_hub.workflow_versions
-            SET deleted_at = :now, delete_after = :after
-            WHERE workflow_id = :id AND deleted_at IS NULL
+            WITH deleted AS (
+                UPDATE workflow_hub.workflow_versions
+                SET deleted_at = :now, delete_after = :after,
+                    publication_status = CASE WHEN publication_status = 'published'
+                        THEN 'withdrawn' ELSE publication_status END
+                WHERE workflow_id = :workflowId AND deleted_at IS NULL
+                  AND (CAST(:versionId AS uuid) IS NULL OR id = :versionId)
+                RETURNING id
+            )
+            UPDATE workflow_hub.workflow_version_publications p
+            SET withdrawn_at = :now
+            FROM deleted
+            WHERE p.workflow_version_id = deleted.id AND p.withdrawn_at IS NULL
             """)
         .param("now", now)
         .param("after", after)
-        .param("id", workflow)
+        .param("workflowId", workflow)
+        .param("versionId", version)
         .update();
-    events.publishEvent(new WorkflowDeletionEvent.WorkflowDeleted(workflow, now));
   }
 
   /**
@@ -320,7 +331,7 @@ public class WorkflowDeletionService {
         jdbc.sql(
                 """
                 UPDATE workflow_hub.workflow_versions v
-                SET deleted_at = NULL, delete_after = NULL
+                SET deleted_at = NULL, delete_after = NULL, publication_status = 'private'
                 WHERE v.id = :id AND v.workflow_id = :workflowId
                   AND %s %s
                 """

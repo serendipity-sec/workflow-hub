@@ -214,7 +214,7 @@ public class ScanController {
   @Operation(
       summary = "버전의 최신 보안 검사 상태·요약 단건 조회",
       description =
-          "소유한 워크플로 버전의 가장 최근 보안 검사 상태와 요약(DB 저장 정보)을 조회한다. 아직 검사 이력이 없는 살아 있는 버전이면 200 OK와 data: null을 반환한다. 버전 등록(v1 업로드, MINOR·MAJOR 등록) 직후 자동으로 시작된 검사도 여기서 확인한다. 파일이 검사 파일 크기 한도(SCAN_MAX_FILE_BYTES)를 초과하면 검사 없이 executionStatus=skipped, skipReason=file_too_large 실행이 남고 report는 조회할 수 없다. freshness는 completed 검사가 현재 엔진·규칙 버전과 모두 같을 때만 current, 하나라도 다르면 outdated이고, 완료가 아니거나 기준 버전이 비어 있거나 기록된 버전이 없으면 unknown이다.")
+          "소유한 워크플로 버전의 가장 최근 보안 검사 상태와 요약을 조회한다. summary.personalDataWarning은 medium 등급의 개인정보 후보가 확인되면 true이며, 이전 검사에서 확인 근거를 읽을 수 없으면 null이다. 아직 검사 이력이 없는 살아 있는 버전이면 200 OK와 data: null을 반환한다. 버전 등록(v1 업로드, MINOR·MAJOR 등록) 직후 자동으로 시작된 검사도 여기서 확인한다. 파일이 검사 파일 크기 한도(SCAN_MAX_FILE_BYTES)를 초과하면 검사 없이 executionStatus=skipped, skipReason=file_too_large 실행이 남고 report는 조회할 수 없다. freshness는 completed 검사가 현재 엔진·규칙 버전과 모두 같을 때만 current, 하나라도 다르면 outdated이고, 완료가 아니거나 기준 버전이 비어 있거나 기록된 버전이 없으면 unknown이다.")
   @ApiResponses({
     @ApiResponse(
         responseCode = "200",
