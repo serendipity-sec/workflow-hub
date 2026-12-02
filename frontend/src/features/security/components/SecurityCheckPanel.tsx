@@ -160,7 +160,7 @@ function ScanState({
       )}
       {kind === 'skipped' && <p>{describeSkipReason(run.skipReason)}</p>}
       {kind === 'cancelled' && (
-        <p>버전이나 워크플로가 삭제되어 검사가 중단되었습니다.</p>
+        <p>검사가 중단되어 결과가 없습니다. 다시 검사를 요청할 수 있습니다.</p>
       )}
 
       {run.summary && (
