@@ -1,8 +1,10 @@
 package dev.workflowhub.analysis.service;
 
+import dev.workflowhub.analysis.queue.ComparisonTaskMessage;
 import dev.workflowhub.analysis.queue.ScanDispatchRejectedException;
 import dev.workflowhub.analysis.queue.ScanTaskMessage;
 import dev.workflowhub.analysis.queue.ScanTaskQueue;
+import dev.workflowhub.analysis.queue.WorkerTaskMessage;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -10,7 +12,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
 /**
- * 보안 검사 작업을 SQS에 발행하고 발행 성공을 시도 행(dispatched_at)에 기록한다.
+ * 워커 작업(보안 검사·assessment 비교)을 SQS에 발행하고 발행 성공을 시도 행(dispatched_at)에 기록한다.
  *
  * <p>발행에 실패해도 시도 상태는 바꾸지 않는다. 발행이 확인되지 않은 queued 시도는 {@link ScanLeaseRecovery}가 재발행 간격 뒤 같은
  * attemptId로 다시 발행하고, 대기 제한 시간이 지나면 다음 시도로 넘기거나 timed_out으로 마감한다.
@@ -36,18 +38,22 @@ public class ScanTaskDispatcher {
   }
 
   /** 호출하는 쪽의 트랜잭션 밖에서 호출한다. */
-  public Outcome dispatch(ScanTaskMessage message, String source) {
+  public Outcome dispatch(WorkerTaskMessage message, String source) {
     try {
       queue.enqueue(message);
     } catch (RuntimeException e) {
       Outcome outcome =
           e instanceof ScanDispatchRejectedException ? Outcome.REJECTED : Outcome.UNKNOWN;
+      // 기존 검사 로그 조회(scanRunId=)가 계속 맞도록 실행 ID 키 이름을 작업 종류별로 유지한다.
       log.error(
-          "event=analysis.dispatch.failed source={} outcome={} taskId={} scanRunId={} attemptId={} attemptNumber={}",
+          "event=analysis.dispatch.failed source={} outcome={} taskKind={} taskId={} "
+              + runIdKey(message)
+              + "={} attemptId={} attemptNumber={}",
           source,
           outcome,
+          message.taskKind(),
           message.taskId(),
-          message.scanRunId(),
+          runId(message),
           message.attemptId(),
           message.attemptNumber(),
           e);
@@ -61,8 +67,9 @@ public class ScanTaskDispatcher {
         return Outcome.SENT;
       } catch (RuntimeException e) {
         log.error(
-            "event=analysis.dispatch.confirm_failed source={} taskId={} attemptId={} confirmAttempt={}",
+            "event=analysis.dispatch.confirm_failed source={} taskKind={} taskId={} attemptId={} confirmAttempt={}",
             source,
+            message.taskKind(),
             message.taskId(),
             message.attemptId(),
             attempt,
@@ -95,14 +102,35 @@ public class ScanTaskDispatcher {
             .single());
   }
 
-  private void confirm(ScanTaskMessage message) {
+  private void confirm(WorkerTaskMessage message) {
+    String table =
+        switch (message) {
+          case ScanTaskMessage _ -> "analysis_job_attempts";
+          case ComparisonTaskMessage _ -> "assessment_comparison_attempts";
+        };
     jdbc.sql(
             """
-            UPDATE workflow_hub.analysis_job_attempts
+            UPDATE workflow_hub.%s
             SET dispatched_at = clock_timestamp()
             WHERE id = :attemptId AND dispatched_at IS NULL
-            """)
+            """
+                .formatted(table))
         .param("attemptId", message.attemptId())
         .update();
+  }
+
+  private static String runIdKey(WorkerTaskMessage message) {
+    return switch (message) {
+      case ScanTaskMessage _ -> "scanRunId";
+      case ComparisonTaskMessage _ -> "comparisonRunId";
+    };
+  }
+
+  /** 로그에 남기는 실행 ID. 보안 검사는 scanRunId, 비교는 작업 ID(= comparisonRunId)다. */
+  private static UUID runId(WorkerTaskMessage message) {
+    return switch (message) {
+      case ScanTaskMessage scan -> scan.scanRunId();
+      case ComparisonTaskMessage comparison -> comparison.taskId();
+    };
   }
 }

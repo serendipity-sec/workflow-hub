@@ -50,6 +50,7 @@ public class ScanService {
   private final JsonMapper mapper;
   private final long maxFileBytes;
   private final ScanRunInserter inserter;
+  private final ScanCancellationListener cancellation;
   private final String currentEngineVersion;
   private final String currentRulesVersion;
 
@@ -61,6 +62,7 @@ public class ScanService {
       JsonMapper mapper,
       @Value("${app.analysis.max-file-bytes}") long maxFileBytes,
       ScanRunInserter inserter,
+      ScanCancellationListener cancellation,
       @Value("${app.analysis.current-engine-version:}") String currentEngineVersion,
       @Value("${app.analysis.current-rules-version:}") String currentRulesVersion) {
     if (maxFileBytes <= 0) {
@@ -73,6 +75,7 @@ public class ScanService {
     this.mapper = mapper;
     this.maxFileBytes = maxFileBytes;
     this.inserter = inserter;
+    this.cancellation = cancellation;
     // 환경변수 주입 시 붙는 앞뒤 공백 때문에 모든 결과가 outdated가 되지 않게 한 번 정리한다.
     this.currentEngineVersion = currentEngineVersion == null ? null : currentEngineVersion.strip();
     this.currentRulesVersion = currentRulesVersion == null ? null : currentRulesVersion.strip();
@@ -129,10 +132,10 @@ public class ScanService {
       if (rejection == RejectionOutcome.FAILED) {
         throw ScanException.dispatchUnavailable();
       }
-      if (rejection == RejectionOutcome.CANCELLED) {
+      if (rejection == RejectionOutcome.DELETED) {
         throw ScanException.versionNotFound();
       }
-      // 워커가 이미 시작했거나 회수기가 발행을 넘겨받은 실행은 그대로 두고 최신 DB 상태를 반환한다.
+      // 워커·소유자 취소·회수기가 이미 상태를 넘겨받은 실행은 그대로 두고 최신 DB 상태를 반환한다.
       log.warn(
           "event=analysis.scan.dispatch_rejected_preserved workflowId={} versionId={} scanRunId={} taskId={}",
           workflowId,
@@ -258,6 +261,64 @@ public class ScanService {
     UUID versionId = parseId(versionIdRaw, ScanException::scanRunNotFound);
     UUID scanRunId = parseId(scanRunIdRaw, ScanException::scanRunNotFound);
 
+    return findOwnedAliveScanRun(owner, workflowId, versionId, scanRunId)
+        .orElseThrow(ScanException::scanRunNotFound);
+  }
+
+  public ScanRunView cancelScan(
+      String owner, String workflowIdRaw, String versionIdRaw, String scanRunIdRaw) {
+    UUID workflowId = parseId(workflowIdRaw, ScanException::scanRunNotFound);
+    UUID versionId = parseId(versionIdRaw, ScanException::scanRunNotFound);
+    UUID scanRunId = parseId(scanRunIdRaw, ScanException::scanRunNotFound);
+
+    CancelResult result =
+        transactions.execute(
+            status -> {
+              // 타인·없는 ID·삭제된 실행은 작업 행을 잠그지 않고 바로 404로 거절한다.
+              if (findOwnedAliveScanRun(owner, workflowId, versionId, scanRunId).isEmpty()) {
+                throw ScanException.scanRunNotFound();
+              }
+              // 삭제·워커·회수기와 같은 잠금 순서(analysis_jobs 선잠금)를 지키며, skipped 실행은 작업 행이 없다.
+              Optional<UUID> lockedJobId =
+                  jdbc.sql(
+                          "SELECT id FROM workflow_hub.analysis_jobs WHERE scan_run_id = :scanRunId FOR UPDATE")
+                      .param("scanRunId", scanRunId)
+                      .query(UUID.class)
+                      .optional();
+
+              // 잠금을 얻은 뒤 별도 문장으로 최신 상태와 삭제 여부를 다시 읽는다(READ COMMITTED 가시성).
+              ScanRunView current =
+                  findOwnedAliveScanRun(owner, workflowId, versionId, scanRunId)
+                      .orElseThrow(ScanException::scanRunNotFound);
+              String executionStatus = current.executionStatus();
+              if ("cancelled".equals(executionStatus)) {
+                return new CancelResult(current, false);
+              }
+              if (!"queued".equals(executionStatus) && !"running".equals(executionStatus)) {
+                throw ScanException.scanNotCancellable();
+              }
+
+              UUID jobId =
+                  lockedJobId.orElseThrow(
+                      () ->
+                          new IllegalStateException(
+                              "Active scan run is missing analysis_jobs row: " + scanRunId));
+              cancellation.cancelLockedJob(jobId, scanRunId, databaseNow());
+              return new CancelResult(readScanRunById(scanRunId), true);
+            });
+
+    if (result.transitioned()) {
+      log.info(
+          "event=analysis.scan.cancelled_by_owner workflowId={} versionId={} scanRunId={}",
+          workflowId,
+          versionId,
+          scanRunId);
+    }
+    return result.view();
+  }
+
+  private Optional<ScanRunView> findOwnedAliveScanRun(
+      String owner, UUID workflowId, UUID versionId, UUID scanRunId) {
     return jdbc.sql(
             """
             SELECT s.*, v.version AS version_label
@@ -276,8 +337,7 @@ public class ScanService {
         .param("versionId", versionId)
         .param("scanRunId", scanRunId)
         .query(this::mapScanRun)
-        .optional()
-        .orElseThrow(ScanException::scanRunNotFound);
+        .optional();
   }
 
   public ScanReportView getScanReport(
@@ -568,13 +628,22 @@ public class ScanService {
     }
   }
 
-  /** 발행 실패 뒤 보존한 실행을 돌려준다. 그사이 버전·워크플로 삭제로 취소됐으면 다른 삭제 경합과 같게 404로 답한다. */
+  /** 발행 뒤 보존한 실행을 돌려준다. 그사이 삭제됐으면 404, 살아 있는 버전에서 소유자가 수동 취소했으면 현재 상태(cancelled)를 반환한다. */
   private ScanRunView readPreservedRun(UUID scanRunId) {
-    ScanRunView view = readScanRunById(scanRunId);
-    if ("cancelled".equals(view.executionStatus())) {
-      throw ScanException.versionNotFound();
-    }
-    return view;
+    return jdbc.sql(
+            """
+            SELECT s.*, v.version AS version_label
+            FROM workflow_hub.scan_runs s
+            JOIN workflow_hub.workflow_versions v ON v.id = s.workflow_version_id
+            JOIN workflow_hub.workflows w ON w.id = v.workflow_id
+            WHERE s.id = :scanRunId
+              AND w.deleted_at IS NULL
+              AND v.deleted_at IS NULL
+            """)
+        .param("scanRunId", scanRunId)
+        .query(this::mapScanRun)
+        .optional()
+        .orElseThrow(ScanException::versionNotFound);
   }
 
   private ScanRunView readScanRunById(UUID scanRunId) {
@@ -595,7 +664,7 @@ public class ScanService {
    * 보고, 같은 버전에 새 검사를 바로 요청할 수 있다. 멱등성 키는 해제해 같은 키로 다시 요청하면 새 검사를 만든다.
    *
    * <p>작업이 여전히 이 요청이 만든 시도를 가리키고, 그 시도가 queued이며, 발행이 확인되지 않았고, 회수기가 발행을 넘겨받지 않았을 때만 마감한다
-   * (dispatch_attempted_at이 created_at과 같다). 그 밖에는 워커나 회수기가 처리 중이므로 그대로 둔다.
+   * (dispatch_attempted_at이 created_at과 같다). 그 밖에는 워커·소유자 취소·회수기가 상태를 이미 넘겨받았으므로 그대로 둔다.
    */
   private RejectionOutcome failRejectedFirstDispatch(ScanTaskMessage message) {
     UUID taskId = message.taskId();
@@ -612,9 +681,12 @@ public class ScanService {
                       """
                       SELECT j.status, j.current_attempt_id, a.status AS attempt_status,
                              a.dispatched_at IS NOT NULL AS dispatched,
-                             a.dispatch_attempted_at > a.created_at AS taken_over
+                             a.dispatch_attempted_at > a.created_at AS taken_over,
+                             (v.deleted_at IS NOT NULL OR w.deleted_at IS NOT NULL) AS deleted
                       FROM workflow_hub.analysis_jobs j
                       JOIN workflow_hub.analysis_job_attempts a ON a.id = j.current_attempt_id
+                      JOIN workflow_hub.workflow_versions v ON v.id = j.workflow_version_id
+                      JOIN workflow_hub.workflows w ON w.id = v.workflow_id
                       WHERE j.id = :taskId
                       """)
                   .param("taskId", taskId)
@@ -625,10 +697,11 @@ public class ScanService {
                               rs.getObject("current_attempt_id", UUID.class),
                               rs.getString("attempt_status"),
                               rs.getBoolean("dispatched"),
-                              rs.getBoolean("taken_over")))
+                              rs.getBoolean("taken_over"),
+                              rs.getBoolean("deleted")))
                   .single();
-          if ("cancelled".equals(state.jobStatus())) {
-            return RejectionOutcome.CANCELLED;
+          if (state.deleted()) {
+            return RejectionOutcome.DELETED;
           }
           if (!"queued".equals(state.jobStatus())
               || !message.attemptId().equals(state.currentAttemptId())
@@ -684,16 +757,19 @@ public class ScanService {
 
   private enum RejectionOutcome {
     FAILED,
-    CANCELLED,
+    DELETED,
     PRESERVED
   }
+
+  private record CancelResult(ScanRunView view, boolean transitioned) {}
 
   private record JobDispatchState(
       String jobStatus,
       UUID currentAttemptId,
       String attemptStatus,
       boolean dispatched,
-      boolean takenOver) {}
+      boolean takenOver,
+      boolean deleted) {}
 
   private OffsetDateTime databaseNow() {
     return jdbc.sql("SELECT clock_timestamp()")

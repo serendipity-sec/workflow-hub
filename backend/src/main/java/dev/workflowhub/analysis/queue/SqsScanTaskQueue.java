@@ -5,7 +5,7 @@ import software.amazon.awssdk.services.sqs.SqsClient;
 import software.amazon.awssdk.services.sqs.model.SendMessageRequest;
 import tools.jackson.databind.json.JsonMapper;
 
-/** AWS SQS로 보안 검사 작업 메시지를 발행한다. 큐 URL이 비어 있으면 기동 시 실패한다. */
+/** AWS SQS로 워커 작업 메시지를 발행한다. 큐 URL이 비어 있으면 기동 시 실패한다. */
 public class SqsScanTaskQueue implements ScanTaskQueue {
   private final SqsClient sqs;
   private final String queueUrl;
@@ -21,7 +21,7 @@ public class SqsScanTaskQueue implements ScanTaskQueue {
   }
 
   @Override
-  public void enqueue(ScanTaskMessage message) {
+  public void enqueue(WorkerTaskMessage message) {
     String body = mapper.writeValueAsString(message);
     try {
       sqs.sendMessage(SendMessageRequest.builder().queueUrl(queueUrl).messageBody(body).build());
@@ -30,7 +30,7 @@ public class SqsScanTaskQueue implements ScanTaskQueue {
       // 뒤 메시지를 넣었을 수 있으므로 첫 시도의 4xx만 명확한 거부로 본다. 5xx와 클라이언트 측 실패(시간 초과·연결 끊김)도 결과 불명이다.
       Integer attempts = e.numAttempts();
       if (e.statusCode() >= 400 && e.statusCode() < 500 && attempts != null && attempts == 1) {
-        throw new ScanDispatchRejectedException("SQS rejected the scan task message", e);
+        throw new ScanDispatchRejectedException("SQS rejected the worker task message", e);
       }
       throw e;
     }

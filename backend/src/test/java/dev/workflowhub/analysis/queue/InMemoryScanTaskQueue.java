@@ -7,7 +7,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /** 테스트용 SQS 작업 큐 대역. 실제 AWS SQS 동작은 검증하지 못한다. */
 public class InMemoryScanTaskQueue implements ScanTaskQueue {
-  private final List<ScanTaskMessage> messages = new CopyOnWriteArrayList<>();
+  private final List<WorkerTaskMessage> messages = new CopyOnWriteArrayList<>();
 
   /** 결과를 알 수 없는 발행 실패(시간 초과 등)를 흉내 낸다. */
   public volatile boolean failEnqueue;
@@ -22,7 +22,7 @@ public class InMemoryScanTaskQueue implements ScanTaskQueue {
   public final AtomicInteger enqueueAttempts = new AtomicInteger();
 
   @Override
-  public void enqueue(ScanTaskMessage message) {
+  public void enqueue(WorkerTaskMessage message) {
     // 실패 플래그를 읽은 뒤에 센다. 카운터를 보고 플래그를 바꾸는 테스트가 판정 전에 끼어들지 못하게 한다.
     try {
       Runnable hook = beforeEnqueue;
@@ -43,17 +43,35 @@ public class InMemoryScanTaskQueue implements ScanTaskQueue {
     }
   }
 
+  /** 보안 검사 메시지만 돌려준다. 비교 메시지는 {@link #comparisonMessages()}로 읽는다. */
   public List<ScanTaskMessage> messages() {
-    return List.copyOf(messages);
+    return messages.stream()
+        .filter(ScanTaskMessage.class::isInstance)
+        .map(ScanTaskMessage.class::cast)
+        .toList();
   }
 
   public ScanTaskMessage lastMessage() {
-    return messages.getLast();
+    return messages().getLast();
+  }
+
+  public List<ComparisonTaskMessage> comparisonMessages() {
+    return messages.stream()
+        .filter(ComparisonTaskMessage.class::isInstance)
+        .map(ComparisonTaskMessage.class::cast)
+        .toList();
+  }
+
+  public ComparisonTaskMessage lastComparisonMessage() {
+    return comparisonMessages().getLast();
   }
 
   /** 한 버전의 메시지를 지운다. 자동 시작 검사를 치우는 테스트 보조에서 쓴다. */
   public void discard(UUID workflowVersionId) {
-    messages.removeIf(message -> message.workflowVersionId().equals(workflowVersionId));
+    messages.removeIf(
+        message ->
+            message instanceof ScanTaskMessage scan
+                && scan.workflowVersionId().equals(workflowVersionId));
   }
 
   public void reset() {

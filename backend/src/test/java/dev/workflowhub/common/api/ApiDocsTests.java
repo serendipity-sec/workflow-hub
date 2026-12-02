@@ -48,6 +48,8 @@ class ApiDocsTests {
       "$.paths['/api/workflows/{workflowId}/versions/{versionId}/scans/latest'].get";
   private static final String SCAN_DETAIL =
       "$.paths['/api/workflows/{workflowId}/versions/{versionId}/scans/{scanRunId}'].get";
+  private static final String SCAN_CANCEL =
+      "$.paths['/api/workflows/{workflowId}/versions/{versionId}/scans/{scanRunId}/cancel'].post";
   private static final String SCAN_REPORT =
       "$.paths['/api/workflows/{workflowId}/versions/{versionId}/scans/{scanRunId}/report'].get";
   private static final String WORKER_FILE =
@@ -252,6 +254,16 @@ class ApiDocsTests {
           .andExpect(jsonPath(SCAN_LIST + ".responses['200']").exists())
           .andExpect(jsonPath(SCAN_LATEST + ".responses['200']").exists())
           .andExpect(jsonPath(SCAN_DETAIL + ".responses['200']").exists())
+          .andExpect(jsonPath(SCAN_CANCEL + ".responses['200']").exists())
+          .andExpect(jsonPath(SCAN_CANCEL + ".responses['401']").exists())
+          .andExpect(jsonPath(SCAN_CANCEL + ".responses['404']").exists())
+          .andExpect(jsonPath(SCAN_CANCEL + ".responses['409']").exists())
+          .andExpect(jsonPath(SCAN_CANCEL + ".responses['500']").exists())
+          .andExpect(jsonPath(successSchema(SCAN_CANCEL)).value(schemaRef("ScanRunResponse")))
+          .andExpect(
+              jsonPath(SCAN_CANCEL + ".responses['409'].description")
+                  .value(containsString("SCAN_NOT_CANCELLABLE")))
+          .andExpect(jsonPath(SCAN_CANCEL + ".parameters[?(@.name=='Idempotency-Key')]").isEmpty())
           .andExpect(jsonPath(SCAN_REPORT + ".responses['200']").exists())
           .andExpect(jsonPath(SCAN_REPORT + ".responses['409']").exists())
           .andExpect(jsonPath(WORKER_FILE + ".responses['200']").exists())
