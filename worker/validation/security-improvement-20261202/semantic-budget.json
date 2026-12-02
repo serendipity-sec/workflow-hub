@@ -1,0 +1,75 @@
+{
+  "schemaVersion": "1.0.0",
+  "scope": "synthetic_static_code_effect_budget_only",
+  "nodeVersion": "v24.14.0",
+  "workflowSha256": "3cdfb1826e5cc865e2fbd815ba8db5604e676c96a8886758aa175715a7dcb162",
+  "workflowBytes": 221123,
+  "nodes": 9,
+  "heavyCodeNodes": 7,
+  "valueFlowSha256": "2d4aed4bf50718908a6ef88f8e034a1f3c0cbe83c27a3bac1e122969d510a3e3",
+  "perNodeValueRequestBudget": 4096,
+  "maxNodes": 128,
+  "theoreticalAggregateValueRequestBudget": 524288,
+  "childHeapMiB": 96,
+  "childWallLimitMs": 20000,
+  "samples": [
+    {
+      "order": "forward",
+      "elapsedMs": 288.3235,
+      "maxRssKiB": 118212
+    },
+    {
+      "order": "reverse",
+      "elapsedMs": 267.9132,
+      "maxRssKiB": 115424
+    },
+    {
+      "order": "forward",
+      "elapsedMs": 307.9127,
+      "maxRssKiB": 117808
+    },
+    {
+      "order": "reverse",
+      "elapsedMs": 298.0364,
+      "maxRssKiB": 116668
+    },
+    {
+      "order": "forward",
+      "elapsedMs": 325.7199,
+      "maxRssKiB": 117660
+    },
+    {
+      "order": "reverse",
+      "elapsedMs": 292.2868,
+      "maxRssKiB": 112320
+    },
+    {
+      "order": "forward",
+      "elapsedMs": 305.8494,
+      "maxRssKiB": 114456
+    },
+    {
+      "order": "reverse",
+      "elapsedMs": 284.88100000000003,
+      "maxRssKiB": 116468
+    },
+    {
+      "order": "forward",
+      "elapsedMs": 326.3313,
+      "maxRssKiB": 118584
+    },
+    {
+      "order": "reverse",
+      "elapsedMs": 298.3548,
+      "maxRssKiB": 117952
+    }
+  ],
+  "p95ElapsedMs": 326.3313,
+  "maxRssKiB": 118584,
+  "limitations": [
+    "Windows local process measurement, not Lambda production p95",
+    "Synthetic near-byte-cap input; not a maximum over all graphs",
+    "Parses authored Code only; no workflow or Code execution",
+    "Ten fresh processes, alternating forward/reverse Code inspection order"
+  ]
+}

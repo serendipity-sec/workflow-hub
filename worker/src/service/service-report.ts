@@ -696,6 +696,62 @@ const evidenceDescriptions: Record<string, string> = {
   nlp_payment_card_candidate: "결제 카드 형식의 개인정보 후보를 찾았습니다.",
   nlp_ip_address_candidate: "IP 주소 형식의 데이터 후보를 찾았습니다.",
 };
+const assessment11EvidenceDescriptions: Record<string, string> = {
+  ai_generated_destination_effect:
+    "모델 생성값이 요청 목적지에 영향을 줄 수 있습니다. 실제 호출과 접근 권한은 확인하지 않았습니다.",
+  ai_generated_payload_effect:
+    "모델 생성값이 전송 데이터에 연결됩니다. 자료형 선언은 내용 검증이나 업무 승인을 뜻하지 않습니다.",
+  ai_generated_query_effect:
+    "모델 생성값이 쿼리 인자에 연결됩니다. 고정 쿼리 구조와 값 바인딩을 확인하세요.",
+  ai_generated_resource_effect:
+    "모델 생성값이 작업 대상 선택에 영향을 줄 수 있습니다.",
+  ai_workflow_argument_effect:
+    "워크플로의 값이 이 도구의 인자로 연결되는 정적 경로입니다.",
+  ai_code_tool_generated_data_argument:
+    "Code 도구는 모델이 만든 인자를 받을 수 있습니다. 생성된 인자와 설정된 소스 코드를 구분해야 합니다.",
+  tool_approval_configured_for_original_arguments:
+    "검토한 승인 장벽은 연결된 도구의 원래 인자에 적용되도록 구성되어 있습니다. 실제 승인자와 실행 강제는 미확인입니다.",
+  required_tool_approval_path_bypass_candidate:
+    "제공된 정책은 승인을 요구하지만, 이 호출 경로에서 해당 도구·인자에 적용되는 지원된 승인 구성을 확인하지 못했습니다.",
+  tool_retry_requires_new_approval_candidate:
+    "선언한 정책은 매 시도 승인을 요구합니다. 재시도가 새 승인 없이 수행될 수 있는지 확인하세요.",
+  declared_excess_capability_candidate:
+    "제공한 권한 선언에 필요한 범위 밖의 권한이 있습니다. 실제 부여 권한은 별도 검증 대상입니다.",
+  retry_non_idempotent_effect_candidate:
+    "외부 변경 후 응답이 실패하면 재시도로 같은 변경이 반복될 가능성이 있습니다. 중복 실행을 관측한 결과는 아닙니다.",
+  retry_idempotency_key_may_change_candidate:
+    "재시도·재진입에서 중복 방지 키가 바뀔 가능성을 확인해야 합니다.",
+  idempotency_constant_key_collision_candidate:
+    "고정된 중복 방지 키를 서로 다른 사용자·작업이 공유할 수 있습니다. 키의 적용 범위를 확인하세요.",
+  idempotency_scope_and_key_declared:
+    "키와 사용자·목적지·작업 범위가 선언되었습니다. 서버가 중복을 막는다는 검증은 아닙니다.",
+  repeated_external_effect_path_candidate:
+    "반복 경로에 외부 변경 작업이 있습니다. 반복 횟수와 비용·중복 영향을 확인하세요.",
+  secret_candidate_in_custom_error:
+    "명시적 throw의 값에 비밀정보 후보의 출처가 포함됩니다. catch·저장·전송 범위는 미확인입니다.",
+  personal_candidate_in_custom_error:
+    "명시적 throw의 값에 개인정보 후보의 출처가 포함됩니다. 실제 오류 전송을 확인한 결과는 아닙니다.",
+  whole_input_in_custom_error:
+    "명시적 throw에 입력 객체 전체가 포함될 수 있습니다. 처리·저장 범위를 확인하세요.",
+  memory_cross_subject_key_candidate:
+    "고정 session 키가 사용자 사이에 공유될 수 있습니다. 실제 타인 데이터 접근은 확인하지 않았습니다.",
+  shared_memory_policy_declared:
+    "공유 메모리 사용을 허용한다는 정책 선언이 있습니다. 실제 사용자 경계는 별도 확인 대상입니다.",
+  query_language_input_candidate:
+    "Google Visualization tq 쿼리에 동적인 값이 포함됩니다. 쿼리 구조와 허용 입력을 확인하세요. DB SQL 실행이나 공격 성공을 확인한 결과는 아닙니다.",
+  query_url_encoding_is_not_protection:
+    "URL 인코딩은 전달 형식이며 쿼리 문법에 대한 방어가 아닙니다.",
+  transfer_first_item_scope:
+    "선택한 첫 item의 범위입니다. 모든 item이 전달된다는 뜻은 아닙니다.",
+  transfer_all_item_scope:
+    "입력 item 전체를 선택한 범위입니다. 실제 item 수와 실행은 미확인입니다.",
+  transfer_current_item_scope:
+    "현재 item에 대한 범위입니다. 다른 item에 같은 조건이 적용된다는 뜻은 아닙니다.",
+  transfer_paired_item_scope:
+    "연결된 paired item의 범위입니다. 실제 실행에서의 연결은 별도 확인 대상입니다.",
+  transfer_index_item_scope:
+    "명시한 index의 item을 선택한 범위입니다. 전체 item을 의미하지 않습니다.",
+};
 const currentEvidenceDescriptions: Record<string, string> = {
   secret_candidate_transferred:
     "키·비밀번호 등 비밀정보 후보가 전송·출력되는 경로입니다.",
@@ -783,12 +839,23 @@ function findingCard(
   file: FileAssessment,
   finding: Finding,
   scoped: boolean,
+  relatedFindingIds: readonly string[] = [finding.id],
+  assessment11 = false,
 ): z.infer<typeof findingCardSchema> {
-  const categoryName = categoryNames[finding.category];
+  const categoryName =
+    finding.ruleId === "N8N_TOOL_EFFECT_ARGUMENTS"
+      ? "AI 도구 인자·승인"
+      : finding.ruleId === "N8N_EXECUTION_EFFECT_PATHS"
+        ? "오류·재시도·반복"
+        : finding.ruleId === "GOOGLE_VISUALIZATION_QUERY"
+          ? "Google Visualization 쿼리"
+          : categoryNames[finding.category];
   const observation = finding.severity === "info";
   const plans = observation
     ? []
-    : file.remediation.filter((plan) => plan.findingIds.includes(finding.id));
+    : file.remediation.filter((plan) =>
+        plan.findingIds.some((id) => relatedFindingIds.includes(id)),
+      );
   const explanation = observation
     ? `${categoryName} 관련 설정·기능을 관찰했습니다. 이 기록 자체는 취약점 판정이 아닙니다.`
     : finding.claim === "supported_path"
@@ -812,10 +879,18 @@ function findingCard(
     explanation,
     action: observation
       ? "업무에 필요한 기능인지 확인하고 관련 위험 후보와 사용 조건을 함께 확인하세요."
-      : actions[finding.category],
+      : finding.ruleId.startsWith("N8N_TOOL_EFFECT") ||
+          finding.ruleId === "N8N_EXECUTION_EFFECT_PATHS"
+        ? "해당 작업의 인자·승인 정책과 오류·재시도 범위를 확인하고 필요한 운영 근거를 연결하세요."
+        : finding.ruleId === "GOOGLE_VISUALIZATION_QUERY"
+          ? "쿼리 구조를 고정하고 허용된 값만 해당 문법에 맞게 사용하세요."
+          : actions[finding.category],
     evidence: finding.evidence.slice(0, 32).map((item) => ({
       location: displayLocation(item.location),
       explanation:
+        (assessment11
+          ? assessment11EvidenceDescriptions[item.code]
+          : undefined) ??
         (scoped ? currentEvidenceDescriptions[item.code] : undefined) ??
         evidenceDescriptions[item.code] ??
         `${categoryName} 검사기가 이 위치를 근거로 기록했습니다. 원본 결과의 근거 식별자로 세부 코드를 확인할 수 있습니다.`,
@@ -1126,9 +1201,66 @@ export function buildServiceReport(input: unknown): ServiceReport {
       ...file.extensionRules,
     ];
     for (const rule of rules) {
-      for (const finding of rule.findings) {
+      // Extent and sensitivity are separate raw facts but describe one transfer.
+      // Keep original assessment IDs for comparisons; combine only display cards.
+      const transferCodes = new Set([
+        "secret_candidate_transferred",
+        "personal_data_candidate_transferred",
+        "whole_object_transferred",
+        "console_output_call_candidate",
+      ]);
+      const transferGroups = new Map<string, typeof rule.findings>();
+      for (const item of rule.findings) {
+        // Historical inspections bind their original cards and LLM context.
+        // Grouping was introduced with assessment 1.1.0 / engine 0.11.0.
+        if (report.assessmentVersion !== "1.1.0") continue;
+        if (!item.evidence.some((e) => transferCodes.has(e.code))) continue;
+        const key = JSON.stringify(item.location);
+        const group = transferGroups.get(key) ?? [];
+        group.push(item);
+        transferGroups.set(key, group);
+      }
+      const mergedIds = new Set<string>();
+      const groupedFindingIds = new Map<string, string[]>();
+      const displayFindings = rule.findings
+        .map((item) => {
+          const group = transferGroups.get(JSON.stringify(item.location));
+          if (!group || !group.includes(item) || group.length < 2) return item;
+          const ordered = [...group].sort(
+            (a, b) =>
+              ({ info: 0, low: 1, medium: 2, high: 3 })[b.severity] -
+                { info: 0, low: 1, medium: 2, high: 3 }[a.severity] ||
+              a.id.localeCompare(b.id),
+          );
+          if (item.id !== ordered[0]!.id) {
+            mergedIds.add(item.id);
+            return item;
+          }
+          groupedFindingIds.set(
+            item.id,
+            group.map((entry) => entry.id),
+          );
+          return {
+            ...item,
+            evidence: [
+              ...new Map(
+                group
+                  .flatMap((entry) => entry.evidence)
+                  .map((entry) => [JSON.stringify(entry), entry]),
+              ).values(),
+            ],
+          };
+        })
+        .filter((item) => !mergedIds.has(item.id));
+      for (const finding of displayFindings) {
         const group = finding.severity === "info" ? "observations" : "findings";
-        const card = findingCard(file, finding, scoped);
+        const card = findingCard(
+          file,
+          finding,
+          scoped,
+          groupedFindingIds.get(finding.id),
+          report.assessmentVersion === "1.1.0",
+        );
         if (seen.has(card.id)) continue;
         seen.add(card.id);
         output.counts[group]++;

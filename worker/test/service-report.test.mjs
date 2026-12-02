@@ -2,7 +2,14 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
 import { assessBytes } from "../dist/assessment/assessment-engine.js";
-import { assessmentReportSchema } from "../dist/contracts/assessment-contract.js";
+import {
+  assessmentReportSchema,
+  assessment010ExtensionRules,
+} from "../dist/contracts/assessment-contract.js";
+import {
+  inspectionSchema,
+  presentInspection,
+} from "../dist/service/inspection.js";
 import { presentFindings } from "../dist/assessment/assessment-summary.js";
 import {
   buildServiceReport,
@@ -51,6 +58,56 @@ const assess = (workflow, extra = {}) =>
     now: "2026-11-23T00:00:00.000Z",
     ...extra,
   });
+
+test("historical 0.10 inspection retains its frozen presentation while 0.11 groups transfers", async () => {
+  const report = await assess({
+    nodes: [
+      node("Input", "webhook", 2.1),
+      node("Code", "code", 2, {
+        mode: "runOnceForEachItem",
+        jsCode: "console.log($json.body.password); return {json:$json};",
+      }),
+    ],
+    connections: {
+      Input: { main: [[{ node: "Code", type: "main", index: 0 }]] },
+    },
+  });
+  const current = buildServiceReport(report);
+  const historical = structuredClone(report);
+  historical.engineVersion = "0.10.0";
+  historical.assessmentVersion = "1.0.0";
+  for (const file of historical.files)
+    file.extensionRules = file.extensionRules.filter((rule) =>
+      assessment010ExtensionRules.includes(rule.ruleId),
+    );
+  assert.equal(assessmentReportSchema.safeParse(historical).success, true);
+  const inspection = await presentInspection(historical, { enabled: false });
+  // Golden bytes from HEAD's pre-grouping service-report, llm-review and
+  // inspection implementations, using only the fixed synthetic fixture above.
+  assert.equal(
+    hash(JSON.stringify(inspection)),
+    "604d9fa07da6169a2b02700620734a096e4202147633847bd2993b3dc5b4c72f",
+  );
+  assert.equal(
+    hash(JSON.stringify(inspection.serviceReport)),
+    "ce9bda556db60a9f1b9e3e2be6f24da527bf88f783ec200d803e6c115eca6b95",
+  );
+  assert.equal(inspectionSchema.safeParse(inspection).success, true);
+  assert.equal(
+    inspection.serviceReport.observations.filter(
+      (card) => card.category === "output",
+    ).length,
+    1,
+  );
+  assert.equal(
+    current.observations.filter((card) => card.category === "output").length,
+    0,
+  );
+  assert.equal(
+    current.findings.filter((card) => card.category === "output").length,
+    1,
+  );
+});
 
 test("service report preserves partial and separates environment evidence from analysis gaps", async () => {
   const report = await assess(doc(node("Start", "manualTrigger")));
@@ -221,6 +278,27 @@ test("tool failure has a dedicated execution state even if an assessment report 
     service.analysisGaps.some((item) => item.code === "inspection_tool_failed"),
   );
   assert.notEqual(service.decision, "allow");
+});
+
+test("R118 bounded deferred summaries remain actionable analysis gaps in the service result", async () => {
+  const original = await assess(doc(node("Start", "manualTrigger")));
+  for (const code of [
+    "code_log_deferred_candidate_limit",
+    "code_log_candidate_metadata_widened",
+  ]) {
+    const report = structuredClone(original);
+    const rule = report.files[0].extensionRules.find(
+      (item) => item.ruleId === "CONTEXT_RUNTIME_EVIDENCE",
+    );
+    rule.diagnostics[0].code = code;
+    const service = buildServiceReport(report);
+    const gap = service.analysisGaps.find((item) => item.code === code);
+    assert.ok(gap);
+    assert.ok(gap.action.includes("Code"));
+    assert.equal(service.assessmentStatus, "partial");
+    assert.equal(service.analysisStatus, "review_required");
+    assert.equal(service.executionStatus, "completed");
+  }
 });
 
 test("failed input remains failed and no findings are manufactured", async () => {

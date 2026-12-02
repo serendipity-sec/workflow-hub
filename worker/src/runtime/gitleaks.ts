@@ -68,7 +68,8 @@ function runProcess(
       windowsHide: true,
       cwd,
       env: toolEnvironment(),
-      stdio: ["pipe", "pipe", "pipe"],
+      // 버전 확인에는 stdin이 필요 없다. 빠른 정상 종료 뒤 빈 쓰기의 EPIPE를 막는다.
+      stdio: [input.length ? "pipe" : "ignore", "pipe", "pipe"],
     });
     const chunks: Buffer[] = [];
     let bytes = 0;
@@ -80,19 +81,19 @@ function runProcess(
     const timer = setTimeout(() => stop("tool_timeout"), timeoutMs);
     const cancel = () => stop("tool_cancelled");
     signal?.addEventListener("abort", cancel, { once: true });
-    child.stdout.on("data", (chunk: Buffer) => {
+    child.stdout!.on("data", (chunk: Buffer) => {
       bytes += chunk.length;
       if (bytes > maxOutputBytes) stop("tool_output_limit");
       else if (!reason) chunks.push(chunk);
     });
-    child.stderr.on("data", (chunk: Buffer) => {
+    child.stderr!.on("data", (chunk: Buffer) => {
       bytes += chunk.length;
       if (bytes > maxOutputBytes) stop("tool_output_limit");
     });
     child.on("error", (error: NodeJS.ErrnoException) => {
       reason ??= error.code === "ENOENT" ? "tool_unavailable" : "tool_failed";
     });
-    child.stdin.on("error", () => stop("tool_failed"));
+    child.stdin?.on("error", () => stop("tool_failed"));
     child.on("close", (code) => {
       clearTimeout(timer);
       signal?.removeEventListener("abort", cancel);
@@ -102,7 +103,7 @@ function runProcess(
         reason,
       });
     });
-    child.stdin.end(input);
+    child.stdin?.end(input);
   });
 }
 

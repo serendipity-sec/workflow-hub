@@ -77,7 +77,8 @@ test("ID-less workflow summaries preserve bytes and expose only structural facts
   });
   const report = await assessBytes(input, { collectTools: tools, now });
   assert.notEqual(report.status, "error", JSON.stringify(report));
-  assert.equal(report.engineVersion, "0.10.0");
+  assert.equal(report.engineVersion, "0.11.0");
+  assert.equal(report.assessmentVersion, "1.1.0");
   assert.equal(report.inputSha256, hash(input));
   const summary = report.files[0].functionSummary;
   assert.deepEqual(
@@ -109,7 +110,7 @@ test("assessment rule completeness is versioned while historical reports remain 
     { collectTools: tools, now },
   );
   assert.notEqual(current.status, "error");
-  assert.equal(current.files[0].extensionRules.length, 19);
+  assert.equal(current.files[0].extensionRules.length, 22);
   const added = new Set([
     "N8N_DATABASE_OPERATIONS",
     "N8N_FILE_OPERATION_PATHS",
@@ -117,9 +118,13 @@ test("assessment rule completeness is versioned while historical reports remain 
     "N8N_AI_CONNECTION_CONTRACTS",
     "N8N_AI_PROMPT_DATA",
     "N8N_AI_VECTOR_DATA",
+    "GOOGLE_VISUALIZATION_QUERY",
+    "N8N_TOOL_EFFECT_ARGUMENTS",
+    "N8N_EXECUTION_EFFECT_PATHS",
   ]);
   const historical = structuredClone(current);
   historical.engineVersion = "0.5.0";
+  historical.assessmentVersion = "1.0.0";
   historical.files[0].extensionRules =
     historical.files[0].extensionRules.filter((r) => !added.has(r.ruleId));
   assert.equal(assessmentReportSchema.safeParse(historical).success, true);
@@ -127,11 +132,18 @@ test("assessment rule completeness is versioned while historical reports remain 
   assert.equal(assessmentReportSchema.safeParse(historical).success, false);
   const previous = structuredClone(current);
   previous.files[0].extensionRules = previous.files[0].extensionRules.filter(
-    (r) => r.ruleId !== "N8N_AI_VECTOR_DATA",
+    (r) =>
+      ![
+        "N8N_AI_VECTOR_DATA",
+        "GOOGLE_VISUALIZATION_QUERY",
+        "N8N_TOOL_EFFECT_ARGUMENTS",
+        "N8N_EXECUTION_EFFECT_PATHS",
+      ].includes(r.ruleId),
   );
   assert.equal(assessmentReportSchema.safeParse(previous).success, false);
   for (const version of ["0.6.0", "0.7.0", "0.8.0"]) {
     previous.engineVersion = version;
+    previous.assessmentVersion = "1.0.0";
     assert.equal(assessmentReportSchema.safeParse(previous).success, true);
   }
   const missing = structuredClone(current);
@@ -368,9 +380,17 @@ test("supplied child definitions bind to exact caller, parent hash and reference
       .flatMap((rule) => rule.findings)
       .some((finding) => finding.category === "transport"),
   );
+  assert.equal(
+    report.subworkflows[0].callSummary.contextKey,
+    report.files[1].analysisKey,
+  );
+  assert.equal(
+    report.subworkflows[0].callSummary.evidenceLevel,
+    "static_possible",
+  );
   assert.ok(
-    report.subworkflows[0].codes.includes(
-      "subworkflow_argument_and_return_flow_unresolved",
+    report.subworkflows[0].callSummary.gaps.includes(
+      "subworkflow_trigger_contract_unresolved",
     ),
   );
   assert.equal(report.files[1].evidence.independentlyVerified, false);

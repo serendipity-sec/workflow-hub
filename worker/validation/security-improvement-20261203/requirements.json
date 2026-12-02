@@ -1,0 +1,1709 @@
+{
+  "schemaVersion": "1.0.0",
+  "status": "s3_static_validation_complete_with_recorded_limits",
+  "sourceManifestSha256": "86d14bda92a0729a79edc32ac1de84beddcb5437764922759e2f1ce35e5ab5e2",
+  "requirementCount": 63,
+  "designSourceSha256": "a66d5e40cad7131834b6c151b420f74f716bafc704f5c0ef65881181429ddae9",
+  "unitVerificationLogSha256": "f12e8d911a302eadc52aa7509dbe1e9406d81aca43490a9d9eed44df29686359",
+  "requirements": [
+    {
+      "id": "S01",
+      "specification": "| S01 | 같은 값 엄격 Guard / 다른 필드 검사 | 전자만 보호, 후자 위험 유지 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/sql-common-semantics.test.mjs",
+          "line": 72,
+          "testTitleOrCase": "both SQL rules accept the same checked value"
+        },
+        {
+          "path": "worker/test/sql-common-semantics.test.mjs",
+          "line": 120,
+          "testTitleOrCase": "\"different field\""
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/sql-semantics.ts",
+        "worker/src/workflow/value-flow.ts",
+        "worker/src/workflow/parameter-template.ts"
+      ]
+    },
+    {
+      "id": "S02",
+      "specification": "| S02 | 통과 분기 / false·우회·오류 분기 | 우회에 Guard 상속 금지 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/sql-common-semantics.test.mjs",
+          "line": 127,
+          "testTitleOrCase": "\"false output\""
+        },
+        {
+          "path": "worker/test/sql-common-semantics.test.mjs",
+          "line": 133,
+          "testTitleOrCase": "\"bypass path\""
+        },
+        {
+          "path": "worker/test/sql-common-semantics.test.mjs",
+          "line": 156,
+          "testTitleOrCase": "\"guard errors continue\""
+        },
+        {
+          "path": "worker/test/review-semantic-regressions.test.mjs",
+          "line": 2627,
+          "testTitleOrCase": "R10 inherited numeric guard remains valid only on supported narrower paths"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/sql-semantics.ts",
+        "worker/src/workflow/value-flow.ts",
+        "worker/src/workflow/parameter-template.ts"
+      ]
+    },
+    {
+      "id": "S03",
+      "specification": "| S03 | 검사값 그대로 / 재대입·원본 직접 참조 | 변경/직접 참조는 별도 identity |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/sql-common-semantics.test.mjs",
+          "line": 224,
+          "testTitleOrCase": "mutating the checked value"
+        },
+        {
+          "path": "worker/test/sql-common-semantics.test.mjs",
+          "line": 143,
+          "testTitleOrCase": "\"original re-reference\""
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/sql-semantics.ts",
+        "worker/src/workflow/value-flow.ts",
+        "worker/src/workflow/parameter-template.ts"
+      ]
+    },
+    {
+      "id": "S04",
+      "specification": "| S04 | scalar / identifier·quoted·comment·multi-statement | 지원 scalar 밖 숫자 면제 금지 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/sql-common-semantics.test.mjs",
+          "line": 180,
+          "testTitleOrCase": "\"quoted position\""
+        },
+        {
+          "path": "worker/test/sql-common-semantics.test.mjs",
+          "line": 200,
+          "testTitleOrCase": "\"structure position\""
+        },
+        {
+          "path": "worker/test/sql-common-semantics.test.mjs",
+          "line": 206,
+          "testTitleOrCase": "\"multiple statements\""
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/sql-semantics.ts",
+        "worker/src/workflow/value-flow.ts",
+        "worker/src/workflow/parameter-template.ts"
+      ]
+    },
+    {
+      "id": "S05",
+      "specification": "| S05 | 실제 bound value / 동적 query 구조·mapping 불명 | 후자 candidate/gap 보존 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/advanced-risks.test.mjs",
+          "line": 338,
+          "testTitleOrCase": "fixed SQL value bindings and raw/identifier formatting"
+        },
+        {
+          "path": "worker/test/advanced-risks.test.mjs",
+          "line": 404,
+          "testTitleOrCase": "bindings never suppress simultaneous direct interpolation"
+        },
+        {
+          "path": "worker/test/advanced-risks.test.mjs",
+          "line": 380,
+          "testTitleOrCase": "parameter-looking string/comment text"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/sql-semantics.ts",
+        "worker/src/workflow/value-flow.ts",
+        "worker/src/workflow/parameter-template.ts"
+      ]
+    },
+    {
+      "id": "S06",
+      "specification": "| S06 | 상수 query·명령 / 상수 비밀 문자열 | dynamic warning 감소와 secret/capability 보존 동시 확인 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/sql-common-semantics.test.mjs",
+          "line": 253,
+          "testTitleOrCase": "both SQL rules preserve bounded constant definition"
+        },
+        {
+          "path": "worker/test/sql-common-semantics.test.mjs",
+          "line": 275,
+          "testTitleOrCase": "constant command keeps capability"
+        },
+        {
+          "path": "worker/test/sql-common-semantics.test.mjs",
+          "line": 353,
+          "testTitleOrCase": "S06 constant SQL and command classification retain independently detected secret evidence"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/sql-semantics.ts",
+        "worker/src/workflow/value-flow.ts",
+        "worker/src/workflow/parameter-template.ts"
+      ]
+    },
+    {
+      "id": "S07",
+      "specification": "| S07 | marker 없는 literal / 노드별 SQL template | 필드 계약대로 분류, 임의 재평가 금지 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/sql-common-semantics.test.mjs",
+          "line": 271,
+          "testTitleOrCase": "\"echo {{ literal }}\""
+        },
+        {
+          "path": "worker/test/sql-common-semantics.test.mjs",
+          "line": 253,
+          "testTitleOrCase": "both SQL rules preserve bounded constant definition"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/sql-semantics.ts",
+        "worker/src/workflow/value-flow.ts",
+        "worker/src/workflow/parameter-template.ts"
+      ]
+    },
+    {
+      "id": "S08",
+      "specification": "| S08 | 문자열 안 delimiter·nested object·escape / 불완전 경계 | 파서 대조 결과 또는 명시적 unknown |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d4-query-language.test.mjs",
+          "line": 72,
+          "testTitleOrCase": "S08: pinned n8n delimiter ends at the first unescaped closer even in JS; valid escapes preserve code"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/sql-semantics.ts",
+        "worker/src/workflow/value-flow.ts",
+        "worker/src/workflow/parameter-template.ts"
+      ]
+    },
+    {
+      "id": "S09",
+      "specification": "| S09 | dollar quote·nested comment·backslash | 모든 hole 보존, 부적절한 Guard 면제0 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/sql-common-semantics.test.mjs",
+          "line": 187,
+          "testTitleOrCase": "\"dollar-quoted position\""
+        },
+        {
+          "path": "worker/test/sql-common-semantics.test.mjs",
+          "line": 193,
+          "testTitleOrCase": "\"nested SQL comments\""
+        },
+        {
+          "path": "worker/test/sql-common-semantics.test.mjs",
+          "line": 345,
+          "testTitleOrCase": "S09 SQL backslash ambiguity and quoted escape strings never borrow a numeric proof"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/sql-semantics.ts",
+        "worker/src/workflow/value-flow.ts",
+        "worker/src/workflow/parameter-template.ts"
+      ]
+    },
+    {
+      "id": "S10",
+      "specification": "| S10 | 많은 상수 hole 뒤 Guard / 노드 배열 순서 변경 | 예산 중복 없음, 정합한 결과 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/sql-common-semantics.test.mjs",
+          "line": 80,
+          "testTitleOrCase": "many constant query holes do not spend the flow budget twice"
+        },
+        {
+          "path": "worker/test/d5-item-proofs.test.mjs",
+          "line": 174,
+          "testTitleOrCase": "F13 stable node IDs"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/sql-semantics.ts",
+        "worker/src/workflow/value-flow.ts",
+        "worker/src/workflow/parameter-template.ts"
+      ]
+    },
+    {
+      "id": "S11",
+      "specification": "| S11 | `tq` 외부 보간 / 고정 query·검토된 날짜 | 위험 후보/정상 반례 구분 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d4-query-language.test.mjs",
+          "line": 99,
+          "testTitleOrCase": "S11/S12/S13: Google tq risk with source evidence; constants safe, encoding not a proof"
+        },
+        {
+          "path": "worker/test/review-contract-regressions.test.mjs",
+          "line": 44,
+          "testTitleOrCase": "R11 inactive query collections do not become transmitted tq; URL queries remain independent"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/rules/query-language.ts",
+        "worker/src/workflow/parameter-template.ts",
+        "worker/src/workflow/value-flow.ts"
+      ]
+    },
+    {
+      "id": "S12",
+      "specification": "| S12 | URL encoding만 / 유한 허용값 생성 | encoding은 query 방어 아님 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d4-query-language.test.mjs",
+          "line": 99,
+          "testTitleOrCase": "S11/S12/S13: Google tq risk with source evidence; constants safe, encoding not a proof"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/rules/query-language.ts",
+        "worker/src/workflow/parameter-template.ts",
+        "worker/src/workflow/value-flow.ts"
+      ]
+    },
+    {
+      "id": "S13",
+      "specification": "| S13 | 모델이 query 구조 생성 / 모델값 없는 상수 | 전자 후보 유지; LLM 존재 자체는 취약점 아님 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d4-query-language.test.mjs",
+          "line": 99,
+          "testTitleOrCase": "S11/S12/S13: Google tq risk with source evidence; constants safe, encoding not a proof"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/rules/query-language.ts",
+        "worker/src/workflow/parameter-template.ts",
+        "worker/src/workflow/value-flow.ts"
+      ]
+    },
+    {
+      "id": "S14",
+      "specification": "| S14 | future node version·동적 endpoint·parser limit | partial/gap, 안전 판정 금지 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d4-query-language.test.mjs",
+          "line": 145,
+          "testTitleOrCase": "S14: tq label alone is not proof of Google language; unsupported versions and malformed input stay partial"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/rules/query-language.ts",
+        "worker/src/workflow/parameter-template.ts",
+        "worker/src/workflow/value-flow.ts"
+      ]
+    },
+    {
+      "id": "C01",
+      "specification": "| C01 | spread 인자 위치 손실 | `ArgumentVector={knownPrefix, knownSuffix, unknownTail}`로 정규화. 정확한 bounded 배열 spread만 순서대로 펼침. 길이 모르는 spread 뒤 인자는 가능한 매개변수에 합쳐 전달, 생략값으로 확정 금지 | 공개 배열/빈 배열, 민감값이 두 번째 이후 위치, unknown spread 앞뒤. 임의 iterator는 효과 미확인 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d1-code-semantics.test.mjs",
+          "line": 94,
+          "testTitleOrCase": "C01 spread preserves exact positions and uncertain suffix origins"
+        },
+        {
+          "path": "worker/test/design-acceptance-semantics.test.mjs",
+          "line": 606,
+          "testTitleOrCase": "C01 custom iterator spread"
+        },
+        {
+          "path": "worker/test/design-acceptance-semantics.test.mjs",
+          "line": 622,
+          "testTitleOrCase": "C01 for-of retains RHS"
+        },
+        {
+          "path": "worker/test/review-semantic-regressions.test.mjs",
+          "line": 1715,
+          "testTitleOrCase": "R76 original allocation references refresh before argument suffix collapse"
+        },
+        {
+          "path": "worker/test/review-semantic-regressions.test.mjs",
+          "line": 1599,
+          "testTitleOrCase": "R90 generator creation defers its body and reports unsupported resumption"
+        },
+        {
+          "path": "worker/test/review-semantic-regressions.test.mjs",
+          "line": 1669,
+          "testTitleOrCase": "R90 parameter defaults execute at creation, while deferred bodies and resumption remain distinct"
+        },
+        {
+          "path": "worker/test/review-semantic-regressions.test.mjs",
+          "line": 1438,
+          "testTitleOrCase": "R95 array element and rest patterns preserve unresolved generator candidates"
+        },
+        {
+          "path": "worker/test/review-semantic-regressions.test.mjs",
+          "line": 1450,
+          "testTitleOrCase": "R96 generator alternatives do not suppress ordinary method effects"
+        },
+        {
+          "path": "worker/test/review-semantic-regressions.test.mjs",
+          "line": 1548,
+          "testTitleOrCase": "R95/R96 iterator consumers keep generator and ordinary alternatives separate"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": ["worker/src/workflow/code-log-flow.ts"]
+    },
+    {
+      "id": "C02",
+      "specification": "| C02 | rest parameter 출처 손실 | RestElement에 남은 실제 인자를 배열 summary로 bind. 알려진 index와 전체 원소 민감도를 함께 유지. destructuring/default는 기존 지원 계약 사용 | 빈 rest, index 선택, rest 내 shadowing. 미지원 pattern은 인자 출처+gap 유지 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d1-code-semantics.test.mjs",
+          "line": 191,
+          "testTitleOrCase": "C02 rest retains remaining argument indices and empty rest"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": ["worker/src/workflow/code-log-flow.ts"]
+    },
+    {
+      "id": "C03",
+      "specification": "| C03 | property와 aggregate 불일치 | 객체 allocation identity와 branch별 heap 상태를 도입하거나 보수적 alias invalidation으로 연결. 확정된 단일 참조·키만 strong update, 다중/unknown alias는 weak join. 객체 materialize/직렬화 때 필드+unknown write를 다시 집계 | alias를 통한 쓰기, nested object, 공개 덮어쓰기, unknown key, 순환 참조. singleton 증명 없으면 비밀을 지웠다고 단정 금지 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d1-code-semantics.test.mjs",
+          "line": 206,
+          "testTitleOrCase": "C03 heap aggregate tracks alias and nested writes without branch contamination"
+        },
+        {
+          "path": "worker/test/review-semantic-regressions.test.mjs",
+          "line": 1701,
+          "testTitleOrCase": "R75 allocation joins retain unchanged branch state and exact overwrite controls"
+        },
+        {
+          "path": "worker/test/review-semantic-regressions.test.mjs",
+          "line": 1569,
+          "testTitleOrCase": "R84 temporary containers refresh descendant allocations"
+        },
+        {
+          "path": "worker/test/review-semantic-regressions.test.mjs",
+          "line": 1612,
+          "testTitleOrCase": "R84 nested wrappers, aliases, cycles and refresh bounds preserve known facts"
+        },
+        {
+          "path": "worker/test/review-semantic-regressions.test.mjs",
+          "line": 1425,
+          "testTitleOrCase": "R93 assignment receivers observe RHS heap joins"
+        },
+        {
+          "path": "worker/test/review-semantic-regressions.test.mjs",
+          "line": 1498,
+          "testTitleOrCase": "R93 RHS/key effects refresh receiver aliases without changing primitive read snapshots"
+        },
+        {
+          "path": "worker/test/review-semantic-regressions.test.mjs",
+          "line": 1430,
+          "testTitleOrCase": "R94 computed object keys preserve prior and dynamic allocation references"
+        },
+        {
+          "path": "worker/test/review-semantic-regressions.test.mjs",
+          "line": 597,
+          "testTitleOrCase": "R123 write exclusions stay with their own spread partition"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/code-log-flow.ts",
+        "worker/src/workflow/code-write-partitions.ts"
+      ]
+    },
+    {
+      "id": "C04",
+      "specification": "| C04 | 기존 변수 for-of의 RHS 효과 누락 | iterable RHS를 LHS 형태와 무관하게 먼저 한 번 정적으로 분석. 기존 변수/구조분해/새 선언을 공통 bind 경로로 처리. 본문0회와 반복 요약은 별도 | 빈 iterable이어도 RHS 로그 효과 존재, loop shadowing, RHS 안 호출. 실제 반복 횟수 미확인 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d1-code-semantics.test.mjs",
+          "line": 223,
+          "testTitleOrCase": "C04 for-of evaluates iterable effects with existing/destructured bindings"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": ["worker/src/workflow/code-log-flow.ts"]
+    },
+    {
+      "id": "C05",
+      "specification": "| C05 | try 중간 대입→catch 누락 | transfer 결과에 normal/throw completion을 구분. 명시적 throw와 예외 가능 지점의 환경·heap을 bounded join해 catch 입력으로 전달. finally는 정상/예외/return 각 completion에 적용 | throw 전후 재대입, catch shadow, 정상 경로, finally 로그. 예외 가능성을 모르면 중간 상태 후보를 보수적으로 보존 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d1-code-semantics.test.mjs",
+          "line": 234,
+          "testTitleOrCase": "C05 catch receives possible intermediate values; finally logs preserve origin"
+        },
+        {
+          "path": "worker/test/review-semantic-regressions.test.mjs",
+          "line": 1741,
+          "testTitleOrCase": "R78 returned object identities observe finalizer writes while primitive snapshots do not"
+        },
+        {
+          "path": "worker/test/review-semantic-regressions.test.mjs",
+          "line": 1758,
+          "testTitleOrCase": "R79 abrupt finally completions replace pending return values"
+        },
+        {
+          "path": "worker/test/review-semantic-regressions.test.mjs",
+          "line": 1577,
+          "testTitleOrCase": "R85 completed branch returns retain their own heaps"
+        },
+        {
+          "path": "worker/test/review-semantic-regressions.test.mjs",
+          "line": 1630,
+          "testTitleOrCase": "R85 completion snapshots retain bounded overflow and isolate continuing paths"
+        },
+        {
+          "path": "worker/test/review-semantic-regressions.test.mjs",
+          "line": 1658,
+          "testTitleOrCase": "R85 finalizers use enclosing lexical scope rather than exited return-block locals"
+        },
+        {
+          "path": "worker/test/review-semantic-regressions.test.mjs",
+          "line": 1414,
+          "testTitleOrCase": "R92 finally observes explicit throwing branch heaps"
+        },
+        {
+          "path": "worker/test/review-semantic-regressions.test.mjs",
+          "line": 1455,
+          "testTitleOrCase": "R92 abrupt completion kinds retain finally effects, catch clearing and overrides"
+        },
+        {
+          "path": "worker/test/review-semantic-regressions.test.mjs",
+          "line": 1488,
+          "testTitleOrCase": "R92 throw completion overflow retains the last known source"
+        },
+        {
+          "path": "worker/test/review-semantic-regressions.test.mjs",
+          "line": 669,
+          "testTitleOrCase": "R126 exceptions pass through nearest handlers, finalizers and invocation scope"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": ["worker/src/workflow/code-log-flow.ts"]
+    },
+    {
+      "id": "C06",
+      "specification": "| C06 | getter/setter 효과 누락 | property descriptor에 data/get/set을 구분. 지원되는 실제 접근/대입 시 getter/setter body를 제한적으로 효과 분석하고 receiver/argument 전달. accessor 정의만으로 실행됐다고 세지 않음 | 읽지 않은 getter, setter 대입, 동적 key/prototype/Proxy. 미지원 시 해당 접근 위치에 구체적 effect gap과 알려진 출처 보존 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d1-code-semantics.test.mjs",
+          "line": 255,
+          "testTitleOrCase": "C06 accessed getters and assigned setters produce effects; definitions do not"
+        },
+        {
+          "path": "worker/test/d1-code-semantics.test.mjs",
+          "line": 314,
+          "testTitleOrCase": "C06 unsupported dynamic accessor and recursive helper expose gaps"
+        },
+        {
+          "path": "worker/test/design-acceptance-semantics.test.mjs",
+          "line": 628,
+          "testTitleOrCase": "C06 Proxy and prototype"
+        },
+        {
+          "path": "worker/test/design-acceptance-semantics.test.mjs",
+          "line": 644,
+          "testTitleOrCase": "C06 dynamic ordinary and accessor"
+        },
+        {
+          "path": "worker/test/review-semantic-regressions.test.mjs",
+          "line": 1727,
+          "testTitleOrCase": "R77 getter/data alternatives include only feasible ordinary unknown writes"
+        },
+        {
+          "path": "worker/test/review-semantic-regressions.test.mjs",
+          "line": 1588,
+          "testTitleOrCase": "R86 setter-only and absent alternatives preserve feasible ordinary writes"
+        },
+        {
+          "path": "worker/test/review-semantic-regressions.test.mjs",
+          "line": 1521,
+          "testTitleOrCase": "R94 computed-key and spread containers retain references and public overwrite precision"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": ["worker/src/workflow/code-log-flow.ts"]
+    },
+    {
+      "id": "N01",
+      "specification": "| N01 | 실제 HTTP query/header key와 같은 내용의 data value | key의 PERSON FP 제거, value의 후보 보존 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d2-field-semantics.test.mjs",
+          "line": 80,
+          "testTitleOrCase": "N01/N02: pinned HTTP key role excludes name NER but not the same data value; future/unknown nodes remain data"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/field-semantics.ts",
+        "worker/src/runtime/native-inspection.ts",
+        "worker/tools/native-inspection.py"
+      ]
+    },
+    {
+      "id": "N02",
+      "specification": "| N02 | reviewed schema / 유사 경로의 미지원 node | 미지원에서 임의 NER 제외0 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d2-field-semantics.test.mjs",
+          "line": 80,
+          "testTitleOrCase": "N01/N02: pinned HTTP key role excludes name NER but not the same data value; future/unknown nodes remain data"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/field-semantics.ts",
+        "worker/src/runtime/native-inspection.ts",
+        "worker/tools/native-inspection.py"
+      ]
+    },
+    {
+      "id": "N03",
+      "specification": "| N03 | 제품 설정 문장 / 같은 토큰의 사람·장소 문장 | 기술 문맥만 제외, 후보·판정 이유 추적 가능 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d2-field-semantics.test.mjs",
+          "line": 153,
+          "testTitleOrCase": "N03/N07: technical dispositions cannot suppress payload findings; native v1 decoding remains strict"
+        },
+        {
+          "path": "worker/scripts/security-evaluation-20261202/native-probe.mjs",
+          "line": 35,
+          "testTitleOrCase": "{ content: \"Configure Pinecone API integration.\" },"
+        },
+        {
+          "path": "worker/scripts/security-evaluation-20261202/native-sameword-probe.mjs",
+          "line": 15,
+          "testTitleOrCase": "Dr. Gemini"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/field-semantics.ts",
+        "worker/src/runtime/native-inspection.ts",
+        "worker/tools/native-inspection.py"
+      ]
+    },
+    {
+      "id": "N04",
+      "specification": "| N04 | note 안 제품 설명+실제 연락처 혼재 | span 단위 판단, format/secret 결과 보존 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/scripts/security-evaluation-20261202/native-probe.mjs",
+          "line": 49,
+          "testTitleOrCase": "Contact John Smith at john.smith@example.test."
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/field-semantics.ts",
+        "worker/src/runtime/native-inspection.ts",
+        "worker/tools/native-inspection.py"
+      ]
+    },
+    {
+      "id": "N05",
+      "specification": "| N05 | Code literal·template literal·escaped JSON | 정확한 값/범위 또는 명시적 부분 매핑 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d2-field-semantics.test.mjs",
+          "line": 108,
+          "testTitleOrCase": "N05: Code literals are parsed without execution; decoded escapes are explicitly field-scoped"
+        },
+        {
+          "path": "worker/test/d2-field-semantics.test.mjs",
+          "line": 127,
+          "testTitleOrCase": "N05: template literal segments share pinned n8n boundary semantics"
+        },
+        {
+          "path": "worker/scripts/security-evaluation-20261202/native-probe.mjs",
+          "line": 58,
+          "testTitleOrCase": "jsCode: \"const a='John\\\\u0020Smith'; const b='Jane Doe';\","
+        },
+        {
+          "path": "worker/test/review-contract-regressions.test.mjs",
+          "line": 60,
+          "testTitleOrCase": "R12 template literals obey the native segment limit with explicit partial mapping"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/field-semantics.ts",
+        "worker/src/runtime/native-inspection.ts",
+        "worker/tools/native-inspection.py"
+      ]
+    },
+    {
+      "id": "N06",
+      "specification": "| N06 | 한글·영문 혼합·emoji·chunk 경계 | offset/중복 오류0, 영어 범위 밖 성능 미확인 명시 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d2-field-semantics.test.mjs",
+          "line": 138,
+          "testTitleOrCase": "N06: code-point offset conversion preserves emoji and Hangul prefixes"
+        },
+        {
+          "path": "worker/scripts/security-evaluation-20261202/native-probe.mjs",
+          "line": 82,
+          "testTitleOrCase": "😀한 John Smith"
+        },
+        {
+          "path": "worker/scripts/security-evaluation-20261202/native-boundary-conformance.mjs",
+          "line": 34,
+          "testTitleOrCase": "id: \"split_boundary\""
+        },
+        {
+          "path": "worker/scripts/security-evaluation-20261202/native-boundary-conformance.mjs",
+          "line": 27,
+          "testTitleOrCase": "id: \"distinct_occurrences\""
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Unit Unicode conversion and separate pinned native conformance cover observed mixed-script, overlap and split-edge offsets; only contained edge fragments from different overlapping windows consolidate. This is not multilingual accuracy evidence.",
+      "implementationPaths": [
+        "worker/src/workflow/field-semantics.ts",
+        "worker/src/runtime/native-inspection.ts",
+        "worker/tools/native-inspection.py"
+      ]
+    },
+    {
+      "id": "N07",
+      "specification": "| N07 | NLP 후보가 있는 note / Set payload | note를 runtime taint로 전파하지 않음, payload는 정확한 mapping만 전파 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d2-field-semantics.test.mjs",
+          "line": 153,
+          "testTitleOrCase": "N03/N07: technical dispositions cannot suppress payload findings; native v1 decoding remains strict"
+        },
+        {
+          "path": "worker/test/d2-field-semantics.test.mjs",
+          "line": 180,
+          "testTitleOrCase": "N07: exact Set literal candidate reaches downstream projection; note does not become runtime taint"
+        },
+        {
+          "path": "worker/test/d5-item-proofs.test.mjs",
+          "line": 223,
+          "testTitleOrCase": "N07 detector classes survive mapped-field aliases without contaminating siblings"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/field-semantics.ts",
+        "worker/src/runtime/native-inspection.ts",
+        "worker/tools/native-inspection.py"
+      ]
+    },
+    {
+      "id": "L01",
+      "specification": "| L01 | 첫 input 전체→alias→JSON.stringify→log | whole-object 근거와 first-item 범위 유지 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d1-code-semantics.test.mjs",
+          "line": 40,
+          "testTitleOrCase": "L01 serialization and aliases retain first/current/all/index item scope"
+        },
+        {
+          "path": "worker/test/d3-transfer-extent.test.mjs",
+          "line": 67,
+          "testTitleOrCase": "L01 first item alias serialization keeps whole origin scope without claiming all items"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/semantic-contract.ts",
+        "worker/src/workflow/code-log-flow.ts",
+        "worker/src/rules/extended-sinks.ts",
+        "worker/src/service/service-report.ts"
+      ]
+    },
+    {
+      "id": "L02",
+      "specification": "| L02 | 비밀 필드가 있는 전체 객체 / 공개 한 필드 projection | 민감도+범위 동시 표시, projection을 전체로 오인0 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d3-transfer-extent.test.mjs",
+          "line": 78,
+          "testTitleOrCase": "L02 sensitive whole object keeps independent extent; projection is not whole origin"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/semantic-contract.ts",
+        "worker/src/workflow/code-log-flow.ts",
+        "worker/src/rules/extended-sinks.ts",
+        "worker/src/service/service-report.ts"
+      ]
+    },
+    {
+      "id": "L03",
+      "specification": "| L03 | replacer/getter/toJSON/unknown helper | 실행 없이 효과 후보·명시적 gap, completeness 과장0 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d3-transfer-extent.test.mjs",
+          "line": 94,
+          "testTitleOrCase": "L03 serialization getter has concrete log effect; unknown replacer retains a gap"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/semantic-contract.ts",
+        "worker/src/workflow/code-log-flow.ts",
+        "worker/src/rules/extended-sinks.ts",
+        "worker/src/service/service-report.ts"
+      ]
+    },
+    {
+      "id": "L04",
+      "specification": "| L04 | C01–C06 각각의 민감/공개/미지원 대응 사례 | 출처 보존, shadow/상수 오탐 회귀0 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d1-code-semantics.test.mjs",
+          "line": 94,
+          "testTitleOrCase": "C01 spread preserves exact positions and uncertain suffix origins"
+        },
+        {
+          "path": "worker/test/d1-code-semantics.test.mjs",
+          "line": 191,
+          "testTitleOrCase": "C02 rest retains remaining argument indices and empty rest"
+        },
+        {
+          "path": "worker/test/d1-code-semantics.test.mjs",
+          "line": 206,
+          "testTitleOrCase": "C03 heap aggregate tracks alias and nested writes without branch contamination"
+        },
+        {
+          "path": "worker/test/d1-code-semantics.test.mjs",
+          "line": 223,
+          "testTitleOrCase": "C04 for-of evaluates iterable effects with existing/destructured bindings"
+        },
+        {
+          "path": "worker/test/d1-code-semantics.test.mjs",
+          "line": 234,
+          "testTitleOrCase": "C05 catch receives possible intermediate values; finally logs preserve origin"
+        },
+        {
+          "path": "worker/test/d1-code-semantics.test.mjs",
+          "line": 255,
+          "testTitleOrCase": "C06 accessed getters and assigned setters produce effects; definitions do not"
+        },
+        {
+          "path": "worker/test/d1-code-semantics.test.mjs",
+          "line": 314,
+          "testTitleOrCase": "C06 unsupported dynamic accessor and recursive helper expose gaps"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/semantic-contract.ts",
+        "worker/src/workflow/code-log-flow.ts",
+        "worker/src/rules/extended-sinks.ts",
+        "worker/src/service/service-report.ts"
+      ]
+    },
+    {
+      "id": "L05",
+      "specification": "| L05 | 예산 한도·순환 객체·다수 accessor | 제한 내 종료, 알려진 출처 소실0, 영향 sink gap |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d1-code-semantics.test.mjs",
+          "line": 110,
+          "testTitleOrCase": "L05 one Code node's exhausted budget cannot erase later log origins"
+        },
+        {
+          "path": "worker/test/d1-code-semantics.test.mjs",
+          "line": 298,
+          "testTitleOrCase": "L05 cyclic heap and exhausted transfer budget retain earlier known sources"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/semantic-contract.ts",
+        "worker/src/workflow/code-log-flow.ts",
+        "worker/src/rules/extended-sinks.ts",
+        "worker/src/service/service-report.ts"
+      ]
+    },
+    {
+      "id": "F01",
+      "specification": "| F01 | item0은 검증, item1은 위험 | item0 Guard로 item1 warning 억제0 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d5-item-proofs.test.mjs",
+          "line": 63,
+          "testTitleOrCase": "F01/F02 first/current/all/index identities never share numeric proof"
+        },
+        {
+          "path": "worker/test/d5-item-proofs.test.mjs",
+          "line": 87,
+          "testTitleOrCase": "F01 validating first cannot certify current item"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/item-proofs.ts",
+        "worker/src/workflow/value-flow.ts",
+        "worker/src/assessment/assessment-subworkflows.ts"
+      ]
+    },
+    {
+      "id": "F02",
+      "specification": "| F02 | first/current/all/paired와 정적 index | selector 구분, 모호하면 출처 보존+gap |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d5-item-proofs.test.mjs",
+          "line": 63,
+          "testTitleOrCase": "F01/F02 first/current/all/index identities never share numeric proof"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/item-proofs.ts",
+        "worker/src/workflow/value-flow.ts",
+        "worker/src/assessment/assessment-subworkflows.ts"
+      ]
+    },
+    {
+      "id": "F03",
+      "specification": "| F03 | 순서 변경·filter·새 item·pairedItem | 실제 지원 관계만 증명, 첫 item 대체0 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d5-item-proofs.test.mjs",
+          "line": 91,
+          "testTitleOrCase": "F03/F04 paired straight path resolves; ambiguous merge cannot borrow proofs"
+        },
+        {
+          "path": "worker/test/d5-item-proofs.test.mjs",
+          "line": 106,
+          "testTitleOrCase": "F03 reordered, filtered and newly created Code items"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Reviewed straight paired paths resolve; reordered/filter/new-item/custom pairedItem Code paths retain known origins and explicit lineage uncertainty, without borrowed Guards.",
+      "implementationPaths": [
+        "worker/src/workflow/item-proofs.ts",
+        "worker/src/workflow/value-flow.ts",
+        "worker/src/assessment/assessment-subworkflows.ts"
+      ]
+    },
+    {
+      "id": "F04",
+      "specification": "| F04 | IF true/false·Switch fallback·직접 원본 재참조 | 경로별 proof, 우회 정탐 유지 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d5-item-proofs.test.mjs",
+          "line": 91,
+          "testTitleOrCase": "F03/F04 paired straight path resolves; ambiguous merge cannot borrow proofs"
+        },
+        {
+          "path": "worker/test/d5-item-proofs.test.mjs",
+          "line": 128,
+          "testTitleOrCase": "F04/F05 bypass append loses universal proof; chosen checked input retains it"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/item-proofs.ts",
+        "worker/src/workflow/value-flow.ts",
+        "worker/src/assessment/assessment-subworkflows.ts"
+      ]
+    },
+    {
+      "id": "F05",
+      "specification": "| F05 | Merge append·choose branch | 다른 input의 Guard 전염0 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d5-item-proofs.test.mjs",
+          "line": 128,
+          "testTitleOrCase": "F04/F05 bypass append loses universal proof; chosen checked input retains it"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/item-proofs.ts",
+        "worker/src/workflow/value-flow.ts",
+        "worker/src/assessment/assessment-subworkflows.ts"
+      ]
+    },
+    {
+      "id": "F06",
+      "specification": "| F06 | position join의 다른 길이·field clash | 최종 필드 origin에만 proof, 불명은 partial |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d6-merge-semantics.test.mjs",
+          "line": 85,
+          "testTitleOrCase": "F06 position shallow clash selects final field origin, not both stale fields"
+        },
+        {
+          "path": "worker/test/d6-merge-semantics.test.mjs",
+          "line": 98,
+          "testTitleOrCase": "F06 suffix follows pinned top-level _1/_2 mapping"
+        },
+        {
+          "path": "worker/test/d6-merge-semantics.test.mjs",
+          "line": 133,
+          "testTitleOrCase": "F06 deep/override-empty/unpaired uncertainties preserve risk candidates"
+        },
+        {
+          "path": "worker/test/d6-merge-semantics.test.mjs",
+          "line": 204,
+          "testTitleOrCase": "F06 all combinations retains known sources; SQL mode never reuses SQL DB semantics"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/item-proofs.ts",
+        "worker/src/workflow/value-flow.ts",
+        "worker/src/assessment/assessment-subworkflows.ts"
+      ]
+    },
+    {
+      "id": "F07",
+      "specification": "| F07 | matching duplicate·unmatched·coercion | row identity/권한으로 equality 과장0 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d6-merge-semantics.test.mjs",
+          "line": 150,
+          "testTitleOrCase": "F07 matching exact key selection retains selected input only; duplicates remain uncertain"
+        },
+        {
+          "path": "worker/test/d6-merge-semantics.test.mjs",
+          "line": 168,
+          "testTitleOrCase": "F07 fuzzy matching and dynamic keys are explicit unsupported semantics with sources"
+        },
+        {
+          "path": "worker/test/d6-merge-semantics.test.mjs",
+          "line": 185,
+          "testTitleOrCase": "F07 unmatched enrichment keeps both source alternatives and cannot infer row authority"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/item-proofs.ts",
+        "worker/src/workflow/value-flow.ts",
+        "worker/src/assessment/assessment-subworkflows.ts"
+      ]
+    },
+    {
+      "id": "F08",
+      "specification": "| F08 | loop/run index·legacy order·alwaysOutputData | 미지원 실행 의미가 안전으로 바뀌지 않음 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d5-item-proofs.test.mjs",
+          "line": 141,
+          "testTitleOrCase": "F08/F14 execution and future node versions retain origins with no proof"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/item-proofs.ts",
+        "worker/src/workflow/value-flow.ts",
+        "worker/src/assessment/assessment-subworkflows.ts"
+      ]
+    },
+    {
+      "id": "F09",
+      "specification": "| F09 | 같은 child를 공개/민감 인자로 두 번 호출 | context별 효과·반환 분리 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d7-subworkflow-flow.test.mjs",
+          "line": 83,
+          "testTitleOrCase": "F09 two calls to one child keep argument, return and log effects separate"
+        },
+        {
+          "path": "worker/test/d7-subworkflow-flow.test.mjs",
+          "line": 336,
+          "testTitleOrCase": "F09/F11 public assessment connects child log effects and emits masked versioned summaries"
+        },
+        {
+          "path": "worker/test/review-semantic-regressions.test.mjs",
+          "line": 2703,
+          "testTitleOrCase": "R01 child passthrough projection retains parent origins and public siblings even with colliding IDs"
+        },
+        {
+          "path": "worker/test/review-semantic-regressions.test.mjs",
+          "line": 2743,
+          "testTitleOrCase": "R01 parent projections resolve exact child-created return origins without importing guards"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/item-proofs.ts",
+        "worker/src/workflow/value-flow.ts",
+        "worker/src/assessment/assessment-subworkflows.ts"
+      ]
+    },
+    {
+      "id": "F10",
+      "specification": "| F10 | all-items/each-item·mapper 누락/null/변환 | 해당 버전의 입력 계약, 타입 선언만으로 방어0 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d7-subworkflow-flow.test.mjs",
+          "line": 103,
+          "testTitleOrCase": "F10 missing and removed mapped fields become null only when absence is established"
+        },
+        {
+          "path": "worker/test/d7-subworkflow-flow.test.mjs",
+          "line": 125,
+          "testTitleOrCase": "F10 schema number never creates a numeric protection proof"
+        },
+        {
+          "path": "worker/test/d7-subworkflow-flow.test.mjs",
+          "line": 136,
+          "testTitleOrCase": "F10 absent trigger mode follows execute-time passthrough fallback"
+        },
+        {
+          "path": "worker/test/a08-workflow-tool.test.mjs",
+          "line": 543,
+          "testTitleOrCase": "R80 trigger-schema overflow preserves requested known origins without asserting missing tail fields absent"
+        },
+        {
+          "path": "worker/test/a08-workflow-tool.test.mjs",
+          "line": 566,
+          "testTitleOrCase": "R81 removed mapped credentials are absent from whole-object child provenance, including overflow"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/item-proofs.ts",
+        "worker/src/workflow/value-flow.ts",
+        "worker/src/assessment/assessment-subworkflows.ts"
+      ]
+    },
+    {
+      "id": "F11",
+      "specification": "| F11 | wait=false·여러 terminal·child return 미사용 | 가짜 반환 연결0, 자식 효과 보존 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d7-subworkflow-flow.test.mjs",
+          "line": 150,
+          "testTitleOrCase": "F11 detached call preserves child effects but returns caller input, not child final data"
+        },
+        {
+          "path": "worker/test/d7-subworkflow-flow.test.mjs",
+          "line": 167,
+          "testTitleOrCase": "F11 multiple terminals produce a partial return with every candidate source"
+        },
+        {
+          "path": "worker/test/d7-subworkflow-flow.test.mjs",
+          "line": 336,
+          "testTitleOrCase": "F09/F11 public assessment connects child log effects and emits masked versioned summaries"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/item-proofs.ts",
+        "worker/src/workflow/value-flow.ts",
+        "worker/src/assessment/assessment-subworkflows.ts"
+      ]
+    },
+    {
+      "id": "F12",
+      "specification": "| F12 | 누락/동적/재귀 child·depth/children/context 한도 | 기존 출처+구체적 gap, child 자동 fetch0 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d7-subworkflow-flow.test.mjs",
+          "line": 191,
+          "testTitleOrCase": "F12 missing definition preserves caller sources with a concrete gap"
+        },
+        {
+          "path": "worker/test/d7-subworkflow-flow.test.mjs",
+          "line": 208,
+          "testTitleOrCase": "F12 dynamic, external, cyclic and bounded child calls"
+        },
+        {
+          "path": "worker/test/assessment-engine.test.mjs",
+          "line": 421,
+          "testTitleOrCase": "inline definitions are parsed statically"
+        },
+        {
+          "path": "worker/test/assessment-engine.test.mjs",
+          "line": 445,
+          "testTitleOrCase": "hash cycles, child count and depth are bounded"
+        },
+        {
+          "path": "worker/test/a08-workflow-tool.test.mjs",
+          "line": 597,
+          "testTitleOrCase": "R82 unresolved child Tool and Agent returns keep active known arguments without borrowing hidden/removed/public values"
+        },
+        {
+          "path": "worker/test/a08-workflow-tool.test.mjs",
+          "line": 685,
+          "testTitleOrCase": "R87 return tails beyond64 retain credential origin with no complete shape or guard"
+        },
+        {
+          "path": "worker/test/a08-workflow-tool.test.mjs",
+          "line": 834,
+          "testTitleOrCase": "R97 disabled child terminal retains upstream credential for "
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/item-proofs.ts",
+        "worker/src/workflow/value-flow.ts",
+        "worker/src/assessment/assessment-subworkflows.ts"
+      ]
+    },
+    {
+      "id": "F13",
+      "specification": "| F13 | 노드 이름/배열 순서 변경·무해 projection 추가 | 의미 동등한 결과, proof가 바뀌면 사유 명시 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d5-item-proofs.test.mjs",
+          "line": 174,
+          "testTitleOrCase": "F13 stable node IDs tolerate display renames, array order and harmless field projection"
+        },
+        {
+          "path": "worker/test/d5-item-proofs.test.mjs",
+          "line": 174,
+          "testTitleOrCase": "F13 stable node IDs"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/item-proofs.ts",
+        "worker/src/workflow/value-flow.ts",
+        "worker/src/assessment/assessment-subworkflows.ts"
+      ]
+    },
+    {
+      "id": "F14",
+      "specification": "| F14 | source·sink 미지원 버전 | 지원 범위를 넘는 soundness 주장0 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d5-item-proofs.test.mjs",
+          "line": 141,
+          "testTitleOrCase": "F08/F14 execution and future node versions retain origins with no proof"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/item-proofs.ts",
+        "worker/src/workflow/value-flow.ts",
+        "worker/src/assessment/assessment-subworkflows.ts"
+      ]
+    },
+    {
+      "id": "A01",
+      "specification": "| A01 | 같은 외부 문서→고정 읽기 tool / 모델 생성 쓰기 인자 | 연결·영향·효과 구분, 고위험 일괄화0 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d8-d9-effects.test.mjs",
+          "line": 64,
+          "testTitleOrCase": "A01/A02 model generated destination differs from fixed read; schemas are not security proofs"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/execution-effects.ts",
+        "worker/src/rules/execution-effects.ts",
+        "worker/src/assessment/assessment-evidence.ts"
+      ]
+    },
+    {
+      "id": "A02",
+      "specification": "| A02 | schema number/string / 실제 지원 검증 | schema 선언만으로 injection 방어0 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d8-d9-effects.test.mjs",
+          "line": 64,
+          "testTitleOrCase": "A01/A02 model generated destination differs from fixed read; schemas are not security proofs"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/execution-effects.ts",
+        "worker/src/rules/execution-effects.ts",
+        "worker/src/assessment/assessment-evidence.ts"
+      ]
+    },
+    {
+      "id": "A03",
+      "specification": "| A03 | 맞는 HITL 경로 / prompt·일반 Wait만 | 실제 지원된 barrier만 configured |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d8-d9-effects.test.mjs",
+          "line": 90,
+          "testTitleOrCase": "A03/A04/A05 only reviewed HITL binds this original argument route; other tools/direct bypass remain separate"
+        },
+        {
+          "path": "worker/test/d8-d9-effects.test.mjs",
+          "line": 146,
+          "testTitleOrCase": "A03/A06 general Wait, error-continuing HITL and direct alternate path cannot borrow approval"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/execution-effects.ts",
+        "worker/src/rules/execution-effects.ts",
+        "worker/src/assessment/assessment-evidence.ts"
+      ]
+    },
+    {
+      "id": "A04",
+      "specification": "| A04 | 승인 후 인자·tool·주체 변경 / 동일 binding | 승인 재사용 오류0 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d8-d9-effects.test.mjs",
+          "line": 90,
+          "testTitleOrCase": "A03/A04/A05 only reviewed HITL binds this original argument route; other tools/direct bypass remain separate"
+        },
+        {
+          "path": "worker/test/design-acceptance-semantics.test.mjs",
+          "line": 122,
+          "testTitleOrCase": "A04 actual assessment adapter"
+        },
+        {
+          "path": "worker/test/design-acceptance-semantics.test.mjs",
+          "line": 188,
+          "testTitleOrCase": "A04 same opaque binding"
+        },
+        {
+          "path": "worker/test/design-acceptance-semantics.test.mjs",
+          "line": 212,
+          "testTitleOrCase": "A04 an attempt for a shared tool"
+        },
+        {
+          "path": "worker/test/design-acceptance-semantics.test.mjs",
+          "line": 316,
+          "testTitleOrCase": "A04 changed argument/tool/agent/operation"
+        },
+        {
+          "path": "worker/test/design-acceptance-semantics.test.mjs",
+          "line": 350,
+          "testTitleOrCase": "A04 changed binding tool/agent"
+        },
+        {
+          "path": "worker/test/design-acceptance-semantics.test.mjs",
+          "line": 382,
+          "testTitleOrCase": "A04 matching declarations still check"
+        },
+        {
+          "path": "worker/test/design-acceptance-semantics.test.mjs",
+          "line": 518,
+          "testTitleOrCase": "A04 evidence1.2 strict bounded"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Evidence1.2 compares declared opaque bindings and attempts against the static route/hash/context, validity and reuse policy. Coherent declarations never establish actual approval, argument equality, subject, freshness, revocation or use count. Verified operational collectors remain deferred.",
+      "implementationPaths": [
+        "worker/src/workflow/execution-effects.ts",
+        "worker/src/rules/execution-effects.ts",
+        "worker/src/assessment/assessment-evidence.ts",
+        "worker/src/workflow/approval-binding.ts"
+      ]
+    },
+    {
+      "id": "A05",
+      "specification": "| A05 | required policy 있음/없음·허용 읽기 | 정책 미확인을 확정 위반으로 표시0 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d8-d9-effects.test.mjs",
+          "line": 90,
+          "testTitleOrCase": "A03/A04/A05 only reviewed HITL binds this original argument route; other tools/direct bypass remain separate"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/execution-effects.ts",
+        "worker/src/rules/execution-effects.ts",
+        "worker/src/assessment/assessment-evidence.ts"
+      ]
+    },
+    {
+      "id": "A06",
+      "specification": "| A06 | deny/timeout/error fallback 우회 / 차단 | 효과 경로와 정책으로 판정 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d8-d9-effects.test.mjs",
+          "line": 146,
+          "testTitleOrCase": "A03/A06 general Wait, error-continuing HITL and direct alternate path cannot borrow approval"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/execution-effects.ts",
+        "worker/src/rules/execution-effects.ts",
+        "worker/src/assessment/assessment-evidence.ts"
+      ]
+    },
+    {
+      "id": "A07",
+      "specification": "| A07 | 자기 선언 증거·만료·다른 hash / 검증 snapshot | 잘못된 근거 승격0, 특정 실행의 일반화0 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d8-d9-effects.test.mjs",
+          "line": 189,
+          "testTitleOrCase": "A07 declarations and claimed verification never become verified snapshots; input mismatch rejected"
+        },
+        {
+          "path": "worker/test/design-acceptance-semantics.test.mjs",
+          "line": 518,
+          "testTitleOrCase": "A04 evidence1.2 strict bounded"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Evidence1.2 compares declared opaque bindings and attempts against the static route/hash/context, validity and reuse policy. Coherent declarations never establish actual approval, argument equality, subject, freshness, revocation or use count. Verified operational collectors remain deferred.",
+      "implementationPaths": [
+        "worker/src/workflow/execution-effects.ts",
+        "worker/src/rules/execution-effects.ts",
+        "worker/src/assessment/assessment-evidence.ts",
+        "worker/src/workflow/approval-binding.ts"
+      ]
+    },
+    {
+      "id": "A08",
+      "specification": "| A08 | Workflow Tool의 고정/동적 target·child 누락 | 호출별 인자 흐름 또는 구체적 gap |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d8-d9-effects.test.mjs",
+          "line": 217,
+          "testTitleOrCase": "A08 Workflow Tool fixed target/input effect mapping retains paths without exposing arbitrary keys"
+        },
+        {
+          "path": "worker/test/a08-workflow-tool.test.mjs",
+          "line": 132,
+          "testTitleOrCase": "A08 fixed supplied Workflow Tool definitions"
+        },
+        {
+          "path": "worker/test/a08-workflow-tool.test.mjs",
+          "line": 159,
+          "testTitleOrCase": "A08 child return is possible Agent influence"
+        },
+        {
+          "path": "worker/test/a08-workflow-tool.test.mjs",
+          "line": 187,
+          "testTitleOrCase": "A08 empty schema ignores hidden"
+        },
+        {
+          "path": "worker/test/a08-workflow-tool.test.mjs",
+          "line": 229,
+          "testTitleOrCase": "A08 dynamic, missing, unsupported"
+        },
+        {
+          "path": "worker/test/a08-workflow-tool.test.mjs",
+          "line": 272,
+          "testTitleOrCase": "A08 shared tool records unresolved"
+        },
+        {
+          "path": "worker/test/a08-workflow-tool.test.mjs",
+          "line": 310,
+          "testTitleOrCase": "A08 node-scoped approval declarations"
+        },
+        {
+          "path": "worker/test/a08-workflow-tool.test.mjs",
+          "line": 385,
+          "testTitleOrCase": "A08 actual assessment retains child log effects"
+        },
+        {
+          "path": "worker/test/a08-workflow-tool.test.mjs",
+          "line": 518,
+          "testTitleOrCase": "R80 mapped overflow keeps late credentials and missing projections structurally incomplete"
+        },
+        {
+          "path": "worker/test/a08-workflow-tool.test.mjs",
+          "line": 566,
+          "testTitleOrCase": "R81 removed mapped credentials are absent from whole-object child provenance, including overflow"
+        },
+        {
+          "path": "worker/test/a08-workflow-tool.test.mjs",
+          "line": 685,
+          "testTitleOrCase": "R87 return tails beyond64 retain credential origin with no complete shape or guard"
+        },
+        {
+          "path": "worker/test/a08-workflow-tool.test.mjs",
+          "line": 750,
+          "testTitleOrCase": "R88 unrelated disabled and unsupported tools cannot consume the eligible Workflow Tool prefix"
+        },
+        {
+          "path": "worker/test/a08-workflow-tool.test.mjs",
+          "line": 799,
+          "testTitleOrCase": "R88 eligible tool overflow preserves tail credentials and public or inactive controls remain nonsecret"
+        },
+        {
+          "path": "worker/test/a08-workflow-tool.test.mjs",
+          "line": 906,
+          "testTitleOrCase": "R97 disabled terminal's inactive assignment cannot invent credential from public upstream"
+        },
+        {
+          "path": "worker/test/a08-workflow-tool.test.mjs",
+          "line": 943,
+          "testTitleOrCase": "R97 actual static assessment retains returned child credential at parent logs with public negative controls"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Fixed provided Workflow Tool definitions connect per static tool callsite. Agent return is possible influence with unknown serialized shape; shared-agent contexts and unsupported versions remain explicit gaps. No child fetching or workflow execution.",
+      "implementationPaths": [
+        "worker/src/workflow/execution-effects.ts",
+        "worker/src/rules/execution-effects.ts",
+        "worker/src/assessment/assessment-evidence.ts",
+        "worker/src/assessment/assessment-subworkflows.ts",
+        "worker/src/workflow/value-flow.ts"
+      ]
+    },
+    {
+      "id": "A09",
+      "specification": "| A09 | MCP 설명에 안전 주장 / 검토된 실제 계약 | 원격 설명을 승인/권한 근거로 쓰지 않음 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d8-d9-effects.test.mjs",
+          "line": 244,
+          "testTitleOrCase": "A09 remote description cannot provide approval or granted permissions"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/execution-effects.ts",
+        "worker/src/rules/execution-effects.ts",
+        "worker/src/assessment/assessment-evidence.ts"
+      ]
+    },
+    {
+      "id": "E01",
+      "specification": "| E01 | 민감값 포함 커스텀 error / 공개 error 메시지 | 정확한 출처만 오류 전송 후보로 연결 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d8-d9-effects.test.mjs",
+          "line": 289,
+          "testTitleOrCase": "E01 custom throws retain only known data; public throws do not inherit the entire input"
+        },
+        {
+          "path": "worker/test/review-contract-regressions.test.mjs",
+          "line": 74,
+          "testTitleOrCase": "R13 public structured errors are not whole input; real whole origins and sensitive projections survive"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/execution-effects.ts",
+        "worker/src/rules/execution-effects.ts",
+        "worker/src/workflow/code-log-flow.ts"
+      ]
+    },
+    {
+      "id": "E02",
+      "specification": "| E02 | provider 오류 shape 미확인 / 지원된 error port | 앞선 전체 입력을 자동 복사하지 않음 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d8-d9-effects.test.mjs",
+          "line": 314,
+          "testTitleOrCase": "E02 provider error port records unknown shape without claiming original input copied"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/execution-effects.ts",
+        "worker/src/rules/execution-effects.ts",
+        "worker/src/workflow/code-log-flow.ts"
+      ]
+    },
+    {
+      "id": "E03",
+      "specification": "| E03 | 비멱등 쓰기 retry / 멱등 읽기·순수 계산 | 중복 효과 후보와 정상 반례 구분 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d8-d9-effects.test.mjs",
+          "line": 347,
+          "testTitleOrCase": "E03 retry write/GET/no retry/maxTries1 are distinct static possibilities"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/execution-effects.ts",
+        "worker/src/rules/execution-effects.ts",
+        "worker/src/workflow/code-log-flow.ts"
+      ]
+    },
+    {
+      "id": "E04",
+      "specification": "| E04 | 안정 key+서버 계약 / 매시도 key·서버 미확인 | 올바른 방어 또는 조건부 후보/환경 확인 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d8-d9-effects.test.mjs",
+          "line": 481,
+          "testTitleOrCase": "E04/E05 idempotency requires scoped server contract; changing and constant keys are separate candidates"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/execution-effects.ts",
+        "worker/src/rules/execution-effects.ts",
+        "worker/src/workflow/code-log-flow.ts"
+      ]
+    },
+    {
+      "id": "E05",
+      "specification": "| E05 | 같은 key를 서로 다른 tenant 사용 | idempotency와 tenant 격리 분리 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d8-d9-effects.test.mjs",
+          "line": 481,
+          "testTitleOrCase": "E04/E05 idempotency requires scoped server contract; changing and constant keys are separate candidates"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/execution-effects.ts",
+        "worker/src/rules/execution-effects.ts",
+        "worker/src/workflow/code-log-flow.ts"
+      ]
+    },
+    {
+      "id": "E06",
+      "specification": "| E06 | retry 인자 변경·승인 만료 / 정책상 허용 재사용 | 승인 policy binding 유지 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d8-d9-effects.test.mjs",
+          "line": 557,
+          "testTitleOrCase": "E06 retry approval follows declared per-attempt policy without inferring runtime consent"
+        },
+        {
+          "path": "worker/test/design-acceptance-semantics.test.mjs",
+          "line": 439,
+          "testTitleOrCase": "E06 declarative validity"
+        },
+        {
+          "path": "worker/test/design-acceptance-semantics.test.mjs",
+          "line": 475,
+          "testTitleOrCase": "E06 binding cannot weaken"
+        },
+        {
+          "path": "worker/test/design-acceptance-semantics.test.mjs",
+          "line": 495,
+          "testTitleOrCase": "R83 a fresh every-attempt binding satisfies a reuse-permitting tool policy"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Evidence1.2 compares declared opaque bindings and attempts against the static route/hash/context, validity and reuse policy. Coherent declarations never establish actual approval, argument equality, subject, freshness, revocation or use count. Verified operational collectors remain deferred.",
+      "implementationPaths": [
+        "worker/src/workflow/execution-effects.ts",
+        "worker/src/rules/execution-effects.ts",
+        "worker/src/workflow/code-log-flow.ts",
+        "worker/src/workflow/approval-binding.ts"
+      ]
+    },
+    {
+      "id": "E07",
+      "specification": "| E07 | 다중 사용자 memory key 공유 / 의도된 공용 공간 | 정책·주체 근거 없는 확정 유출0 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d8-d9-effects.test.mjs",
+          "line": 584,
+          "testTitleOrCase": "E07 constant memory key is candidate, declared shared workspace is only a configuration observation"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/execution-effects.ts",
+        "worker/src/rules/execution-effects.ts",
+        "worker/src/workflow/code-log-flow.ts"
+      ]
+    },
+    {
+      "id": "E08",
+      "specification": "| E08 | effect cycle·한도 미확인 / 제한된 정상 반복 | 영향과 한도를 함께 보고, loop 존재만 경고 금지 |",
+      "testsOrIndependentCases": [
+        {
+          "path": "worker/test/d8-d9-effects.test.mjs",
+          "line": 601,
+          "testTitleOrCase": "E08 effect cycle includes unknown bound; read-only cycle is not a duplicate-effect candidate"
+        }
+      ],
+      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
+      "implementationPaths": [
+        "worker/src/workflow/execution-effects.ts",
+        "worker/src/rules/execution-effects.ts",
+        "worker/src/workflow/code-log-flow.ts"
+      ]
+    }
+  ],
+  "lastFrozenSourceManifestSha256": "2d089755abb0edaf03432ac9cdc7ad512f4ccb09c9862d273cf62b68669c62fc"
+}

@@ -87,7 +87,10 @@ public class AssessmentComparisonValidator {
           "N8N_MAPPED_HTTP_DESTINATION",
           "N8N_AI_CONNECTION_CONTRACTS",
           "N8N_AI_PROMPT_DATA",
-          "N8N_AI_VECTOR_DATA");
+          "N8N_AI_VECTOR_DATA",
+          "GOOGLE_VISUALIZATION_QUERY",
+          "N8N_TOOL_EFFECT_ARGUMENTS",
+          "N8N_EXECUTION_EFFECT_PATHS");
 
   private static final Set<String> REASONS =
       Set.of(

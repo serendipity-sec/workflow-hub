@@ -1,3 +1,5 @@
+import { buildValueFlow } from "../workflow/value-flow.js";
+import { parameterTemplate } from "../workflow/parameter-template.js";
 import { parse } from "acorn";
 import { parseReference } from "../workflow/n8n.js";
 import type { NormalizedNode } from "../workflow/n8n.js";
@@ -403,7 +405,15 @@ function commandContent(
     "configuration",
     ["runtime_account_permissions_unverified"],
   );
-  if (!command.startsWith("=")) return;
+  const template = parameterTemplate(command);
+  if (!template.holes.length && !template.malformed) return;
+  const resolved = buildValueFlow(context).resolve(node.key, command);
+  if (
+    !template.malformed &&
+    resolved.status === "resolved" &&
+    typeof resolved.constant === "string"
+  )
+    return;
   const source = immediateWebhookReference(context, node, command);
   if (source) {
     scope.finding(
@@ -555,6 +565,7 @@ export function inspectJavaScript(source: string): Set<string> {
 
 function executableContent(context: Context): RuleResult {
   const rule = makeRule("N8N_EXECUTABLE_CONTENT", "code_execution");
+  rule.profileVersion = "1.1.0";
   for (const node of context.nodes) {
     if (
       ![

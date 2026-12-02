@@ -2,7 +2,9 @@
 
 > 상태: [#39](https://github.com/serendipity-sec/workflow-hub/issues/39)에서 합의하고 [#57](https://github.com/serendipity-sec/workflow-hub/issues/57)에서 백엔드 HTTP API·DB(V9)·워커 내부 API·임대 회수를 구현하고, [#62](https://github.com/serendipity-sec/workflow-hub/issues/62)에서 등록 시 자동 검사·검사 미수행(`skipped`, V10)·결과 최신 여부(`freshness`)를 추가했으며, [#63](https://github.com/serendipity-sec/workflow-hub/issues/63)에서 두 버전의 보안 변화를 비교하는 백엔드 API·DB(V11)·워커 비교 내부 API를 추가했고(9절), [#67](https://github.com/serendipity-sec/workflow-hub/issues/67)에서 소유자 수동 보안 검사 취소 API(5.6절)를 추가한 공통 API 계약.
 >
-> 구현된 HTTP API의 단일 기준은 백엔드 컨트롤러의 OpenAPI 어노테이션(`/swagger-ui.html`, `/v3/api-docs`)이며 본 문서를 함께 동기화한다. 실제 AWS SQS/S3/Lambda 연동, 프론트엔드 검사·취소·비교 화면, 워커 Lambda 어댑터, 온디맨드 LLM 설명 생성 API, 워커의 비교 작업 처리(SQS 소비·`compareAssessment()` 실행·결과 제출)와 비교 수동 취소는 별도 후속 이슈에서 진행한다.
+> 구현된 HTTP API의 단일 기준은 백엔드 컨트롤러의 OpenAPI 어노테이션(`/swagger-ui.html`, `/v3/api-docs`)이며 본 문서를 함께 동기화한다. 실제 AWS SQS/S3/Lambda 연동, 프론트엔드 검사·취소·비교 화면, 워커 Lambda의 팀 배포 검증, 온디맨드 LLM 설명 생성 API, 워커 비교 작업의 실제 AWS 연결과 비교 수동 취소는 별도 후속 이슈에서 진행한다.
+
+로컬 Lambda SQS 어댑터와 배포 준비 파일은 [워커 실행 계약](../worker/docs/lambda-adapter.md) 및 [배포 절차](../worker/deploy/README.md)에 있다. OpenRouter 보조 검사는 이번 배포 범위에서 보류한다. 이 코드는 실제 AWS 배포·VPC·SQS 연결 완료를 의미하지 않는다.
 
 ## 1. 목적과 범위
 

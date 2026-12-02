@@ -1,0 +1,265 @@
+import type { Context } from "../workflow/static-context.js";
+import { isObject } from "../workflow/static-context.js";
+import type { ValueFlow } from "../workflow/value-flow.js";
+import { buildValueFlow } from "../workflow/value-flow.js";
+import { reviewedHttpVersions } from "../workflow/field-semantics.js";
+import { parameterTemplate } from "../workflow/parameter-template.js";
+import { parseExpressionAt } from "acorn";
+import {
+  locationFor,
+  stableId,
+  type RuleResult,
+} from "../contracts/static-contract.js";
+
+/** Closed finite alternatives cannot carry arbitrary runtime query syntax.
+ * Tests/conditions may depend on input, but every returned branch is a literal.
+ * Dates are supported only when an exact global Date normalization emits ISO
+ * YYYY-MM-DD inside a Visualization date literal; arbitrary formatters are gaps. */
+function boundedQueryValues(text: string): boolean {
+  const p = parameterTemplate(text);
+  if (p.malformed || !p.holes.length || p.holes.length > 128) return false;
+  return p.holes.every((h) => {
+    try {
+      const root = parseExpressionAt(h.expression.slice(2, -2), 0, {
+        ecmaVersion: "latest",
+      });
+      let budget = 64;
+      const finite = (raw: unknown): boolean => {
+        if (--budget < 0 || !isObject(raw)) return false;
+        if (raw.type === "Literal")
+          return (
+            typeof raw.value === "string" ||
+            typeof raw.value === "boolean" ||
+            (typeof raw.value === "number" && Number.isFinite(raw.value))
+          );
+        if (raw.type === "ConditionalExpression")
+          return finite(raw.consequent) && finite(raw.alternate);
+        if (raw.type === "BinaryExpression" && raw.operator === "+")
+          return finite(raw.left) && finite(raw.right);
+        return false;
+      };
+      if (finite(root)) return true;
+      const source = h.expression.slice(2, -2).trim();
+      return (
+        /\bdate\s*['"]$/.test(p.text.slice(0, h.offset)) &&
+        /^['"]/.test(p.text.slice(h.end)) &&
+        /^new Date\(\$json(?:\.[A-Za-z_$][\w$]*)+\)\.toISOString\(\)\.slice\(0,\s*10\)$/.test(
+          source,
+        )
+      );
+    } catch {
+      return false;
+    }
+  });
+}
+
+/** Google Visualization 0.7 is not SQL; URL encoding is transport, not a guard. */
+export function analyzeQueryLanguage(
+  context: Context,
+  flow: ValueFlow = buildValueFlow(context),
+): RuleResult[] {
+  const result: RuleResult = {
+    ruleId: "GOOGLE_VISUALIZATION_QUERY",
+    category: "sql",
+    profileVersion: "1.0.0",
+    coverage: [],
+    findings: [],
+    diagnostics: [],
+  };
+  for (const node of context.nodes) {
+    if (node.disabled || node.type !== "n8n-nodes-base.httpRequest") continue;
+    const p = node.parameters;
+    const url = typeof p.url === "string" ? p.url : "";
+    const urlTemplate = parameterTemplate(url);
+    let masked = urlTemplate.text;
+    for (const hole of [...urlTemplate.holes].reverse())
+      masked =
+        masked.slice(0, hole.offset) + "N8N_DYNAMIC" + masked.slice(hole.end);
+    let endpoint: URL | undefined;
+    try {
+      endpoint = new URL(masked);
+    } catch {
+      /* Dynamic endpoint remains unresolved. */
+    }
+    const fields: { pointer: string; value: string }[] = [];
+    // Pinned HTTP V3 execute() defaults sendQuery=false and specifyQuery=keypair.
+    // Saved inactive collections do not become transmitted query parameters.
+    const sendValue =
+      p.sendQuery === undefined
+        ? false
+        : typeof p.sendQuery === "boolean"
+          ? p.sendQuery
+          : typeof p.sendQuery === "string" && p.sendQuery.startsWith("=")
+            ? flow.resolve(node.key, p.sendQuery).constant
+            : undefined;
+    const modeValue =
+      p.specifyQuery === undefined
+        ? "keypair"
+        : typeof p.specifyQuery === "string" && !p.specifyQuery.startsWith("=")
+          ? p.specifyQuery
+          : typeof p.specifyQuery === "string"
+            ? flow.resolve(node.key, p.specifyQuery).constant
+            : undefined;
+    const sendKnown = typeof sendValue === "boolean";
+    const modeKnown = modeValue === "keypair" || modeValue === "json";
+    const dynamicJson =
+      sendValue !== false &&
+      modeValue === "json" &&
+      typeof p.jsonQuery === "string" &&
+      p.jsonQuery.startsWith("=") &&
+      typeof flow.resolve(node.key, p.jsonQuery).constant !== "string";
+    if (
+      sendValue !== false &&
+      (modeValue === "keypair" || !modeKnown) &&
+      isObject(p.queryParameters) &&
+      Array.isArray(p.queryParameters.parameters)
+    ) {
+      p.queryParameters.parameters.forEach((entry, index) => {
+        if (
+          isObject(entry) &&
+          entry.name === "tq" &&
+          typeof entry.value === "string"
+        )
+          fields.push({
+            pointer: `/parameters/queryParameters/parameters/${index}/value`,
+            value: entry.value,
+          });
+      });
+    }
+    // Isolate the raw URL parameter before one decoding pass; never decode twice.
+    const rawQuery = /(?:\?|&)tq=([^&#]*)/.exec(urlTemplate.text)?.[1];
+    if (rawQuery !== undefined) {
+      try {
+        fields.push({
+          pointer: "/parameters/url",
+          value:
+            (url.startsWith("=") ? "=" : "") +
+            decodeURIComponent(rawQuery.replace(/\+/g, " ")),
+        });
+      } catch {
+        fields.push({
+          pointer: "/parameters/url",
+          value: "={{ malformed_tq_encoding }}",
+        });
+      }
+    }
+    if (!fields.length && !dynamicJson) continue;
+    const diagnosticIds: string[] = [];
+    const findingIds: string[] = [];
+    const diag = (code: string) => {
+      const location = locationFor(node, "/parameters");
+      const id = stableId(result.ruleId, location, code);
+      if (!result.diagnostics.some((d) => d.id === id))
+        result.diagnostics.push({ id, code, location });
+      if (!diagnosticIds.includes(id)) diagnosticIds.push(id);
+    };
+    const fixedEndpoint =
+      endpoint?.protocol === "https:" &&
+      endpoint.hostname === "docs.google.com" &&
+      /^\/(?:a\/[^/]+\/)?spreadsheets\/d\/[^/]+\/gviz\/tq\/?$/.test(
+        endpoint.pathname,
+      );
+    if (!sendKnown || (sendValue !== false && !modeKnown))
+      diag("query_language_query_activation_unresolved");
+    if (dynamicJson) diag("query_language_json_mapping_unresolved");
+    if (!reviewedHttpVersions.includes(node.typeVersion))
+      diag("query_language_node_version_unresolved");
+    if (!fixedEndpoint) {
+      diag("query_language_endpoint_unresolved");
+    } else
+      for (const field of fields.slice(0, 128)) {
+        const parsed = parameterTemplate(field.value);
+        const value = flow.resolve(node.key, field.value);
+        if (parsed.malformed) diag("query_language_context_unresolved");
+        if (value.status !== "resolved")
+          diag("query_language_provenance_unresolved");
+        // Constants (including a finite branch resolved to one literal) cannot be
+        // structurally influenced by runtime input. No generic SQL guard applies.
+        if (typeof value.constant === "string" && value.status === "resolved")
+          continue;
+        if (boundedQueryValues(field.value)) continue;
+        if (!parsed.holes.length && !field.value.startsWith("=")) continue;
+        const location = locationFor(node, field.pointer);
+        const code = "query_language_input_candidate";
+        const id = stableId(result.ruleId, location, code);
+        const extra = value.transforms.some(
+          (t) => t.kind === "url_component_encoding",
+        )
+          ? ["query_url_encoding_is_not_protection"]
+          : [];
+        const evidence = [
+          { code, location },
+          ...extra.map((code) => ({ code, location })),
+        ];
+        for (const origin of value.origins.slice(0, 8)) {
+          const source = context.nodeByKey.get(origin.nodeKey);
+          if (source)
+            evidence.push({
+              code: "declared_value_origin",
+              location: locationFor(source),
+            });
+        }
+        if (!result.findings.some((f) => f.id === id))
+          result.findings.push({
+            id,
+            ruleId: result.ruleId,
+            category: "sql",
+            severity: "medium",
+            claim: "candidate",
+            location,
+            evidence,
+            assumptions: [
+              "static_definition_only",
+              "google_query_language_not_database_sql",
+              "execution_and_sheet_access_unverified",
+            ],
+            remediation: {
+              code: "restrict_query_structure",
+              checks: [
+                "use_fixed_query_structure",
+                "validate_allowed_values_for_query_context",
+                "rescan_changed_file",
+              ],
+            },
+          });
+        if (!findingIds.includes(id)) findingIds.push(id);
+      }
+    if (fields.length > 128) diag("query_language_field_limit");
+    result.coverage.push({
+      location: locationFor(node),
+      status: diagnosticIds.length ? "partial" : "checked",
+      findingIds,
+      diagnosticIds,
+    });
+  }
+  if (!result.coverage.length)
+    result.coverage.push({
+      location: { nodeKey: null, pointer: "" },
+      status: "not_applicable",
+      findingIds: [],
+      diagnosticIds: [],
+    });
+  // Several individually bounded nodes can still exceed the shared rule schema.
+  // Keep known candidates and explicitly mark the truncated scope as partial.
+  if (result.findings.length > 240 || result.diagnostics.length > 240) {
+    result.findings = result.findings.slice(0, 240);
+    result.diagnostics = result.diagnostics.slice(0, 240);
+    const location = { nodeKey: null, pointer: "" };
+    const code = "query_language_field_limit";
+    const id = stableId(result.ruleId, location, code);
+    result.diagnostics.push({ id, code, location });
+    const findingIds = new Set(result.findings.map((finding) => finding.id));
+    const diagnosticIds = new Set(
+      result.diagnostics.map((diagnostic) => diagnostic.id),
+    );
+    for (const scope of result.coverage) {
+      scope.findingIds = scope.findingIds.filter((key) => findingIds.has(key));
+      scope.diagnosticIds = scope.diagnosticIds.filter((key) =>
+        diagnosticIds.has(key),
+      );
+      scope.diagnosticIds.push(id);
+      scope.status = "partial";
+    }
+  }
+  return [result];
+}

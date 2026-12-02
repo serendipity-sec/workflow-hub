@@ -14,6 +14,40 @@ const text = z.string().min(1).max(2048);
 const version = z.string().min(1).max(128);
 const timestamp = z.iso.datetime();
 const sourceId = opaque;
+// These describe supplied claims, never trusted runtime approval receipts.
+const declaredApprovalScope = {
+  inputSha256: hash,
+  agentNodeKey: hash,
+  toolNodeKey: hash,
+  operation: opaque,
+  callContextRef: opaque,
+  logicalOperationRef: opaque,
+  argumentRef: opaque,
+  subjectRef: opaque.optional(),
+  policyRef: opaque,
+};
+export const declaredApprovalBindingSchema = z
+  .strictObject({
+    id: opaque,
+    sourceId,
+    ...declaredApprovalScope,
+    decision: z.enum(["approved", "denied"]),
+    issuedAt: timestamp,
+    expiresAt: timestamp,
+    maxUses: z.number().int().min(1).max(1_000_000),
+    retryApproval: z.enum(["same_arguments", "every_attempt"]),
+  })
+  .refine((value) => Date.parse(value.issuedAt) < Date.parse(value.expiresAt), {
+    message: "Approval validity interval must be ordered",
+  });
+export const declaredApprovalAttemptSchema = z.strictObject({
+  id: opaque,
+  sourceId,
+  bindingId: opaque,
+  ...declaredApprovalScope,
+  attemptedAt: timestamp,
+  useIndex: z.number().int().min(1).max(1_000_000),
+});
 const packageName = z
   .string()
   .max(214)
@@ -163,170 +197,220 @@ export const osvDocumentSchema = z.object({
     .max(32),
 });
 
-export const assessmentEvidenceSchema = z.strictObject({
-  schemaVersion: z.literal("1.0.0"),
-  inputSha256: hash,
-  sources: z.array(evidenceSourceSchema).max(64).default([]),
-  provenance: z
-    .strictObject({
-      sourceId,
-      platform: z.string().min(1).max(128),
-      sourceUrl: publicUrl,
-      templateId: z.string().min(1).max(256).optional(),
-      commit: z
-        .string()
-        .regex(/^[0-9a-f]{40,64}$/)
-        .optional(),
-      collectedAt: timestamp,
-      license: z
-        .strictObject({
-          identifier: z.string().min(1).max(128),
-          redistribution: z.enum(["allowed", "restricted", "unknown"]),
-          evidenceUrl: publicUrl,
-        })
-        .optional(),
-    })
-    .optional(),
-  policy: assessmentPolicySchema.optional(),
-  runtime: z
-    .strictObject({
-      sourceId,
-      environmentId: opaque,
-      n8nVersion: version,
-      credentialScopes: z
-        .array(
-          z.strictObject({
-            nodeKey: hash,
-            scopes: z.array(z.string().min(1).max(128)).max(64),
-            sourceId,
-          }),
-        )
-        .max(64)
-        .default([]),
-      networkControls: z
-        .array(
-          z.strictObject({
-            kind: z.enum([
-              "private_egress_block",
-              "redirect_validation",
-              "dns_validation",
-            ]),
-            enabled: z.boolean(),
-            sourceId,
-          }),
-        )
-        .max(3)
-        .default([]),
-      upstreamAuthentication: z
-        .array(
-          z.strictObject({
-            nodeKey: hash,
-            kind: z.enum(["none", "basic", "header", "jwt", "mtls"]),
-            enforced: z.boolean(),
-            sourceId,
-          }),
-        )
-        .max(64)
-        .default([]),
-    })
-    .optional(),
-  packages: z
-    .array(
-      z.strictObject({
-        name: packageName,
-        version,
-        nodeKeys: z.array(hash).max(64).default([]),
-        integrity: hash.optional(),
+export const assessmentEvidenceSchema = z
+  .strictObject({
+    schemaVersion: z.enum(["1.0.0", "1.1.0", "1.2.0"]),
+    inputSha256: hash,
+    sources: z.array(evidenceSourceSchema).max(64).default([]),
+    provenance: z
+      .strictObject({
         sourceId,
-      }),
-    )
-    .max(64)
-    .default([]),
-  advisories: z
-    .array(z.strictObject({ sourceId, document: osvDocumentSchema }))
-    .max(128)
-    .default([]),
-  subworkflows: z
-    .array(
-      z.strictObject({
-        parentInputSha256: hash,
-        callerNodeKey: hash,
-        reference: text,
-        inputSha256: hash,
-        content: z.string().min(1).max(evidenceLimits.subworkflowBytes),
-        workflowVersionId: opaque,
+        platform: z.string().min(1).max(128),
+        sourceUrl: publicUrl,
+        templateId: z.string().min(1).max(256).optional(),
+        commit: z
+          .string()
+          .regex(/^[0-9a-f]{40,64}$/)
+          .optional(),
+        collectedAt: timestamp,
+        license: z
+          .strictObject({
+            identifier: z.string().min(1).max(128),
+            redistribution: z.enum(["allowed", "restricted", "unknown"]),
+            evidenceUrl: publicUrl,
+          })
+          .optional(),
+      })
+      .optional(),
+    policy: assessmentPolicySchema.optional(),
+    runtime: z
+      .strictObject({
         sourceId,
-      }),
-    )
-    .max(evidenceLimits.subworkflows)
-    .default([]),
-  classifications: z
-    .array(
-      z.strictObject({
-        nodeKey: hash,
-        field: z.string().max(256),
-        dataClass: dataClassSchema,
-        sourceId,
-      }),
-    )
-    .max(256)
-    .default([]),
-  aiApprovals: z
-    .array(
-      z.strictObject({
-        nodeKey: hash,
-        required: z.boolean(),
-        toolNodeKeys: z.array(hash).max(64),
-        sourceId,
-      }),
-    )
-    .max(64)
-    .default([]),
-  syntheticReceipts: z
-    .array(
-      z.strictObject({
-        inputSha256: hash,
         environmentId: opaque,
-        sourceId,
-        recordedAt: timestamp,
-        cases: z
+        n8nVersion: version,
+        credentialScopes: z
           .array(
             z.strictObject({
-              caseId: opaque,
-              attackBlocked: z.boolean(),
-              normalBehaviorPreserved: z.boolean(),
+              nodeKey: hash,
+              scopes: z.array(z.string().min(1).max(128)).max(64),
+              sourceId,
             }),
           )
-          .min(1)
-          .max(32),
-      }),
-    )
-    .max(16)
-    .default([]),
-  publicationReview: z
-    .strictObject({
-      inputSha256: hash,
-      sourceId,
-      reviewId: opaque,
-      reviewerId: opaque,
-      status: z.enum(["approved", "rejected", "pending"]),
-      recordedAt: timestamp,
-      expiresAt: timestamp,
-      scopes: z
-        .array(
-          z.enum([
-            "secrets",
-            "pii",
-            "internal_addresses",
-            "account_references",
-          ]),
-        )
-        .max(4),
-      policyId: opaque,
-      policyVersion: version,
-    })
-    .optional(),
-});
+          .max(64)
+          .default([]),
+        networkControls: z
+          .array(
+            z.strictObject({
+              kind: z.enum([
+                "private_egress_block",
+                "redirect_validation",
+                "dns_validation",
+              ]),
+              enabled: z.boolean(),
+              sourceId,
+            }),
+          )
+          .max(3)
+          .default([]),
+        upstreamAuthentication: z
+          .array(
+            z.strictObject({
+              nodeKey: hash,
+              kind: z.enum(["none", "basic", "header", "jwt", "mtls"]),
+              enforced: z.boolean(),
+              sourceId,
+            }),
+          )
+          .max(64)
+          .default([]),
+      })
+      .optional(),
+    packages: z
+      .array(
+        z.strictObject({
+          name: packageName,
+          version,
+          nodeKeys: z.array(hash).max(64).default([]),
+          integrity: hash.optional(),
+          sourceId,
+        }),
+      )
+      .max(64)
+      .default([]),
+    advisories: z
+      .array(z.strictObject({ sourceId, document: osvDocumentSchema }))
+      .max(128)
+      .default([]),
+    subworkflows: z
+      .array(
+        z.strictObject({
+          parentInputSha256: hash,
+          callerNodeKey: hash,
+          reference: text,
+          inputSha256: hash,
+          content: z.string().min(1).max(evidenceLimits.subworkflowBytes),
+          workflowVersionId: opaque,
+          sourceId,
+        }),
+      )
+      .max(evidenceLimits.subworkflows)
+      .default([]),
+    classifications: z
+      .array(
+        z.strictObject({
+          nodeKey: hash,
+          field: z.string().max(256),
+          dataClass: dataClassSchema,
+          sourceId,
+        }),
+      )
+      .max(256)
+      .default([]),
+    aiApprovals: z
+      .array(
+        z.strictObject({
+          nodeKey: hash,
+          required: z.boolean(),
+          toolNodeKeys: z.array(hash).max(64),
+          sourceId,
+        }),
+      )
+      .max(64)
+      .default([]),
+    // Separate policy input: declarations never become verified runtime evidence.
+    declaredApprovalBindings: z
+      .array(declaredApprovalBindingSchema)
+      .max(64)
+      .optional(),
+    declaredApprovalAttempts: z
+      .array(declaredApprovalAttemptSchema)
+      .max(64)
+      .optional(),
+    effectPolicies: z
+      .array(
+        z.strictObject({
+          nodeKey: hash,
+          sourceId,
+          requireApproval: z.boolean().optional(),
+          retryApproval: z
+            .enum(["every_attempt", "same_arguments", "unspecified"])
+            .optional(),
+          sessionScope: z
+            .enum(["shared", "per_subject", "unspecified"])
+            .optional(),
+          requiredCapabilities: z.array(opaque).max(32).default([]),
+          grantedCapabilities: z.array(opaque).max(32).default([]),
+          idempotency: z
+            .strictObject({
+              headerName: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
+              scope: z
+                .array(z.enum(["tenant", "destination", "operation"]))
+                .max(3),
+              serverContract: z.literal("declared"),
+            })
+            .optional(),
+        }),
+      )
+      .max(64)
+      .optional(),
+    syntheticReceipts: z
+      .array(
+        z.strictObject({
+          inputSha256: hash,
+          environmentId: opaque,
+          sourceId,
+          recordedAt: timestamp,
+          cases: z
+            .array(
+              z.strictObject({
+                caseId: opaque,
+                attackBlocked: z.boolean(),
+                normalBehaviorPreserved: z.boolean(),
+              }),
+            )
+            .min(1)
+            .max(32),
+        }),
+      )
+      .max(16)
+      .default([]),
+    publicationReview: z
+      .strictObject({
+        inputSha256: hash,
+        sourceId,
+        reviewId: opaque,
+        reviewerId: opaque,
+        status: z.enum(["approved", "rejected", "pending"]),
+        recordedAt: timestamp,
+        expiresAt: timestamp,
+        scopes: z
+          .array(
+            z.enum([
+              "secrets",
+              "pii",
+              "internal_addresses",
+              "account_references",
+            ]),
+          )
+          .max(4),
+        policyId: opaque,
+        policyVersion: version,
+      })
+      .optional(),
+  })
+  .refine(
+    (evidence) =>
+      evidence.schemaVersion !== "1.0.0" ||
+      evidence.effectPolicies === undefined,
+    { message: "Effect policy fields require evidence 1.1.0" },
+  )
+  .refine(
+    (evidence) =>
+      evidence.schemaVersion === "1.2.0" ||
+      (evidence.declaredApprovalBindings === undefined &&
+        evidence.declaredApprovalAttempts === undefined),
+    { message: "Approval binding fields require evidence 1.2.0" },
+  );
 
 export type DataClass = z.infer<typeof dataClassSchema>;
 export type SinkKind = z.infer<typeof sinkSchema>;
@@ -334,6 +418,12 @@ export type EvidenceSource = z.infer<typeof evidenceSourceSchema>;
 export type AssessmentPolicy = z.infer<typeof assessmentPolicySchema>;
 export type DestinationPolicy = z.infer<typeof destinationPolicySchema>;
 export type AssessmentEvidence = z.infer<typeof assessmentEvidenceSchema>;
+export type DeclaredApprovalBinding = z.infer<
+  typeof declaredApprovalBindingSchema
+>;
+export type DeclaredApprovalAttempt = z.infer<
+  typeof declaredApprovalAttemptSchema
+>;
 export type OsvDocument = z.infer<typeof osvDocumentSchema>;
 
 export class AssessmentEvidenceError extends Error {
@@ -416,6 +506,37 @@ export function parseEvidence(
     ),
   );
   unique(evidence.aiApprovals.map(({ nodeKey }) => nodeKey));
+  unique(evidence.effectPolicies?.map(({ nodeKey }) => nodeKey) ?? []);
+  unique(evidence.declaredApprovalBindings?.map(({ id }) => id) ?? []);
+  unique(evidence.declaredApprovalAttempts?.map(({ id }) => id) ?? []);
+  unique(
+    evidence.declaredApprovalAttempts?.map(
+      ({ bindingId, useIndex }) => `${bindingId}:${useIndex}`,
+    ) ?? [],
+  );
+  const bindingIds = new Set(
+    evidence.declaredApprovalBindings?.map(({ id }) => id),
+  );
+  if (
+    evidence.declaredApprovalAttempts?.some(
+      ({ bindingId }) => !bindingIds.has(bindingId),
+    )
+  )
+    throw new AssessmentEvidenceError("invalid_evidence");
+  for (const bindingId of bindingIds) {
+    const attempts = (evidence.declaredApprovalAttempts ?? [])
+      .filter((value) => value.bindingId === bindingId)
+      .sort((a, b) => a.useIndex - b.useIndex);
+    if (
+      attempts.some(
+        (value, index) =>
+          index > 0 &&
+          Date.parse(value.attemptedAt) <
+            Date.parse(attempts[index - 1]!.attemptedAt),
+      )
+    )
+      throw new AssessmentEvidenceError("invalid_evidence");
+  }
   for (const approval of evidence.aiApprovals) unique(approval.toolNodeKeys);
   unique(
     evidence.subworkflows.map(
@@ -461,6 +582,11 @@ export function parseEvidence(
     ...evidence.subworkflows.map(({ sourceId }) => sourceId),
     ...evidence.classifications.map(({ sourceId }) => sourceId),
     ...evidence.aiApprovals.map(({ sourceId }) => sourceId),
+    ...(evidence.effectPolicies?.map(({ sourceId }) => sourceId) ?? []),
+    ...(evidence.declaredApprovalBindings?.map(({ sourceId }) => sourceId) ??
+      []),
+    ...(evidence.declaredApprovalAttempts?.map(({ sourceId }) => sourceId) ??
+      []),
     ...evidence.syntheticReceipts.map(({ sourceId }) => sourceId),
     ...(evidence.policy?.exceptions.map(({ sourceId }) => sourceId) ?? []),
     ...(evidence.runtime?.credentialScopes.map(({ sourceId }) => sourceId) ??

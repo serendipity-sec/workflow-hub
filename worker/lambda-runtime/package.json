@@ -1,0 +1,9 @@
+{
+  "name": "workflow-worker-lambda-runtime",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "aws-lambda-ric": "3.3.0",
+    "workflow-hub-tooling": "file:../.."
+  }
+}

@@ -1,3 +1,11 @@
+import { parameterTemplate } from "./parameter-template.js";
+import { selectItem, guardAppliesToIdentity } from "./item-proofs.js";
+import {
+  transferExtentOf,
+  type ValueIdentity,
+  type ItemContext,
+  type TransferExtent,
+} from "./semantic-contract.js";
 import { createHash } from "node:crypto";
 import { parse, parseExpressionAt } from "acorn";
 import {
@@ -11,6 +19,7 @@ import {
   matchLocalCatalogEffect,
 } from "./node-catalog.js";
 import { preserveValueShape } from "./value-shape.js";
+import { analyzeCodeLogs, type CodeLogResult } from "./code-log-flow.js";
 import type { NormalizedNode } from "./n8n.js";
 import { isObject, stringSelector } from "./static-context.js";
 import type { Context } from "./static-context.js";
@@ -20,6 +29,8 @@ import type { Context } from "./static-context.js";
 export type Sensitivity =
   "secret_candidate" | "pii_candidate" | "public_literal" | "unknown";
 export type Origin = {
+  /** Owning analysis context; node keys alone can collide across files. */
+  contextId?: string;
   nodeKey: string;
   fieldPath: string;
   // Candidate subtree retained by collection selection/reindexing. Never an
@@ -37,7 +48,8 @@ export type Origin = {
     | "credential"
     | "database"
     | "subworkflow"
-    | "node_output";
+    | "node_output"
+    | "model_generated";
 };
 export type TransformEvidence = {
   nodeKey: string;
@@ -54,6 +66,7 @@ export type TransformEvidence = {
   inputValueIds: string[];
 };
 export type GuardEvidence = {
+  identity?: ValueIdentity;
   nodeKey: string;
   outputs: number[];
   kind: "number_type" | "equals_literal" | "not_equals_literal";
@@ -63,6 +76,9 @@ export type GuardEvidence = {
   origins: Origin[];
 };
 export interface AbstractValue {
+  identity?: ValueIdentity;
+  itemContext?: ItemContext;
+  transferExtent?: TransferExtent;
   /** Internal scalar literal evidence; never copy to public reports. */
   constant?: string | number | boolean | null;
   status: "resolved" | "partial" | "unknown";
@@ -99,16 +115,24 @@ export interface SourceAnnotation {
   nodeKey: string;
   fieldPath: string;
   sensitivity: "secret_candidate" | "pii_candidate" | "public_literal";
-  provenance: "operator" | "schema";
+  provenance: "operator" | "schema" | "detector";
 }
 export interface ValueFlowOptions {
   sourceAnnotations?: readonly SourceAnnotation[];
+  callContext?: string;
+  inputBindings?: ReadonlyMap<string, AbstractValue>;
+  resolveSubworkflowOutput?: (nodeKey: string) => AbstractValue | undefined;
+  resolveForeignOrigin?: (
+    origin: Origin,
+    path: string[],
+  ) => AbstractValue | undefined;
 }
 export interface ResolveOptions {
   expressionMode?: "n8n" | "template";
   fieldName?: string;
 }
 export interface ValueFlow {
+  inspectCodeLogs(nodeKey: string, source: string): CodeLogResult;
   resolve(
     nodeKey: string,
     value: unknown,
@@ -117,6 +141,7 @@ export interface ValueFlow {
   /** Internal Code AST text: parsed as one expression, never as an n8n template. */
   resolveExpression(nodeKey: string, expression: string): AbstractValue;
   output(nodeKey: string, fieldPath: string, port?: number): AbstractValue;
+  projectOrigin(origin: Origin, path: string[]): AbstractValue | undefined;
   readonly diagnostics: FlowDiagnostic[];
 }
 
@@ -244,7 +269,49 @@ function guardKey(guard: GuardEvidence): string {
     guard.valueId,
     guard.operator,
     guard.literal,
+    guard.identity,
   ]);
+}
+
+function attachFacts(
+  value: AbstractValue,
+  nodeKey: string,
+  callContext?: string,
+): AbstractValue {
+  // Expose the current scope already used by identity construction. This does
+  // not equate it with first/all/index selectors or assert runtime cardinality.
+  value.itemContext ??= {
+    contextId:
+      value.identity?.itemContextId ??
+      hash(["current", value.origins.map((origin) => origin.nodeKey)]),
+    selector: "current",
+    nodeKey,
+    inputPort: 0,
+    outputPort: 0,
+    runContext: "symbolic_run",
+    callContext: callContext ?? value.identity?.callContextId ?? "root",
+    relation: "one_to_one",
+    parentContextRefs: [],
+    cardinality: "unknown",
+  };
+  value.identity = {
+    valueId: value.valueId,
+    revision: Math.max(value.identity?.revision ?? 0, value.transforms.length),
+    itemContextId:
+      value.itemContext?.contextId ??
+      hash(["current", value.origins.map((origin) => origin.nodeKey)]),
+    branchContextId: hash(
+      value.guards.map((guard) => [guard.nodeKey, guard.outputs]),
+    ),
+    callContextId: callContext ?? value.identity?.callContextId ?? "root",
+  };
+  value.guards = value.guards.map((guard) =>
+    guard.valueId === value.valueId && !guard.identity
+      ? { ...guard, identity: value.identity }
+      : guard,
+  );
+  value.transferExtent = transferExtentOf(value);
+  return value;
 }
 
 function unknownProjection(value: AbstractValue): AbstractValue {
@@ -289,7 +356,10 @@ export function isExternalValue(value: AbstractValue | undefined): boolean {
     !!value &&
     (value.trust === "external" ||
       value.origins.some(
-        (origin) => origin.kind === "webhook" || origin.kind === "subworkflow",
+        (origin) =>
+          origin.kind === "webhook" ||
+          origin.kind === "subworkflow" ||
+          origin.kind === "model_generated",
       ))
   );
 }
@@ -338,7 +408,46 @@ function join(
     ...(code ? [code] : []),
     ...(limited ? ["flow_alternative_limit"] : []),
   ]);
+  // Literal decoration has no item scope. Every other operand must agree;
+  // mixed selections cannot inherit the first operand's item proof.
+  const scoped = values.filter(
+    (value) =>
+      value.itemContext ||
+      value.status !== "resolved" ||
+      value.origins.some((origin) => origin.kind !== "literal"),
+  );
+  const firstContext = scoped[0]?.itemContext;
+  const itemContext: ItemContext | undefined =
+    firstContext &&
+    scoped.every(
+      (value) => value.itemContext?.contextId === firstContext.contextId,
+    )
+      ? structuredClone(firstContext)
+      : scoped.some((value) => value.itemContext)
+        ? {
+            contextId: hash([
+              "joined_item_context",
+              scoped
+                .map((value) => value.itemContext?.contextId ?? value.valueId)
+                .sort(),
+            ]),
+            selector: "unknown",
+            nodeKey,
+            inputPort: 0,
+            outputPort: 0,
+            runContext: "symbolic_run",
+            callContext: firstContext?.callContext ?? "root",
+            relation: "unknown",
+            parentContextRefs: unique(
+              scoped.flatMap((value) =>
+                value.itemContext ? [value.itemContext.contextId] : [],
+              ),
+            ),
+            cardinality: "unknown",
+          }
+        : undefined;
   const result: AbstractValue = {
+    itemContext,
     status: diagnostics.length
       ? origins.length
         ? "partial"
@@ -426,18 +535,210 @@ export function buildValueFlow(
   return new ValueFlowAnalyzer(context, options);
 }
 
+/** Possible model argument at one static callsite, never an observed invocation/value. */
+export function modelGeneratedValue(
+  nodeKey: string,
+  fieldPath: string,
+  callContext: string,
+): AbstractValue {
+  return {
+    status: "unknown",
+    presence: "unknown",
+    origins: [
+      { nodeKey, fieldPath, kind: "model_generated", contextId: callContext },
+    ],
+    sensitivity: "unknown",
+    sensitivityClasses: ["unknown"],
+    sensitivityBasis: ["model_generated_unobserved"],
+    trust: "external",
+    transforms: [],
+    guards: [],
+    paths: [[nodeKey]],
+    fullObject: false,
+    fieldsComplete: false,
+    diagnosticCodes: ["workflow_tool_model_argument_unverified"],
+    valueId: hash(["model_argument_callsite", callContext, nodeKey, fieldPath]),
+  };
+}
+
+/** A bounded remainder carries possible sources, never precise shape or a guard. */
+export function incompleteArgumentValue(
+  value: AbstractValue,
+  code: string,
+): AbstractValue {
+  return unknownProjection(partialValue(value, code));
+}
+
+export function boundedArgumentSummary<T>(
+  nodeKey: string,
+  values: readonly T[],
+  resolve: (value: T) => AbstractValue,
+  code: string,
+): AbstractValue {
+  const buckets: T[][] = [[], [], []];
+  for (const value of values) {
+    const priority =
+      typeof value === "string"
+        ? /\$credentials|\$env|password|secret|token|api[_-]?key|email|gh[pousr]_|sk-/i.test(
+            value,
+          )
+          ? 0
+          : /^(?:=)|\{\{/.test(value)
+            ? 1
+            : 2
+        : isObject(value) &&
+            Array.isArray(value.sensitivityClasses) &&
+            value.sensitivityClasses.some(
+              (item) => item === "secret_candidate" || item === "pii_candidate",
+            )
+          ? 0
+          : 1;
+    buckets[priority]!.push(value);
+  }
+  const seen = new Set<string>();
+  const objects = new WeakSet<object>();
+  let observations = 0;
+  let result: AbstractValue | undefined;
+  let limited = false;
+  for (const value of buckets.flat()) {
+    const objectValue = typeof value === "object" && value !== null;
+    const key = objectValue ? "" : (JSON.stringify(value) ?? "undefined");
+    if (objectValue ? objects.has(value) : seen.has(key)) continue;
+    if (observations >= valueFlowLimits.requests) {
+      limited = true;
+      break;
+    }
+    observations++;
+    if (objectValue) objects.add(value);
+    else seen.add(key);
+    const next = resolve(value);
+    result = result ? unionValues([result, next], nodeKey) : next;
+  }
+  result ??= unionValues([], nodeKey);
+  if (limited)
+    result = partialValue(
+      unionValues([result, unionValues([], nodeKey)], nodeKey),
+      "subworkflow_argument_summary_limit",
+    );
+  return incompleteArgumentValue(result, code);
+}
+
+/** Internal construction for reviewed call/trigger mapping; never public data. */
+export function mappedValue(
+  fields: Record<string, AbstractValue>,
+  nodeKey: string,
+  inherited?: AbstractValue,
+): AbstractValue {
+  const values = Object.values(fields);
+  const aggregate = join(
+    [...(inherited ? [inherited] : []), ...values],
+    nodeKey,
+  );
+  return {
+    ...aggregate,
+    status: values.length || inherited ? aggregate.status : "resolved",
+    presence: "present",
+    fields: { ...inherited?.fields, ...fields },
+    fieldsComplete: !inherited || inherited.fieldsComplete === true,
+    fullObject: true,
+    guards: [],
+    valueId: hash([
+      "call_mapping",
+      nodeKey,
+      inherited?.valueId,
+      Object.entries(fields).map(([name, value]) => [name, value.valueId]),
+    ]),
+    transferExtent: {
+      kind: "aggregate",
+      originRefs: unique(aggregate.origins.map((origin) => origin.nodeKey)),
+      serialized: false,
+      completeness: aggregate.status === "resolved" ? "known" : "partial",
+    },
+  };
+}
+
+export function partialValue(
+  value: AbstractValue,
+  code: string,
+): AbstractValue {
+  return {
+    ...value,
+    status: value.origins.length ? "partial" : "unknown",
+    constant: undefined,
+    guards: [],
+    diagnosticCodes: unique([...value.diagnosticCodes, code]),
+  };
+}
+
+export function unionValues(
+  values: AbstractValue[],
+  nodeKey: string,
+): AbstractValue {
+  return join(values, nodeKey, undefined, true);
+}
+
 class ValueFlowAnalyzer implements ValueFlow {
   readonly diagnostics: FlowDiagnostic[] = [];
   private readonly active = new Set<string>();
   private readonly cache = new Map<string, AbstractValue>();
   private readonly codeOutputs = new Map<string, AbstractValue>();
   private readonly resolvedInputs = new Map<string, AbstractValue>();
+  private readonly codeLogs = new Map<string, CodeLogResult>();
+  private readonly logBudgets = new Map<
+    string,
+    { requests: number; constantCharacters: number }
+  >();
   private requests = 0;
   private constantCharacters = 0;
   constructor(
     private readonly context: Context,
     private readonly options: ValueFlowOptions,
   ) {}
+
+  inspectCodeLogs(nodeKey: string, source: string): CodeLogResult {
+    if (source.length > valueFlowLimits.expressionCharacters)
+      return { arguments: [], diagnostics: ["code_log_source_limit"] };
+    const cacheKey = hash([nodeKey, source]);
+    const cached = this.codeLogs.get(cacheKey);
+    if (cached) return structuredClone(cached);
+    const node = this.context.nodeByKey.get(nodeKey);
+    if (!node)
+      return { arguments: [], diagnostics: ["code_logging_scope_unresolved"] };
+    // Each Code effect inspection has its own bounded value-flow budget. A
+    // large earlier node must not erase later nodes' independent log sources,
+    // nor consume the SQL/egress rules' shared transfer budget.
+    const logValues = new ValueFlowAnalyzer(this.context, this.options);
+    const priorBudget = this.logBudgets.get(nodeKey);
+    logValues.requests = priorBudget?.requests ?? 0;
+    logValues.constantCharacters = priorBudget?.constantCharacters ?? 0;
+    try {
+      const ast: unknown = parse(source, {
+        ecmaVersion: "latest",
+        allowReturnOutsideFunction: true,
+        allowAwaitOutsideFunction: true,
+      });
+      if (!isObject(ast)) throw new Error("invalid_ast");
+      const result = analyzeCodeLogs(ast, logValues.codeHost(node, 0));
+      result.arguments = result.arguments.map((value) =>
+        attachFacts(value, nodeKey, this.options.callContext),
+      );
+      result.throws = result.throws?.map((value) =>
+        attachFacts(value, nodeKey, this.options.callContext),
+      );
+      if (this.codeLogs.size < 128)
+        this.codeLogs.set(cacheKey, structuredClone(result));
+      return result;
+    } catch {
+      return { arguments: [], diagnostics: ["javascript_parse_unavailable"] };
+    } finally {
+      // Retain counters, not the analyzer's potentially large value caches.
+      // A different source request for the same node cannot reset its budget.
+      this.logBudgets.set(nodeKey, {
+        requests: logValues.requests,
+        constantCharacters: logValues.constantCharacters,
+      });
+    }
+  }
 
   resolve(
     nodeKey: string,
@@ -447,7 +748,11 @@ class ValueFlowAnalyzer implements ValueFlow {
     const key = hash([nodeKey, typeof value, value, options]);
     const cached = this.resolvedInputs.get(key);
     if (cached) return structuredClone(cached);
-    const result = this.resolveValue(nodeKey, value, options, 0);
+    const result = attachFacts(
+      this.resolveValue(nodeKey, value, options, 0),
+      nodeKey,
+      this.options.callContext,
+    );
     if (this.resolvedInputs.size < valueFlowLimits.requests)
       this.resolvedInputs.set(key, structuredClone(result));
     return result;
@@ -455,6 +760,24 @@ class ValueFlowAnalyzer implements ValueFlow {
 
   output(nodeKey: string, fieldPath: string, port = 0): AbstractValue {
     return this.nodeValue(nodeKey, parts(fieldPath), port, 0);
+  }
+
+  projectOrigin(origin: Origin, path: string[]): AbstractValue | undefined {
+    if (!safeParts(path) || !this.bounded(origin.nodeKey, 0)) return;
+    if (
+      origin.contextId !== undefined &&
+      origin.contextId !== (this.options.callContext ?? "root")
+    )
+      return this.options.resolveForeignOrigin?.(origin, path);
+    const owner = this.context.nodeByKey.get(origin.nodeKey);
+    return owner
+      ? this.source(
+          owner,
+          [...parts(origin.fieldPath), ...path],
+          origin.kind,
+          1,
+        )
+      : undefined;
   }
 
   resolveExpression(nodeKey: string, expression: string): AbstractValue {
@@ -465,7 +788,11 @@ class ValueFlowAnalyzer implements ValueFlow {
     if (cached) return structuredClone(cached);
     if (!this.bounded(nodeKey, 0))
       return this.unknown(nodeKey, "flow_budget_exceeded");
-    const result = this.expression(nodeKey, expression, 1);
+    const result = attachFacts(
+      this.expression(nodeKey, expression, 1),
+      nodeKey,
+      this.options.callContext,
+    );
     if (this.resolvedInputs.size < valueFlowLimits.requests)
       this.resolvedInputs.set(key, structuredClone(result));
     return result;
@@ -616,7 +943,14 @@ class ValueFlowAnalyzer implements ValueFlow {
         ? { constant: value as string | number | boolean | null }
         : {}),
       presence: "present",
-      origins: [{ nodeKey, fieldPath: "", kind: "literal" }],
+      origins: [
+        {
+          nodeKey,
+          fieldPath: "",
+          kind: "literal",
+          contextId: this.options.callContext ?? "root",
+        },
+      ],
       sensitivity,
       sensitivityClasses: unique([
         sensitivity,
@@ -660,26 +994,40 @@ class ValueFlowAnalyzer implements ValueFlow {
       (a, b) => severity(b.sensitivity) - severity(a.sensitivity),
     )[0];
     const credential = kind === "credential";
+    const modelGenerated = kind === "model_generated";
     const result: AbstractValue = {
-      status: "resolved",
+      status: modelGenerated ? "unknown" : "resolved",
       presence: "unknown",
-      origins: [{ nodeKey: node.key, fieldPath, kind }],
-      sensitivity: credential
-        ? "secret_candidate"
-        : (exact?.sensitivity ?? inferred.sensitivity),
-      sensitivityClasses: credential
-        ? ["secret_candidate"]
-        : exact
-          ? unique(exactMatches.map((item) => item.sensitivity))
-          : [inferred.sensitivity],
-      sensitivityBasis: credential
-        ? ["credential_reference"]
-        : exact
-          ? ["trusted_" + exact.provenance + "_annotation"]
-          : inferred.basis,
+      origins: [
+        {
+          nodeKey: node.key,
+          fieldPath,
+          kind,
+          contextId: this.options.callContext ?? "root",
+        },
+      ],
+      sensitivity: modelGenerated
+        ? "unknown"
+        : credential
+          ? "secret_candidate"
+          : (exact?.sensitivity ?? inferred.sensitivity),
+      sensitivityClasses: modelGenerated
+        ? ["unknown"]
+        : credential
+          ? ["secret_candidate"]
+          : exact
+            ? unique(exactMatches.map((item) => item.sensitivity))
+            : [inferred.sensitivity],
+      sensitivityBasis: modelGenerated
+        ? ["model_generated_unobserved"]
+        : credential
+          ? ["credential_reference"]
+          : exact
+            ? ["trusted_" + exact.provenance + "_annotation"]
+            : inferred.basis,
       trust: credential
         ? "internal"
-        : kind === "webhook" || kind === "subworkflow"
+        : kind === "webhook" || kind === "subworkflow" || modelGenerated
           ? "external"
           : "unknown",
       transforms: [],
@@ -737,27 +1085,29 @@ class ValueFlowAnalyzer implements ValueFlow {
       (options.expressionMode !== "template" && !value.startsWith("="))
     )
       return this.literal(nodeKey, value, options.fieldName, depth + 1);
-    const text = value.startsWith("=") ? value.slice(1) : value;
-    const matches = [...text.matchAll(/\{\{([\s\S]*?)\}\}/g)];
-    if (!matches.length)
-      return /\{\{|\}\}/.test(text)
-        ? this.unknown(nodeKey, "expression_syntax_unsupported")
-        : this.literal(nodeKey, text, options.fieldName, depth + 1);
-    const values = matches.map((match) =>
-      this.expression(nodeKey, match[1]!, depth + 1),
+    const template = parameterTemplate(value, options.expressionMode);
+    const { text, holes } = template;
+    const values = holes.map((hole) =>
+      this.expression(nodeKey, hole.expression.slice(2, -2), depth + 1),
     );
-    const remainder = text.replace(/\{\{([\s\S]*?)\}\}/g, "");
-    if (remainder.includes("{{") || remainder.includes("}}"))
+    if (template.malformed)
       return this.unknown(nodeKey, "expression_syntax_unsupported", values);
-    if (matches.length === 1 && text === matches[0]![0]) return values[0]!;
+    if (!holes.length)
+      return this.literal(nodeKey, text, options.fieldName, depth + 1);
+    if (
+      holes.length === 1 &&
+      holes[0]!.offset === 0 &&
+      holes[0]!.end === text.length
+    )
+      return values[0]!;
     const ordered: AbstractValue[] = [];
     let offset = 0;
-    for (const [index, match] of matches.entries()) {
+    for (const [index, match] of holes.entries()) {
       ordered.push(
-        this.literal(nodeKey, text.slice(offset, match.index)),
+        this.literal(nodeKey, text.slice(offset, match.offset)),
         values[index]!,
       );
-      offset = match.index + match[0].length;
+      offset = match.end;
     }
     ordered.push(this.literal(nodeKey, text.slice(offset)));
     return this.transform(nodeKey, ordered, "concatenation");
@@ -1076,13 +1426,21 @@ class ValueFlowAnalyzer implements ValueFlow {
       Array.isArray(ast.arguments) &&
       ast.arguments.length === 0
     )
-      return { ...this.input(nodeKey, [], depth + 1), fullObject: true };
+      return selectItem(
+        { ...this.input(nodeKey, [], depth + 1), fullObject: true },
+        nodeKey,
+        "all",
+      );
     const ref = this.reference(ast);
     if (ref) {
       if (!safeParts(ref.path))
         return this.unknown(nodeKey, "unsafe_field_reference");
-      if (ref.kind === "current")
-        return this.input(nodeKey, ref.path, depth + 1);
+      if (ref.kind === "current") {
+        const value = this.input(nodeKey, ref.path, depth + 1);
+        return ref.selector
+          ? selectItem(value, nodeKey, ref.selector, ref.index)
+          : value;
+      }
       if (ref.kind === "credential") {
         const owner = this.context.nodeByKey.get(nodeKey);
         if (!owner) return this.unknown(nodeKey, "node_missing");
@@ -1097,7 +1455,14 @@ class ValueFlowAnalyzer implements ValueFlow {
       const source = this.context.nodeByName.get(ref.name!);
       if (!source || !this.connected(source.key, nodeKey))
         return this.unknown(nodeKey, "direct_reference_unconnected");
-      return this.nodeValue(source.key, ref.path, 0, depth + 1);
+      return selectItem(
+        this.nodeValue(source.key, ref.path, 0, depth + 1),
+        source.key,
+        ref.selector ?? "paired",
+        ref.index,
+        "root",
+        this.pairedPathSupported(source.key, nodeKey),
+      );
     }
     if (
       ast.type === "MemberExpression" &&
@@ -1690,6 +2055,8 @@ class ValueFlowAnalyzer implements ValueFlow {
         kind: "current" | "direct" | "credential";
         name?: string;
         path: string[];
+        selector?: ItemContext["selector"];
+        index?: number;
       }
     | undefined {
     const suffix: string[] = [];
@@ -1750,6 +2117,7 @@ class ValueFlowAnalyzer implements ValueFlow {
         kind: "direct",
         name: current.arguments[0].value,
         path: suffix.slice(2),
+        selector: "paired",
       };
     if (
       current.type === "Identifier" &&
@@ -1764,15 +2132,26 @@ class ValueFlowAnalyzer implements ValueFlow {
       isObject(current.callee) &&
       current.callee.type === "MemberExpression" &&
       isObject(current.callee.property) &&
-      ["first", "last"].includes(String(current.callee.property.name)) &&
+      ["first", "last", "all"].includes(String(current.callee.property.name)) &&
       isObject(current.callee.object) &&
       Array.isArray(current.arguments) &&
       current.arguments.length === 0 &&
-      suffix[0] === "json"
+      (suffix[0] === "json" ||
+        (current.callee.property.name === "all" &&
+          /^\d+$/.test(suffix[0] ?? "") &&
+          suffix[1] === "json"))
     ) {
       const target = current.callee.object;
+      const indexed = current.callee.property.name === "all";
+      const selectedPath = suffix.slice(indexed ? 2 : 1);
+      const selector = indexed
+        ? "index"
+        : current.callee.property.name === "first"
+          ? "first"
+          : "unknown";
+      const index = indexed ? Number(suffix[0]) : undefined;
       if (target.type === "Identifier" && target.name === "$input")
-        return { kind: "current", path: suffix.slice(1) };
+        return { kind: "current", path: selectedPath, selector, index };
       if (
         target.type === "CallExpression" &&
         isObject(target.callee) &&
@@ -1786,7 +2165,9 @@ class ValueFlowAnalyzer implements ValueFlow {
         return {
           kind: "direct",
           name: target.arguments[0].value,
-          path: suffix.slice(1),
+          path: selectedPath,
+          selector,
+          index,
         };
     }
   }
@@ -1837,6 +2218,95 @@ class ValueFlowAnalyzer implements ValueFlow {
       );
     }
     return false;
+  }
+
+  private pairedPathSupported(from: string, to: string): boolean {
+    const seen = new Set<string>();
+    let current = to;
+    while (current !== from && seen.size < 64) {
+      if (seen.has(current)) return false;
+      seen.add(current);
+      const incoming = this.context.edges.filter((edge) => edge.to === current);
+      if (incoming.length !== 1 || incoming[0]!.input !== 0) return false;
+      current = incoming[0]!.from;
+      if (current === from) return true;
+      const node = this.context.nodeByKey.get(current);
+      if (
+        !node ||
+        node.raw.alwaysOutputData === true ||
+        node.raw.executeOnce === true ||
+        node.raw.continueOnFail === true ||
+        (node.raw.onError !== undefined && node.raw.onError !== "stopWorkflow")
+      )
+        return false;
+      if (!(
+        (node.type === prefix + "noOp" && node.typeVersion === 1) ||
+        (node.type === prefix + "set" &&
+          [1, 2, 3, 3.1, 3.2, 3.3, 3.4, 3.5].includes(node.typeVersion)) ||
+        (node.type === prefix + "if" &&
+          [2, 2.1, 2.2, 2.3].includes(node.typeVersion)) ||
+        isStaticIntervalWait(node) ||
+        isStaticItemLimit(node)
+      ))
+        return false;
+    }
+    return current === from;
+  }
+
+  private workflowToolFallback(
+    node: NormalizedNode,
+    depth: number,
+  ): AbstractValue {
+    const mapper = isObject(node.parameters.workflowInputs)
+      ? node.parameters.workflowInputs
+      : undefined;
+    const schema = Array.isArray(mapper?.schema) ? mapper.schema : [];
+    const removed = new Set(
+      schema
+        .filter(isObject)
+        .filter(
+          (field) =>
+            field.removed === true && typeof field.displayName === "string",
+        )
+        .map((field) => field.displayName),
+    );
+    const values: unknown[] =
+      schema.length && isObject(mapper?.value)
+        ? Object.entries(mapper.value)
+            .filter(([name]) => !removed.has(name))
+            .map(([, value]) => value)
+        : [];
+    if (
+      isObject(node.parameters.fields) &&
+      Array.isArray(node.parameters.fields.values)
+    )
+      values.push(
+        ...node.parameters.fields.values.flatMap((entry) =>
+          isObject(entry)
+            ? Object.entries(entry)
+                .filter(([key]) => key !== "name" && key !== "type")
+                .map(([, value]) => value)
+            : [],
+        ),
+      );
+    const summary = boundedArgumentSummary(
+      node.key,
+      values,
+      (value) => this.resolveValue(node.key, value, {}, depth + 1),
+      "workflow_tool_argument_fallback_unresolved",
+    );
+    if (summary.diagnosticCodes.includes("subworkflow_argument_summary_limit"))
+      this.note(node.key, "subworkflow_argument_summary_limit");
+    return unknownProjection(
+      this.unknown(node.key, "workflow_tool_child_output_unresolved", [
+        summary,
+        modelGeneratedValue(
+          node.key,
+          "/query",
+          this.options.callContext ?? "root",
+        ),
+      ]),
+    );
   }
 
   private input(
@@ -1943,14 +2413,49 @@ class ValueFlowAnalyzer implements ValueFlow {
           ]);
       } else if (
         node.type === prefix + "executeWorkflowTrigger" &&
-        [1, 1.1].includes(node.typeVersion) &&
+        [1, 1.1, 1.2, 1.3].includes(node.typeVersion) &&
         port === 0
       ) {
-        result = this.unknown(
-          node.key,
-          "subworkflow_argument_context_unresolved",
-          [this.source(node, path, "subworkflow", depth + 1)],
-        );
+        const binding = this.options.inputBindings?.get(node.key);
+        result = binding
+          ? this.project(structuredClone(binding), path, node.key, depth + 1)
+          : this.unknown(node.key, "subworkflow_argument_context_unresolved", [
+              this.source(node, path, "subworkflow", depth + 1),
+            ]);
+      } else if (
+        node.type === "@n8n/n8n-nodes-langchain.toolWorkflow" &&
+        [2, 2.1, 2.2].includes(node.typeVersion) &&
+        port === 0 &&
+        this.options.resolveSubworkflowOutput
+      ) {
+        const output = this.options.resolveSubworkflowOutput(node.key);
+        result = output
+          ? unknownProjection(
+              partialValue(output, "workflow_tool_response_possible_influence"),
+            )
+          : this.workflowToolFallback(node, depth + 1);
+        this.note(node.key, "workflow_tool_response_possible_influence");
+      } else if (
+        node.type === prefix + "executeWorkflow" &&
+        [1, 1.1, 1.2, 1.3, 1.4].includes(node.typeVersion) &&
+        port === 0 &&
+        this.options.resolveSubworkflowOutput
+      ) {
+        const output = this.options.resolveSubworkflowOutput(node.key);
+        result = output
+          ? this.project(output, path, nodeKey, depth + 1)
+          : this.unknown(
+              nodeKey,
+              "subworkflow_argument_and_return_flow_unresolved",
+              [
+                this.input(nodeKey, [], depth + 1),
+                ...this.parameterExpressions(
+                  nodeKey,
+                  node.parameters,
+                  depth + 1,
+                ),
+              ],
+            );
       } else if (
         node.type === prefix + "postgres" &&
         [2.4, 2.5, 2.6, 2.8].includes(node.typeVersion)
@@ -2071,8 +2576,78 @@ class ValueFlowAnalyzer implements ValueFlow {
           : this.serviceValue(node, path, depth + 1);
         if (ai) {
           for (const code of ai.diagnostics) this.note(node.key, code);
+          const possibleToolResults: AbstractValue[] = [];
+          if (
+            node.type === "@n8n/n8n-nodes-langchain.agent" &&
+            node.typeVersion === 2.2 &&
+            this.options.resolveSubworkflowOutput
+          ) {
+            const typed = this.context.unsupportedEdges.filter(
+              (edge) => edge.channel === "ai_tool",
+            );
+            const consumers = new Set([
+              node.key,
+              ...typed
+                .filter(
+                  (edge) =>
+                    edge.to === node.key &&
+                    this.context.nodeByKey.get(edge.from)?.type ===
+                      "@n8n/n8n-nodes-langchain.chatHitlTool" &&
+                    this.context.nodeByKey.get(edge.from)?.typeVersion ===
+                      1.3 &&
+                    !this.context.nodeByKey.get(edge.from)?.disabled,
+                )
+                .map((edge) => edge.from),
+            ]);
+            const tools = [
+              ...new Set(
+                typed
+                  .filter((edge) => consumers.has(edge.to))
+                  .map((edge) => edge.from),
+              ),
+            ].filter((toolKey) => {
+              const tool = this.context.nodeByKey.get(toolKey);
+              return (
+                tool &&
+                !tool.disabled &&
+                tool.type === "@n8n/n8n-nodes-langchain.toolWorkflow" &&
+                [2, 2.1, 2.2].includes(tool.typeVersion)
+              );
+            });
+            for (const toolKey of tools.slice(0, 64)) {
+              possibleToolResults.push(
+                unknownProjection(
+                  partialValue(
+                    this.nodeValue(toolKey, [], 0, depth + 1),
+                    "workflow_tool_response_possible_influence",
+                  ),
+                ),
+              );
+            }
+            if (tools.length > 64) {
+              this.note(node.key, "workflow_tool_influence_limit");
+              const tail = tools
+                .slice(64)
+                .map((toolKey) => this.nodeValue(toolKey, [], 0, depth + 1));
+              possibleToolResults.push(
+                boundedArgumentSummary(
+                  node.key,
+                  tail,
+                  (value) => value,
+                  "workflow_tool_influence_limit",
+                ),
+              );
+            }
+            possibleToolResults.sort(
+              (left, right) =>
+                severity(right.sensitivity) - severity(left.sensitivity),
+            );
+            if (possibleToolResults.length)
+              this.note(node.key, "workflow_tool_response_possible_influence");
+          }
           result = this.unknown(node.key, "ai_generation_output_unverified", [
             this.source(node, path, "node_output", depth + 1),
+            ...possibleToolResults,
             ...ai.inputs.map((input) =>
               input.value === undefined
                 ? this.unknown(node.key, "ai_prompt_value_unresolved")
@@ -2109,6 +2684,74 @@ class ValueFlowAnalyzer implements ValueFlow {
         entry.at(-1) === nodeKey ? entry : [...entry, nodeKey].slice(-64),
       );
       if (result.fullObject) delete result.constant;
+      if (
+        node.type === prefix + "set" &&
+        [1, 2, 3, 3.1, 3.2, 3.3, 3.4, 3.5].includes(node.typeVersion) &&
+        port === 0
+      ) {
+        const fieldPath = pointer(path);
+        const detectorAnnotations = (
+          this.options.sourceAnnotations ?? []
+        ).filter(
+          (annotation) =>
+            annotation.nodeKey === nodeKey &&
+            annotation.provenance === "detector" &&
+            annotation.sensitivity !== "public_literal" &&
+            safeParts(parts(annotation.fieldPath)) &&
+            (pointer(parts(annotation.fieldPath)) === fieldPath ||
+              (result.fullObject &&
+                pointer(parts(annotation.fieldPath)).startsWith(
+                  fieldPath + "/",
+                ))),
+        );
+        const detectorClasses = detectorAnnotations.map(
+          (annotation) => annotation.sensitivity,
+        );
+        if (detectorClasses.length) {
+          result.sensitivityClasses = unique([
+            ...result.sensitivityClasses,
+            ...detectorClasses,
+          ]).sort((a, b) => severity(b) - severity(a));
+          result.sensitivity = result.sensitivityClasses[0]!;
+          result.sensitivityBasis = unique([
+            ...result.sensitivityBasis,
+            "detector_literal_candidate",
+          ]);
+          const annotateChildren = (
+            value: AbstractValue,
+            base: string,
+            depth: number,
+          ): void => {
+            if (depth > 32) return;
+            for (const [key, child] of Object.entries(value.fields ?? {})) {
+              const selected = base + key;
+              const classes = detectorAnnotations
+                .filter(
+                  (annotation) =>
+                    pointer(parts(annotation.fieldPath)) === selected ||
+                    pointer(parts(annotation.fieldPath)).startsWith(
+                      selected + "/",
+                    ),
+                )
+                .map((annotation) => annotation.sensitivity);
+              if (classes.length) {
+                child.sensitivityClasses = unique([
+                  ...child.sensitivityClasses,
+                  ...classes,
+                ]).sort((a, b) => severity(b) - severity(a));
+                child.sensitivity = child.sensitivityClasses[0]!;
+                child.sensitivityBasis = unique([
+                  ...child.sensitivityBasis,
+                  "detector_literal_candidate",
+                ]);
+                annotateChildren(child, selected, depth + 1);
+              }
+            }
+          };
+          annotateChildren(result, fieldPath, 0);
+        }
+      }
+      attachFacts(result, nodeKey, this.options.callContext);
       this.cache.set(cacheKey, structuredClone(result));
       return result;
     } finally {
@@ -2989,6 +3632,9 @@ class ValueFlowAnalyzer implements ValueFlow {
       )
     )
       return this.unknown(node.key, "branch_guard_disjunction", [result]);
+    const inheritedProofs = new Set(
+      result.guards.filter((guard) => guardAppliesToIdentity(result, guard)),
+    );
     for (const condition of conditions) {
       if (!isObject(condition) || !isObject(condition.operator)) continue;
       const left = this.resolveValue(
@@ -3055,7 +3701,18 @@ class ValueFlowAnalyzer implements ValueFlow {
         });
       }
     }
-    return result;
+    return attachFacts(
+      {
+        ...result,
+        guards: result.guards.map((guard) =>
+          inheritedProofs.has(guard)
+            ? { ...guard, identity: undefined }
+            : guard,
+        ),
+      },
+      node.key,
+      this.options.callContext,
+    );
   }
 
   private mergeValue(
@@ -3086,7 +3743,9 @@ class ValueFlowAnalyzer implements ValueFlow {
     }
     if (
       mode === "combine" &&
-      node.parameters.combineBy === "combineByPosition"
+      ["combineByPosition", "combineByFields", "combineAll"].includes(
+        String(node.parameters.combineBy),
+      )
     ) {
       const options = isObject(node.parameters.options)
         ? node.parameters.options
@@ -3096,16 +3755,146 @@ class ValueFlowAnalyzer implements ValueFlow {
         isObject(options.clashHandling.values)
           ? options.clashHandling.values
           : {};
-      const value = this.input(
-        node.key,
-        clash.resolveClash === "addSuffix" ? [] : path,
-        depth + 1,
+      const inputs = [
+        ...new Set(
+          this.context.edges
+            .filter((edge) => edge.to === node.key)
+            .map((edge) => edge.input),
+        ),
+      ].sort((left, right) => left - right);
+      const matching = node.parameters.combineBy === "combineByFields";
+      const joinMode = node.parameters.joinMode ?? "keepMatches";
+      const outputFrom = node.parameters.outputDataFrom ?? "both";
+      const keys =
+        typeof node.parameters.fieldsToMatchString === "string"
+          ? node.parameters.fieldsToMatchString
+              .split(",")
+              .map((key) => key.trim())
+          : [];
+      if (
+        matching &&
+        (node.parameters.advanced === true ||
+          !keys.length ||
+          keys.some(
+            (key) => !key || key.startsWith("=") || !safeParts(parts(key)),
+          ) ||
+          options.fuzzyCompare === true ||
+          ![
+            "keepMatches",
+            "keepNonMatches",
+            "keepEverything",
+            "enrichInput1",
+            "enrichInput2",
+          ].includes(String(joinMode)))
+      )
+        return this.unknown(node.key, "merge_matching_semantics_unresolved", [
+          this.input(node.key, path, depth + 1),
+        ]);
+      if (
+        matching &&
+        ["keepMatches", "keepNonMatches"].includes(String(joinMode)) &&
+        ["input1", "input2"].includes(String(outputFrom))
+      ) {
+        const selected = this.input(
+          node.key,
+          path,
+          depth + 1,
+          outputFrom === "input1" ? 0 : 1,
+        );
+        return preserveValueShape(
+          this.unknown(node.key, "merge_match_cardinality_unresolved", [
+            selected,
+          ]),
+          selected,
+        );
+      }
+      if (
+        clash.resolveClash === "addSuffix" &&
+        path.length &&
+        (matching || node.parameters.combineBy === "combineByPosition")
+      ) {
+        const suffix = /_(\d+)$/.exec(path[0]!);
+        if (suffix && inputs.includes(Number(suffix[1]) - 1)) {
+          let selected = this.input(
+            node.key,
+            [path[0]!.slice(0, suffix.index), ...path.slice(1)],
+            depth + 1,
+            Number(suffix[1]) - 1,
+          );
+          // Pinned position mode captures `preferred` before suffixing the
+          // input arrays, then merges that original JSON last. Its literal
+          // key can therefore collide with a generated suffix key.
+          if (!matching) {
+            const original = this.input(
+              node.key,
+              path,
+              depth + 1,
+              inputs.at(-1),
+            );
+            if (
+              original.presence === "present" &&
+              path.length === 1 &&
+              !original.fullObject &&
+              options.includeUnpaired !== true
+            )
+              selected = original;
+            else if (original.presence !== "absent")
+              selected = join([selected, original], node.key, undefined, true);
+          }
+          return preserveValueShape(
+            this.unknown(node.key, "merge_item_alignment_unverified", [
+              selected,
+            ]),
+            selected,
+          );
+        }
+      }
+      const values = inputs.map((input) =>
+        this.input(
+          node.key,
+          clash.resolveClash === "addSuffix" ? [] : path,
+          depth + 1,
+          input,
+        ),
       );
+      let value = join(values, node.key, undefined, true);
+      // At the pinned v3 implementation, shallow writes prefer the selected
+      // input (last by default); missing fields do not overwrite existing ones.
+      // An unknown field, deep merge or empty-value override keeps both origins.
+      const preferred =
+        clash.resolveClash === "preferInput1"
+          ? 0
+          : typeof clash.resolveClash === "string" &&
+              /^preferInput\d+$/.test(clash.resolveClash)
+            ? Number(clash.resolveClash.slice(11)) - 1
+            : inputs.at(-1);
+      if (
+        path.length &&
+        options.includeUnpaired !== true &&
+        clash.mergeMode === "shallowMerge" &&
+        clash.overrideEmpty !== true &&
+        (clash.resolveClash === undefined ||
+          clash.resolveClash === "preferLast" ||
+          /^preferInput\d+$/.test(String(clash.resolveClash))) &&
+        (!matching || joinMode === "keepMatches")
+      ) {
+        const selected = values[inputs.indexOf(preferred ?? -1)];
+        if (selected?.presence === "present") value = selected;
+        else if (selected?.presence === "absent")
+          value = join(
+            values.filter((entry) => entry.presence !== "absent"),
+            node.key,
+            undefined,
+            true,
+          );
+      }
       const result = this.unknown(
         node.key,
         clash.resolveClash === "addSuffix"
           ? "merge_suffix_fields_unresolved"
-          : "merge_item_alignment_unverified",
+          : matching
+            ? "merge_match_cardinality_unresolved"
+            : "merge_item_alignment_unverified",
         [value],
       );
       result.guards = [];
@@ -3117,6 +3906,20 @@ class ValueFlowAnalyzer implements ValueFlow {
   }
 
   private project(
+    value: AbstractValue,
+    path: string[],
+    nodeKey: string,
+    depth: number,
+  ): AbstractValue {
+    const projected = this.projectValue(value, path, nodeKey, depth);
+    // Reconstructing an origin field does not select a different n8n item.
+    // A mapped child with its own scope keeps that more specific metadata.
+    if (!projected.itemContext && value.itemContext)
+      return { ...projected, itemContext: structuredClone(value.itemContext) };
+    return projected;
+  }
+
+  private projectValue(
     value: AbstractValue,
     path: string[],
     nodeKey: string,
@@ -3320,28 +4123,40 @@ class ValueFlowAnalyzer implements ValueFlow {
         };
       if (value.fieldsComplete === true) return empty(nodeKey, undefined, true);
     }
-    if (value.status !== "resolved") return unresolved();
+    const lineageOnly =
+      value.status === "partial" &&
+      value.diagnosticCodes.length > 0 &&
+      value.diagnosticCodes.every((code) => code === "item_lineage_unresolved");
+    if (value.status !== "resolved" && !lineageOnly) return unresolved();
     if (value.transforms.length)
       return this.unknown(nodeKey, "transformed_field_projection_unresolved", [
         value,
       ]);
     const projected = value.origins.map((origin) => {
-      const source = this.context.nodeByKey.get(origin.nodeKey);
-      return source
-        ? this.source(
-            source,
-            [...parts(origin.fieldPath), ...path],
-            origin.kind,
-            depth + 1,
-          )
-        : this.unknown(nodeKey, "node_missing");
+      return (
+        this.projectOrigin(origin, path) ??
+        this.unknown(nodeKey, "origin_projection_unresolved", [
+          { ...value, origins: [origin] },
+        ])
+      );
     });
-    return join(
+    const result = join(
       projected,
       nodeKey,
       value.status !== "resolved" ? "field_projection_partial" : undefined,
       true,
     );
+    return {
+      ...result,
+      paths: unique([...result.paths, ...value.paths]).slice(
+        0,
+        valueFlowLimits.alternatives,
+      ),
+      diagnosticCodes: unique([
+        ...result.diagnosticCodes,
+        ...value.diagnosticCodes,
+      ]),
+    };
   }
 
   private codeValue(
@@ -3359,18 +4174,7 @@ class ValueFlowAnalyzer implements ValueFlow {
       typeof source !== "string"
     )
       return this.simpleCodeValue(node, path, depth);
-    const host: BoundedCodeHost = {
-      evaluate: (value) => this.astValue(node.key, value, depth + 1),
-      literal: (value) => this.literal(node.key, value, "", depth + 1),
-      union: (values) => join(values, node.key, undefined, true),
-      project: (value, selected) =>
-        safeParts(selected)
-          ? this.project(value, selected, node.key, depth + 1)
-          : this.unknown(node.key, "unsafe_field_reference", [value]),
-      unknown: (code, values) => this.unknown(node.key, code, values),
-      input: () => this.input(node.key, [], depth + 1),
-      bounded: () => this.bounded(node.key, depth + 1),
-    };
+    const host = this.codeHost(node, depth);
     const finish = (output: AbstractValue): AbstractValue => {
       this.codeOutputs.set(node.key, structuredClone(output));
       return this.project(output, path, node.key, depth + 1);
@@ -3428,6 +4232,21 @@ class ValueFlowAnalyzer implements ValueFlow {
           )
         : this.unknown(node.key, "code_parse_unavailable", [simple]);
     }
+  }
+
+  private codeHost(node: NormalizedNode, depth: number): BoundedCodeHost {
+    return {
+      evaluate: (value) => this.astValue(node.key, value, depth + 1),
+      literal: (value) => this.literal(node.key, value, "", depth + 1),
+      union: (values) => join(values, node.key, undefined, true),
+      project: (value, selected) =>
+        safeParts(selected)
+          ? this.project(value, selected, node.key, depth + 1)
+          : this.unknown(node.key, "unsafe_field_reference", [value]),
+      unknown: (code, values) => this.unknown(node.key, code, values),
+      input: () => this.input(node.key, [], depth + 1),
+      bounded: () => this.bounded(node.key, depth + 1),
+    };
   }
 
   private simpleCodeValue(

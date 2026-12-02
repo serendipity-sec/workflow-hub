@@ -2,12 +2,12 @@
 
 컨트롤러의 `runNativeInspection(context, options)`는 신뢰된 Python 실행 파일과 저장소의 고정 helper만 호출한다. `analyzeNativeInspection`은 마스킹된 도구 결과를 `pii`, `code_execution`, `output` 규칙으로 변환한다. 일반 제한 분석 자식 안에서 외부 프로그램을 실행하지 않는다. 실제 워크플로·업로드 Python·표현식·가져온 모듈은 실행하지 않는다.
 
-| 구성              | 고정 구성                | 역할                                                      |
-| ----------------- | ------------------------ | --------------------------------------------------------- |
-| Presidio Analyzer | 2.2.366, MIT             | 개인정보 인식 결과를 유형·필드 인덱스로 반환              |
-| spaCy             | 3.8.18, MIT              | 설치된 영문 모델의 언어 처리                              |
-| en_core_web_sm    | 3.8.0, MIT               | 영문 PERSON·LOCATION 후보                                 |
-| Python AST        | 검증 환경 Python 3.12.10 | Python 코드를 `ast.parse`한 뒤 호출·별칭·입력 영향을 조사 |
+| 구성              | 고정 구성                                  | 역할                                                      |
+| ----------------- | ------------------------------------------ | --------------------------------------------------------- |
+| Presidio Analyzer | 2.2.366, MIT                               | 개인정보 인식 결과를 유형·필드 인덱스로 반환              |
+| spaCy             | 3.8.18, MIT                                | 설치된 영문 모델의 언어 처리                              |
+| en_core_web_sm    | 3.8.0, MIT                                 | 영문 PERSON·LOCATION 후보                                 |
+| Python AST        | 각 고정 이미지의 Python 버전을 결과에 기록 | Python 코드를 `ast.parse`한 뒤 호출·별칭·입력 영향을 조사 |
 
 라이선스와 버전은 설치 배포물의 metadata로 확인했다. Python 실행 버전은 결과에 기록한다. NLP 의존성과 모델 버전은 helper가 정확히 확인하며, 맞지 않거나 없으면 오류다. 실행 중 패키지·모델 다운로드나 외부 PII 서비스 호출은 없다. 자동 다운로드를 포함하는 `SpacyNlpEngine.load()`는 호출하지 않고 설치된 모델을 직접 읽는다.
 
@@ -17,11 +17,15 @@ Presidio의 PERSON, LOCATION, EMAIL_ADDRESS, PHONE_NUMBER, CREDIT_CARD, IP_ADDRE
 
 모든 NLP 결과에 영문 모델 범위를 표시한다. 한글·CJK·일부 비라틴 문자 범위는 별도의 지원 밖 진단을 남긴다. 이는 완전한 언어 식별기가 아니며 한국어 개인정보 NER나 모든 언어의 지원을 주장하지 않는다. 제한을 넘긴 필드와 남은 범위는 진단으로 표시한다. 템플릿의 일반 단어가 인명·지역명으로 분류되는 오탐도 가능하다.
 
-`PRESIDIO_PII_CANDIDATES` 프로필 1.2.0은 형식 검사와 인명·지역명 검사의 범위를 구분한다. 이메일·전화·카드·IP 형식은 모든 문자열 키·값을 계속 검사한다. PERSON·LOCATION은 구조 키, 노드 ID·타입·표시 이름, 연결 정보, 알려진 형식 선택값, IF 연산자·Set 대상 필드 이름과 코드·SQL·명령·IMAP 검색 문법 전체에는 적용하지 않고 `nlp_metadata_formats_only` 또는 `nlp_program_formats_only`로 범위를 표시한다. 코드와 검색식 안의 인명을 완전히 검사했다는 뜻이 아니다. 프로그램 안에서 발견한 형식 후보에는 `format_candidate_in_program_text`와 `program_text_is_not_runtime_output` 근거를 붙인다. 코드 리터럴의 이메일을 숨기지 않되, 그 문구가 실행 결과나 실제 개인정보라고 주장하지 않는다.
+`PRESIDIO_PII_CANDIDATES` 프로필 1.3.0은 형식 검사와 인명·지역명 검사의 범위를 구분한다. 이메일·전화·카드·IP 형식은 문자열 키·값을 계속 검사한다. PERSON·LOCATION은 구조 키, 노드 ID·타입·표시 이름, 연결 정보와 검토된 schema 선택값에 적용하지 않는다. HTTP의 key/value 역할도 고정 노드·버전·parameter 경로로 구분하며 같은 `lang` 문자열을 실제 데이터로 보내는 경우는 제외하지 않는다. 지원 Code AST의 문자열 리터럴과 template의 literal 부분은 위치 매핑을 보존해 검사하고, 지원 밖 프로그램 문법·불완전 매핑은 구체적 scope 진단으로 남긴다. 전체 Code·SQL·명령·검색식의 의미를 NLP로 해석했다는 뜻이 아니다. 프로그램의 후보 문구를 실제 실행 결과로 승격하지 않는다.
 
 메모와 일반 데이터 값은 인명·지역명 검사를 유지한다. `pinData`의 실제 값과 JSON 문자열 안의 문자열 값도 검사하며, JSON 문자열에서 발견한 후보의 범위는 원본 필드 전체로 표시한다. JSON 키를 인명으로 처리하지 않는다. 템플릿은 `{{ ... }}` 표현식 밖의 문자 부분을 검사하고 `nlp_template_literal_text_only`를 남긴다. 표현식 내부의 인명 리터럴을 완전하게 해석하지 않는다. 대괄호로 감싼 일반 문장을 JSON 오류로 버리지 않는다.
 
-문서·문자 템플릿에서 JSON, Gmail, PostgreSQL 등 정확히 일치하는 기술 토큰은 인명·지역명 후보에서 제외하며 필터 진단을 남긴다. 이 필터는 `pinData`와 파싱한 JSON 데이터 값에는 적용하지 않는다. 짧다는 이유로 인명을 제외하지 않는다. 합성 검증에서 두 글자 이름, 메모 속 이름, JSON 값, 템플릿 문자 부분의 이름을 실제 모델로 확인했다. 같은 짧은 이름도 문맥에 따라 모델이 놓칠 수 있으므로 일반 인명 탐지율을 보증하지 않는다.
+검토된 설명 문맥의 제품명 span은 인접한 설치·API·제품 역할과 사람 문맥의 반례를 함께 확인한다. 원시 후보의 `technical_context`·사유·점수는 보존하며 실제 데이터 필드나 제품명을 사람 이름으로 쓰는 문장은 같은 방식으로 제외하지 않는다. 전역 단어 제외나 짧은 이름 제외를 하지 않는다. 합성 대응 사례는 자연 제품 문맥의 모든 오탐이 해결됐다는 증거가 아니며, 고정 공개 평가의 Pinecone/Gemini 오탐은 별도로 보고한다.
+
+Native 결과 2.0.0은 recognizer·score·field role·disposition·reason·span scope와 Unicode code-point offset을 기록하고, 1.0.0은 별도 decoder로 읽는다. `nativeCandidateTrace`의 UTF-16 offset은 **scalar fieldIndex**를 기준으로 한다. 개인정보 노출을 줄인 서비스 표시 pointer가 parameter container를 가리킬 수 있으므로 그 pointer를 문자열 offset의 기준으로 사용하면 안 된다. 이스케이프된 리터럴처럼 정확한 원문 대응이 안 되면 field-scope로 표시한다.
+
+길이 16,384자의 NLP 창과 256자 겹침을 사용한다. 다른 겹침 창에서 같은 recognizer·role·disposition·종류의 동일 span이 나오면 중복을 제거한다. 포함 관계인 다른 span은 작은 후보가 자기 창의 공백을 제외한 가장자리에 닿는 경우만 전체 후보로 통합하고, 전체 span에 실제로 관측된 점수·사유를 유지한다. 내부의 포함 후보, 서로 다른 위치·종류·인식기·문맥 및 decoded field-scope 결과는 합치지 않는다. [N06 독립 확인](../validation/security-improvement-20261202/native-n06-independent-review.md)은 실제 모델의 합성 경계 사례와 모의 인식기 조건을 구분한다. 다국어 정확도 또는 임의 길이의 모든 이름 인식 보장이 아니다.
 
 ## Python 코드 범위
 

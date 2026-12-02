@@ -1,6 +1,4 @@
-import { createHash } from "node:crypto";
 import { parse, parseExpressionAt } from "acorn";
-import sqlParser from "node-sql-parser";
 import type { Context } from "../workflow/static-context.js";
 import { isObject } from "../workflow/static-context.js";
 import type { NormalizedNode } from "../workflow/n8n.js";
@@ -10,131 +8,27 @@ import { buildValueFlow, isExternalValue } from "../workflow/value-flow.js";
 import type { AbstractValue, ValueFlow } from "../workflow/value-flow.js";
 import { isStructuredPostgres } from "./definition-risks.js";
 
-export type SqlDialect = "Postgresql" | "MySQL" | "TransactSQL";
-export type SqlOperation =
-  | "select"
-  | "insert"
-  | "update"
-  | "delete"
-  | "drop"
-  | "alter"
-  | "create"
-  | "truncate"
-  | "execute"
-  | "unknown";
-export interface SqlOperationDescription {
-  status: "parsed" | "unsupported";
-  operations: SqlOperation[];
-  statementCount: number;
-  valueParameterCount: number;
-  structureHash: string | null;
-  diagnosticCodes: string[];
-}
-const parser = new sqlParser.Parser();
+import {
+  inspectSqlOperation,
+  sqlLexicalView,
+  sqlQueryFacts,
+  sqlTemplateStructure,
+  hasSqlNumericGuard,
+  type SqlDialect,
+} from "../workflow/sql-semantics.js";
+export { inspectSqlOperation } from "../workflow/sql-semantics.js";
+export type {
+  SqlDialect,
+  SqlOperation,
+  SqlOperationDescription,
+} from "../workflow/sql-semantics.js";
 const prefix = "n8n-nodes-base.";
-const hash = (value: unknown): string =>
-  createHash("sha256").update(JSON.stringify(value)).digest("hex");
-const operationNames = new Set([
-  "select",
-  "insert",
-  "update",
-  "delete",
-  "drop",
-  "alter",
-  "create",
-  "truncate",
-  "execute",
-]);
-
-export function inspectSqlOperation(
-  query: string,
-  dialect: SqlDialect = "Postgresql",
-): SqlOperationDescription {
-  const unavailable = (code: string): SqlOperationDescription => ({
-    status: "unsupported",
-    operations: [],
-    statementCount: 0,
-    valueParameterCount: 0,
-    structureHash: null,
-    diagnosticCodes: [code],
-  });
-  if (query.length > 16384) return unavailable("sql_parser_input_limit");
-  try {
-    // PostgreSQL's $N::type is valid in expressions where this parser version
-    // only accepts ($N)::type. Parentheses preserve the value and cast. Never
-    // rewrite quoted strings/identifiers, comments, or dollar-quoted bodies.
-    const lexical = sqlLexicalView(query, dialect);
-    if (lexical.diagnosticCodes.length)
-      return unavailable(lexical.diagnosticCodes[0]!);
-    const outside = dialect === "Postgresql" ? lexical.text : "";
-    let normalized = query;
-    for (const match of [
-      ...outside.matchAll(/(?<![A-Za-z0-9_$\u0080-\uFFFF])\$(\d+)(?=\s*::)/g),
-    ].reverse())
-      normalized =
-        normalized.slice(0, match.index) +
-        "(" +
-        match[0] +
-        ")" +
-        normalized.slice(match.index + match[0].length);
-    const parsed = parser.astify(normalized, { database: dialect }) as unknown;
-    const statements = Array.isArray(parsed) ? parsed : [parsed];
-    if (statements.length > 32 || statements.some((item) => !isObject(item)))
-      return unavailable("sql_statement_profile_unsupported");
-    const operations: SqlOperation[] = statements.map((item) =>
-      isObject(item) &&
-      typeof item.type === "string" &&
-      operationNames.has(item.type)
-        ? (item.type as SqlOperation)
-        : "unknown",
-    );
-    let count = 0,
-      parameters = 0;
-    const pending: unknown[] = [parsed];
-    while (pending.length) {
-      const value = pending.pop();
-      if (Array.isArray(value)) {
-        pending.push(...value);
-        continue;
-      }
-      if (!isObject(value)) continue;
-      if (++count > 4096) return unavailable("sql_ast_limit");
-      if (
-        typeof value.type === "string" &&
-        operationNames.has(value.type) &&
-        !operations.includes(value.type as SqlOperation)
-      )
-        operations.push(value.type as SqlOperation);
-      if (
-        (value.type === "var" && value.prefix === "$") ||
-        (value.type === "origin" && value.value === "?") ||
-        (dialect === "TransactSQL" &&
-          value.type === "column_ref" &&
-          typeof value.column === "string" &&
-          /^@[A-Za-z_][A-Za-z0-9_]*$/.test(value.column))
-      )
-        parameters++;
-      for (const child of Object.values(value))
-        if (isObject(child) || Array.isArray(child)) pending.push(child);
-    }
-    return {
-      status: "parsed",
-      operations,
-      statementCount: statements.length,
-      valueParameterCount: parameters,
-      structureHash: hash(parsed),
-      diagnosticCodes: [],
-    };
-  } catch {
-    return unavailable("sql_parse_unsupported");
-  }
-}
 
 function rule(ruleId: string, category: "sql" | "code_execution"): RuleResult {
   return {
     ruleId,
     category,
-    profileVersion: "1.5.0",
+    profileVersion: category === "sql" ? "1.6.0" : "1.5.0",
     coverage: [],
     findings: [],
     diagnostics: [],
@@ -261,63 +155,6 @@ const postgresVersions = new Set([2.4, 2.5, 2.6, 2.8]);
 const mysqlVersions = new Set([2, 2.1, 2.2, 2.3, 2.4, 2.5]);
 const mssqlVersions = new Set([1, 1.1, 1.2]);
 
-interface SqlTemplate {
-  expression: string;
-  offset: number;
-  end: number;
-  quoted: boolean;
-  valuePosition: boolean;
-}
-function sqlTemplates(query: string): SqlTemplate[] {
-  const templates: SqlTemplate[] = [];
-  let quote: string | undefined, comment: "line" | "block" | undefined;
-  for (let index = 0; index < query.length; index++) {
-    if (query.startsWith("{{", index)) {
-      const end = query.indexOf("}}", index + 2);
-      if (end < 0) break;
-      const before = query.slice(0, index);
-      // A narrow scalar comparator profile; identifiers, comments, quoted text,
-      // and SQL structure positions never inherit a numeric value guard.
-      const valuePosition =
-        !quote && !comment && /(?:=|<>|!=|<=|>=|<|>)\s*$/.test(before);
-      templates.push({
-        expression: query.slice(index, end + 2),
-        offset: index,
-        end: end + 2,
-        quoted: !!quote || !!comment,
-        valuePosition,
-      });
-      index = end + 1;
-      continue;
-    }
-    if (comment === "line") {
-      if (query[index] === "\n") comment = undefined;
-      continue;
-    }
-    if (comment === "block") {
-      if (query.startsWith("*/", index)) {
-        comment = undefined;
-        index++;
-      }
-      continue;
-    }
-    if (quote) {
-      if (query[index] === quote) {
-        if (query[index + 1] === quote) index++;
-        else quote = undefined;
-      } else if (query[index] === "\\") index++;
-      continue;
-    }
-    if (query.startsWith("--", index)) {
-      comment = "line";
-      index++;
-    } else if (query.startsWith("/*", index)) {
-      comment = "block";
-      index++;
-    } else if (["'", '"', "`"].includes(query[index]!)) quote = query[index];
-  }
-  return templates;
-}
 function replacementCount(value: unknown): number | undefined {
   if (Array.isArray(value)) return value.length;
   if (typeof value !== "string" || !value.startsWith("=")) return;
@@ -468,111 +305,6 @@ function postgresBinding(value: unknown, version: number): ParameterBinding {
   return { configured: true, count, diagnostics: [] };
 }
 
-function sqlLexicalView(
-  query: string,
-  dialect: SqlDialect,
-): { text: string; diagnosticCodes: string[] } {
-  let masked = "",
-    quote: string | undefined,
-    blockDepth = 0,
-    line = false,
-    dollar: string | undefined,
-    escapeString = false,
-    ambiguousString = false;
-  const identifierPart = (value: string | undefined): boolean =>
-    value !== undefined && /[A-Za-z0-9_$\u0080-\uFFFF]/.test(value);
-  for (let index = 0; index < query.length; index++) {
-    if (dollar) {
-      if (query.startsWith(dollar, index)) {
-        masked += " ".repeat(dollar.length);
-        index += dollar.length - 1;
-        dollar = undefined;
-      } else masked += " ";
-      continue;
-    }
-    if (line) {
-      masked += " ";
-      if (query[index] === "\n") line = false;
-      continue;
-    }
-    if (blockDepth) {
-      if (dialect !== "MySQL" && query.startsWith("/*", index)) {
-        masked += "  ";
-        index++;
-        blockDepth++;
-      } else if (query.startsWith("*/", index)) {
-        masked += "  ";
-        index++;
-        blockDepth--;
-      } else masked += " ";
-      continue;
-    }
-    if (quote) {
-      masked += " ";
-      if (query[index] === quote) {
-        if (query[index + 1] === quote) {
-          masked += " ";
-          index++;
-        } else quote = undefined;
-      } else if (query[index] === "\\") {
-        if (escapeString || (dialect === "MySQL" && quote !== "]")) {
-          if (index + 1 < query.length) {
-            masked += " ";
-            index++;
-          }
-        } else if (dialect === "Postgresql" && quote === "'") {
-          // The workflow does not provide standard_conforming_strings. Do
-          // not normalize or certify bindings across an ambiguous boundary.
-          ambiguousString = true;
-        }
-      }
-      continue;
-    }
-    const tag =
-      dialect === "Postgresql" && !identifierPart(query[index - 1])
-        ? /^(\$[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF]*\$|\$\$)/.exec(
-            query.slice(index),
-          )?.[1]
-        : undefined;
-    if (tag) {
-      dollar = tag;
-      masked += " ".repeat(tag.length);
-      index += tag.length - 1;
-    } else if (query.startsWith("--", index)) {
-      line = true;
-      masked += "  ";
-      index++;
-    } else if (query.startsWith("/*", index)) {
-      blockDepth = 1;
-      masked += "  ";
-      index++;
-    } else if (
-      [
-        "'",
-        '"',
-        ...(dialect === "MySQL" ? ["`"] : []),
-        ...(dialect === "TransactSQL" ? ["["] : []),
-      ].includes(query[index]!)
-    ) {
-      quote = query[index] === "[" ? "]" : query[index];
-      escapeString =
-        dialect === "Postgresql" &&
-        quote === "'" &&
-        /[eE]/.test(query[index - 1] ?? "") &&
-        !identifierPart(query[index - 2]);
-      masked += " ";
-    } else masked += query[index];
-  }
-  return {
-    text: masked,
-    diagnosticCodes: ambiguousString
-      ? ["sql_string_escape_context_unverified"]
-      : quote || dollar || blockDepth
-        ? ["sql_lexical_boundary_unresolved"]
-        : [],
-  };
-}
-
 function sqlRules(context: Context, flow: ValueFlow): RuleResult {
   const result = rule("N8N_ADVANCED_SQL", "sql");
   for (const node of context.nodes.filter((item) =>
@@ -632,56 +364,27 @@ function sqlRules(context: Context, flow: ValueFlow): RuleResult {
       scope.finish();
       continue;
     }
-    let query = raw.startsWith("=") ? raw.slice(1) : raw;
-    let templates = sqlTemplates(query);
-    let constantQuery = false;
-    if (
-      templates.length === 1 &&
-      templates[0]!.offset === 0 &&
-      templates[0]!.end === query.length
-    ) {
-      const value = flow.resolve(
-        node.key,
-        raw.startsWith("=") ? raw : "=" + raw,
+    const facts = sqlQueryFacts(raw, node.key, flow, dialect);
+    const { query, templates, constantQuery } = facts;
+    if (constantQuery)
+      scope.add("sql_query_definition_resolved", "info", "configuration");
+    if (facts.dynamicQuery) {
+      scope.add(
+        "sql_dynamic_query_text_candidate",
+        "high",
+        "candidate",
+        facts.dynamicQuery,
       );
-      const constant = (value as AbstractValue & { constant?: unknown })
-        .constant;
+      scope.diagnostic("sql_query_structure_unresolved");
       if (
-        value.status === "resolved" &&
-        typeof constant === "string" &&
-        constant.length <= 16384
-      ) {
-        // A static scalar definition obtained by the bounded AST analyzer is
-        // SQL text, not another n8n template. Never re-evaluate its delimiters.
-        query = constant;
-        templates = [];
-        constantQuery = true;
-        scope.add("sql_query_definition_resolved", "info", "configuration");
-      } else {
-        scope.add(
-          "sql_dynamic_query_text_candidate",
-          "high",
-          "candidate",
-          value,
-        );
-        scope.diagnostic("sql_query_structure_unresolved");
-        if (
-          isObject(node.parameters.options) &&
-          node.parameters.options.queryReplacement !== undefined
-        )
-          scope.diagnostic("sql_parameter_binding_unresolved");
-        scope.finish();
-        continue;
-      }
+        isObject(node.parameters.options) &&
+        node.parameters.options.queryReplacement !== undefined
+      )
+        scope.diagnostic("sql_parameter_binding_unresolved");
+      scope.finish();
+      continue;
     }
-    let structure = query;
-    for (const [index, template] of [...templates.entries()].reverse())
-      structure =
-        structure.slice(0, template.offset) +
-        (template.valuePosition
-          ? String(970000 + index)
-          : "__workflow_template_" + index) +
-        structure.slice(template.end);
+    let structure = sqlTemplateStructure(query, templates);
     // n8n MySQL and MSSQL expose $N; their adapters convert them to native
     // driver placeholders. :name is an identifier formatting mode, not a value.
     const lexical = sqlLexicalView(query, dialect);
@@ -777,19 +480,11 @@ function sqlRules(context: Context, flow: ValueFlow): RuleResult {
       scope.diagnostic("sql_native_parameter_mapping_unverified");
     if (dialect === "MySQL" && query.includes("?") && !placeholders.length)
       scope.diagnostic("sql_native_parameter_mapping_unverified");
-    if (!constantQuery && !templates.length && /\{\{|\}\}/.test(raw))
-      scope.diagnostic("sql_dynamic_expression_unresolved");
+    if (facts.malformed) scope.diagnostic("sql_dynamic_expression_unresolved");
     for (const template of templates) {
-      const value = flow.resolve(node.key, "=" + template.expression);
+      const value = template.value;
       const numeric =
-        operation.status === "parsed" &&
-        operation.statementCount === 1 &&
-        template.valuePosition &&
-        value.status === "resolved" &&
-        value.guards.some(
-          (guard) =>
-            guard.kind === "number_type" && guard.valueId === value.valueId,
-        );
+        !facts.malformed && hasSqlNumericGuard(operation, template, value);
       if (!numeric)
         scope.add(
           template.valuePosition

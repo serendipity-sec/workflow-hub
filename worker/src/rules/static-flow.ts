@@ -1,3 +1,9 @@
+import {
+  sqlQueryFacts,
+  sqlTemplateStructure,
+  inspectSqlOperation,
+  hasSqlNumericGuard,
+} from "../workflow/sql-semantics.js";
 import { parseExpressionAt } from "acorn";
 import type { MainEdge, NormalizedNode } from "../workflow/n8n.js";
 import type { Context } from "../workflow/static-context.js";
@@ -681,73 +687,6 @@ function trace(
   }
 }
 
-function narrowNumericGuard(
-  context: FlowContext,
-  sink: NormalizedNode,
-  value: string,
-  ref: Ref,
-): boolean {
-  // Only the previously validated, unquoted single-value SELECT profile can
-  // classify a numeric IF as a guard. Generic expression presence never does.
-  if (
-    !/^=?\s*SELECT\s+[A-Za-z_][A-Za-z0-9_]*\s+FROM\s+[A-Za-z_][A-Za-z0-9_]*\s+WHERE\s+[A-Za-z_][A-Za-z0-9_]*\s*=\s*\{\{[^{}]+\}\}\s*$/i.test(
-      value,
-    )
-  )
-    return false;
-  const incoming = context.edges.filter((edge) => edge.to === sink.key);
-  if (incoming.length !== 1 || incoming[0]!.output !== 0) return false;
-  const guard = context.nodeByKey.get(incoming[0]!.from);
-  if (
-    !guard ||
-    guard.type !== conditional ||
-    guard.typeVersion !== 2.2 ||
-    !safeExecution(guard)
-  )
-    return false;
-  if (
-    (guard.parameters.looseTypeValidation !== undefined &&
-      guard.parameters.looseTypeValidation !== false) ||
-    !isObject(guard.parameters.conditions)
-  )
-    return false;
-  const filter = guard.parameters.conditions;
-  if (
-    filter.combinator !== "and" ||
-    !Array.isArray(filter.conditions) ||
-    filter.conditions.length !== 1 ||
-    !isObject(filter.options)
-  )
-    return false;
-  if (
-    filter.options.typeValidation !== "strict" ||
-    filter.options.version !== 2 ||
-    filter.options.caseSensitive !== true ||
-    filter.options.leftValue !== ""
-  )
-    return false;
-  const condition = filter.conditions[0];
-  if (
-    !isObject(condition) ||
-    !isObject(condition.operator) ||
-    condition.operator.type !== "number" ||
-    condition.operator.operation !== "equals" ||
-    !Number.isSafeInteger(condition.rightValue) ||
-    typeof condition.leftValue !== "string"
-  )
-    return false;
-  const left = /^=\{\{([^{}]+)\}\}$/.exec(condition.leftValue)?.[1];
-  const guardedRef = left ? reference(left.trim()) : undefined;
-  if (!guardedRef || guardedRef.path !== ref.path) return false;
-  const target = trace(context, sink, ref);
-  const guardTarget = trace(context, guard, guardedRef);
-  return (
-    target !== undefined &&
-    guardTarget !== undefined &&
-    target.source.key === guardTarget.source.key
-  );
-}
-
 function rule(ruleId: string, category: Category): RuleResult {
   return {
     ruleId,
@@ -917,14 +856,6 @@ function dynamicEvidence(
     traces: traces.filter((item): item is Trace => item !== undefined),
     complete,
   };
-}
-
-function isDynamic(value: string): boolean {
-  return (
-    value.trimStart().startsWith("=") ||
-    value.includes("{{") ||
-    value.includes("}}")
-  );
 }
 
 function fixedDestination(value: string): URL | undefined {
@@ -1146,6 +1077,7 @@ function httpRules(
 }
 
 function sqlRule(context: FlowContext, result: RuleResult): void {
+  const flow = buildValueFlow(context);
   for (const node of context.nodes.filter((item) => item.type === pg)) {
     evaluate(result, node, "/parameters/query", () => {
       const location = locationFor(node, "/parameters/query");
@@ -1179,7 +1111,31 @@ function sqlRule(context: FlowContext, result: RuleResult): void {
         diagnostic(result, location, "query_unavailable");
         return;
       }
-      if (!isDynamic(value)) return;
+      const facts = sqlQueryFacts(value, node.key, flow);
+      if (
+        facts.constantQuery ||
+        (!facts.templates.length && !facts.dynamicQuery && !facts.malformed)
+      )
+        return;
+      const operation = inspectSqlOperation(
+        sqlTemplateStructure(facts.query, facts.templates),
+      );
+      if (
+        facts.templates.some((template) => template.value.status !== "resolved")
+      )
+        diagnostic(result, location, "sql_input_flow_partially_analyzed");
+      const guarded =
+        !facts.malformed &&
+        !facts.dynamicQuery &&
+        facts.templates.length > 0 &&
+        facts.templates.every((template) =>
+          hasSqlNumericGuard(operation, template, template.value),
+        );
+      if (guarded) {
+        if (!safeExecution(node))
+          diagnostic(result, location, "nonstandard_execution_semantics");
+        return;
+      }
       const traced = dynamicEvidence(
         context,
         result,
@@ -1187,10 +1143,6 @@ function sqlRule(context: FlowContext, result: RuleResult): void {
         value,
         "/parameters/query",
       );
-      const guarded =
-        traced.complete &&
-        traced.refs.length === 1 &&
-        narrowNumericGuard(context, node, value, traced.refs[0]!);
       if (!guarded) {
         const last = finding(
           result,
@@ -1562,6 +1514,7 @@ export function analyzeFlow(input: Context): RuleResult[] {
   const egress = rule("N8N_HTTP_EGRESS", "egress");
   const ssrf = rule("N8N_HTTP_SSRF", "ssrf");
   const sql = rule("N8N_SQL_TEXT_FLOW", "sql");
+  sql.profileVersion = "1.6.0";
   const output = rule("N8N_RESPONSE_EXPOSURE", "output");
   httpRules(context, egress, ssrf);
   sqlRule(context, sql);

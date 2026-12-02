@@ -1120,7 +1120,7 @@ test("EmailSend v1 scans both bodies and top-level CC/BCC without treating V2 op
     false,
   );
   assert.equal(JSON.stringify(rules).includes("other@example.invalid"), false);
-  assert.equal(rules[0].profileVersion, "1.5.0");
+  assert.equal(rules[0].profileVersion, "1.6.0");
 });
 
 test("Telegram documents retain recipient and caption facts while binary content stays unknown", () => {

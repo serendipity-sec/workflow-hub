@@ -25,7 +25,11 @@ register(
    filesystem_permissions_and_path_scope_unverified remote_host_permissions_and_directory_unverified
    ai_runtime_invocation_and_permissions_unverified model_tool_query_and_execution_unverified
    ai_tool_approval_and_access_unverified ai_approval_evidence_missing
-   ai_code_tool_sandbox_and_effects_unverified authentication_credential_reference_missing`,
+   ai_code_tool_sandbox_and_effects_unverified authentication_credential_reference_missing
+   approval_subject_and_runtime_enforcement_unverified tool_effect_actual_permissions_unverified
+   idempotency_server_enforcement_unverified memory_subject_boundary_unverified
+   idempotency_scope_or_server_contract_unverified tool_approval_policy_or_path_unverified
+   retry_approval_scope_unresolved error_catch_and_storage_scope_unverified execution_cycle_limit_unverified`,
   {
     kind: "environment_evidence",
     scopeOnly: false,
@@ -187,7 +191,9 @@ register(
    ai_vector_query_connection_unresolved ai_vector_update_profile_unreviewed ai_vector_reranker_unreviewed
    ai_lookup_tool_request_content_unverified binary_pinned_output_unverified
    binary_connection_unresolved ai_chat_message_type_unresolved binary_expression_effects_unresolved
-   code_loop_carried_state_unverified tool_cross_field_match`,
+   code_loop_carried_state_unverified tool_cross_field_match
+   code_logging_scope_unresolved code_log_loop_summary code_log_alias_mutation_unresolved
+   code_log_call_unresolved code_log_scope_limit code_log_async_resumption_unresolved`,
   {
     kind: "analyzer_extension",
     scopeOnly: false,
@@ -203,7 +209,8 @@ register(
    code_transfer_budget_exceeded code_value_shape_limit database_mapping_limit definition_diagnostic_limit
    definition_finding_limit definition_origin_limit native_field_size_limit native_total_text_limit native_finding_limit
    python_ast_limit python_alias_analysis_limit error_payload_analysis_limit
-   binary_provenance_limit ai_document_analysis_limit javascript_ast_limit log_argument_limit flow_alternative_limit`,
+   binary_provenance_limit ai_document_analysis_limit javascript_ast_limit log_argument_limit flow_alternative_limit
+   code_log_ast_limit code_log_transfer_limit code_log_source_limit code_log_value_shape_limit`,
   {
     kind: "analyzer_extension",
     scopeOnly: false,
@@ -224,6 +231,47 @@ register(
       "원문을 로컬에서 공식 구문·파서와 대조해 입력 수정 또는 파서 지원 확장을 결정하세요.",
   },
 );
+register(
+  `code_log_deferred_candidate_limit code_log_candidate_metadata_widened`,
+  {
+    kind: "analyzer_extension",
+    scopeOnly: false,
+    explanation:
+      "복잡한 Code 값의 참조를 한도 안에서 요약했습니다. 알려진 출처 후보는 보존하지만 모든 값과 실행 경로를 확인한 결과는 아닙니다.",
+    nextStep:
+      "해당 Code의 입력·로그·오류 경로와 보존된 출처를 함께 확인하세요. 후보가 없거나 공개 값이 포함돼 있다는 이유로 안전하다고 판단하지 않습니다.",
+  },
+);
+register(
+  `query_language_query_activation_unresolved query_language_endpoint_unresolved query_language_provenance_unresolved`,
+  {
+    kind: "mixed_provenance",
+    scopeOnly: false,
+    explanation:
+      "쿼리 전송 여부·목적지·입력 출처를 정적으로 확정하지 못했습니다.",
+    nextStep:
+      "해당 HTTP 노드의 전송 설정과 상위 입력을 확인하세요. 저장된 비활성 필드나 URL encoding을 전송·방어 증거로 취급하지 않습니다.",
+  },
+);
+register(
+  `query_language_json_mapping_unresolved query_language_node_version_unresolved query_language_context_unresolved query_language_field_limit`,
+  {
+    kind: "analyzer_extension",
+    scopeOnly: false,
+    explanation:
+      "Google 쿼리의 JSON 매핑·구문·버전 또는 필드 개수가 현재 지원 범위 밖입니다.",
+    nextStep:
+      "표시된 필드와 실제 전송 방식을 확인하고 필요한 부분을 별도로 검토하세요. DB SQL 검사나 쿼리 후보 부재로 안전을 판단하지 않습니다.",
+  },
+);
+register(`nlp_literal_mapping_partial`, {
+  kind: "analyzer_extension",
+  scopeOnly: false,
+  explanation:
+    "문자열 일부가 분석 한도로 생략됐거나 후보 위치를 필드 단위로만 연결했습니다.",
+  nextStep:
+    "원문 필드와 보존된 후보 위치를 함께 확인하세요. 부분 매핑이나 생략을 개인정보 부재로 해석하지 않습니다.",
+});
 register(`nlp_language_outside_profile`, {
   kind: "scope_boundary",
   scopeOnly: false,

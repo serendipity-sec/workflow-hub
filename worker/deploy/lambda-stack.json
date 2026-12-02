@@ -1,0 +1,233 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Workflow Hub static scanner; enable the queue mapping after the environment smoke test",
+  "Parameters": {
+    "ImageUri": {
+      "Type": "String",
+      "AllowedPattern": "[0-9]{12}\\.dkr\\.ecr\\.[a-z0-9-]+\\.amazonaws\\.com/[^:]+@sha256:[a-f0-9]{64}"
+    },
+    "SubnetIds": {
+      "Type": "List<AWS::EC2::Subnet::Id>",
+      "Description": "Private subnets without internet/NAT routes"
+    },
+    "SecurityGroupIds": {
+      "Type": "List<AWS::EC2::SecurityGroup::Id>",
+      "Description": "Only backend private API egress; no public egress"
+    },
+    "BackendOrigin": {
+      "Type": "String",
+      "AllowedPattern": "https?://[^/]+",
+      "Description": "Fixed private backend origin; HTTP requires explicit opt-in and RFC1918 literal IPv4"
+    },
+    "WorkerTokenSecretArn": {
+      "Type": "String",
+      "AllowedPattern": "arn:aws:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:.+",
+      "Description": "Existing secret containing the JSON key token; must match the backend worker token"
+    },
+    "QueueArn": {
+      "Type": "String",
+      "AllowedPattern": "arn:aws:sqs:[a-z0-9-]+:[0-9]{12}:[a-zA-Z0-9_-]+",
+      "Description": "Existing standard queue; visibility >=1260 seconds, DLQ configured"
+    },
+    "QueueKmsKeyArn": {
+      "Type": "String",
+      "Default": "",
+      "Description": "Optional customer-managed queue KMS key ARN"
+    },
+    "EnableQueue": {
+      "Type": "String",
+      "Default": "false",
+      "AllowedValues": ["true", "false"]
+    },
+    "AllowPrivateHttp": {
+      "AllowedValues": ["true", "false"],
+      "Type": "String",
+      "Default": "false"
+    }
+  },
+  "Conditions": {
+    "QueueEnabled": {
+      "Fn::Equals": [
+        {
+          "Ref": "EnableQueue"
+        },
+        "true"
+      ]
+    },
+    "EncryptedQueue": {
+      "Fn::Not": [
+        {
+          "Fn::Equals": [
+            {
+              "Ref": "QueueKmsKeyArn"
+            },
+            ""
+          ]
+        }
+      ]
+    }
+  },
+  "Resources": {
+    "Logs": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "LogGroupName": {
+          "Fn::Sub": "/aws/lambda/${AWS::StackName}-scanner"
+        },
+        "RetentionInDays": 14
+      }
+    },
+    "Role": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "Policies": [
+          {
+            "PolicyName": "StaticWorker",
+            "PolicyDocument": {
+              "Version": "2012-10-17",
+              "Statement": [
+                {
+                  "Effect": "Allow",
+                  "Action": ["logs:CreateLogStream", "logs:PutLogEvents"],
+                  "Resource": {
+                    "Fn::GetAtt": ["Logs", "Arn"]
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "sqs:ReceiveMessage",
+                    "sqs:DeleteMessage",
+                    "sqs:GetQueueAttributes"
+                  ],
+                  "Resource": {
+                    "Ref": "QueueArn"
+                  }
+                },
+                {
+                  "Effect": "Allow",
+                  "Action": [
+                    "ec2:CreateNetworkInterface",
+                    "ec2:DescribeNetworkInterfaces",
+                    "ec2:DescribeSubnets",
+                    "ec2:DeleteNetworkInterface",
+                    "ec2:AssignPrivateIpAddresses",
+                    "ec2:UnassignPrivateIpAddresses"
+                  ],
+                  "Resource": "*"
+                },
+                {
+                  "Fn::If": [
+                    "EncryptedQueue",
+                    {
+                      "Effect": "Allow",
+                      "Action": "kms:Decrypt",
+                      "Resource": {
+                        "Ref": "QueueKmsKeyArn"
+                      }
+                    },
+                    {
+                      "Ref": "AWS::NoValue"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "Function": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "FunctionName": {
+          "Fn::Sub": "${AWS::StackName}-scanner"
+        },
+        "PackageType": "Image",
+        "Code": {
+          "ImageUri": {
+            "Ref": "ImageUri"
+          }
+        },
+        "Architectures": ["x86_64"],
+        "Role": {
+          "Fn::GetAtt": ["Role", "Arn"]
+        },
+        "MemorySize": 1024,
+        "Timeout": 210,
+        "EphemeralStorage": {
+          "Size": 512
+        },
+        "ReservedConcurrentExecutions": 2,
+        "VpcConfig": {
+          "SubnetIds": {
+            "Ref": "SubnetIds"
+          },
+          "SecurityGroupIds": {
+            "Ref": "SecurityGroupIds"
+          }
+        },
+        "Environment": {
+          "Variables": {
+            "WORKER_API_BASE_URL": {
+              "Ref": "BackendOrigin"
+            },
+            "WORKER_API_TOKEN": {
+              "Fn::Sub": "{{resolve:secretsmanager:${WorkerTokenSecretArn}:SecretString:token}}"
+            },
+            "WORKER_ALLOW_PRIVATE_HTTP": {
+              "Ref": "AllowPrivateHttp"
+            },
+            "WORKER_SQS_QUEUE_ARN": {
+              "Ref": "QueueArn"
+            }
+          }
+        }
+      }
+    },
+    "Mapping": {
+      "Type": "AWS::Lambda::EventSourceMapping",
+      "Properties": {
+        "EventSourceArn": {
+          "Ref": "QueueArn"
+        },
+        "FunctionName": {
+          "Ref": "Function"
+        },
+        "BatchSize": 1,
+        "MaximumBatchingWindowInSeconds": 0,
+        "FunctionResponseTypes": ["ReportBatchItemFailures"],
+        "ScalingConfig": {
+          "MaximumConcurrency": 2
+        },
+        "Enabled": {
+          "Fn::If": ["QueueEnabled", true, false]
+        }
+      }
+    }
+  },
+  "Outputs": {
+    "FunctionName": {
+      "Value": {
+        "Ref": "Function"
+      }
+    },
+    "MappingId": {
+      "Value": {
+        "Ref": "Mapping"
+      }
+    }
+  }
+}

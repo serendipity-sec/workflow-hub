@@ -132,7 +132,7 @@ test("every base and extension finding is accounted for, with info observations 
       }),
     ),
   );
-  assert.equal(result.files[0].extensionRules.length, 19);
+  assert.equal(result.files[0].extensionRules.length, 22);
   assert.deepEqual(
     new Set(result.files[0].extensionRules.map((rule) => rule.ruleId)),
     new Set(assessmentExtensionRules),
@@ -262,6 +262,7 @@ test("an earlier report without node inventory and engine changes remain readabl
   const finding = find(before, "tls_certificate_validation_disabled");
   const historical = structuredClone(before);
   historical.engineVersion = "0.3.0";
+  historical.assessmentVersion = "1.0.0";
   for (const file of historical.files) {
     file.extensionRules = file.extensionRules.filter((rule) =>
       legacyAssessmentExtensionRules.includes(rule.ruleId),

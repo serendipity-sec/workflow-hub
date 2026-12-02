@@ -1,0 +1,238 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createContext } from "../dist/workflow/static-context.js";
+import {
+  classifyFieldRole,
+  programLiteralSegments,
+  templateLiteralSegments,
+} from "../dist/workflow/field-semantics.js";
+import {
+  nativeInspectionResultSchema,
+  nativeCandidateTrace,
+  analyzeNativeInspection,
+  nativeNlpScope,
+  nativeSourceAnnotations,
+} from "../dist/runtime/native-inspection.js";
+import { buildValueFlow } from "../dist/workflow/value-flow.js";
+
+const ctx = (type = "httpRequest", version = 4.2) =>
+  createContext(
+    Buffer.from(
+      JSON.stringify({
+        nodes: [
+          {
+            id: "n",
+            name: "n",
+            type: "n8n-nodes-base." + type,
+            typeVersion: version,
+            parameters: {
+              queryParameters: {
+                parameters: [{ name: "lang", value: "Lang" }],
+              },
+              jsCode: "const person = 'John Smith';",
+              content: "Configure Pinecone API integration",
+            },
+          },
+        ],
+        connections: {},
+      }),
+    ),
+  );
+const field = (c, suffix) =>
+  c.fields.find((f) => f.kind === "value" && f.pointer.endsWith(suffix));
+const result = (f, analysis, version = "2.0.0") => ({
+  tool: "native_inspection",
+  version,
+  modes: [
+    {
+      mode: "nlp",
+      status: "completed",
+      findings: [
+        {
+          fieldIndex: f.index,
+          code: "nlp_person_candidate",
+          start: 0,
+          end: Array.from(f.value).length,
+          line: null,
+          ...(analysis ? { analysis } : {}),
+        },
+      ],
+      diagnostics: [],
+      versions: {
+        python: "3.12.10",
+        presidio: "2.2.366",
+        spacy: "3.8.18",
+        model: "en_core_web_sm@3.8.0",
+      },
+    },
+  ],
+});
+const candidate = {
+  recognizerId: "SpacyRecognizer",
+  score: 0.85,
+  role: "data_value",
+  disposition: "candidate",
+  reasonCode: "recognizer_candidate",
+  spanScope: "exact",
+  offsetEncoding: "unicode_code_points",
+};
+
+test("N01/N02: pinned HTTP key role excludes name NER but not the same data value; future/unknown nodes remain data", () => {
+  const c = ctx(),
+    key = field(c, "/queryParameters/parameters/0/name"),
+    value = field(c, "/queryParameters/parameters/0/value");
+  assert.equal(classifyFieldRole(c, key).role, "schema_key");
+  assert.equal(nativeNlpScope(key, c), "metadata");
+  assert.equal(nativeNlpScope(value, c), "data");
+  assert.equal(
+    analyzeNativeInspection(
+      c,
+      result(key, { ...candidate, role: "schema_key" }),
+    )[0].findings.length,
+    0,
+  );
+  assert.equal(
+    analyzeNativeInspection(c, result(value, candidate))[0].findings.length,
+    1,
+  );
+  for (const c2 of [ctx("httpRequest", 999), ctx("communityNode", 4.2)])
+    assert.equal(
+      classifyFieldRole(c2, field(c2, "/queryParameters/parameters/0/name"))
+        .role,
+      "unknown",
+    );
+  const emailResult = result(key, { ...candidate, role: "schema_key" });
+  emailResult.modes[0].findings[0].code = "nlp_email_candidate";
+  assert.equal(analyzeNativeInspection(c, emailResult)[0].findings.length, 1);
+});
+test("N05: Code literals are parsed without execution; decoded escapes are explicitly field-scoped", () => {
+  const p = programLiteralSegments(
+    "throw Error('John Smith'); globalThis.sideEffect = 1;",
+  );
+  assert.equal(p.partial, false);
+  assert.equal(p.segments[0].text, "John Smith");
+  assert.equal(globalThis.sideEffect, undefined);
+  assert.equal(
+    programLiteralSegments("const x='John\\u0020Smith'").segments[0].mapping,
+    "field",
+  );
+  assert.equal(programLiteralSegments("@ malformed").partial, true);
+  assert.equal(programLiteralSegments("a".repeat(65537)).partial, true);
+  const c = ctx("code", 2);
+  assert.equal(
+    classifyFieldRole(c, field(c, "/jsCode")).role,
+    "program_literal",
+  );
+});
+test("N05: template literal segments share pinned n8n boundary semantics", () => {
+  const p = templateLiteralSegments(
+    '=Contact John Smith {{ "\\}}" }} from London',
+  );
+  assert.deepEqual(
+    p.segments.map((s) => s.text),
+    ["Contact John Smith ", " from London"],
+  );
+  assert.equal(p.partial, false);
+  assert.equal(templateLiteralSegments("=Contact {{ broken").partial, true);
+});
+test("N06: code-point offset conversion preserves emoji and Hangul prefixes", () => {
+  const c = createContext(
+    Buffer.from(
+      JSON.stringify({ nodes: [], connections: {}, notes: "😀한 John Smith" }),
+    ),
+  );
+  const f = field(c, "/notes"),
+    r = result(f, candidate);
+  r.modes[0].findings[0].start = 3;
+  r.modes[0].findings[0].end = 13;
+  const trace = nativeCandidateTrace(c, r)[0];
+  assert.equal(trace.startUtf16, 4);
+  assert.equal(trace.endUtf16, 14);
+  assert.equal(f.value.slice(trace.startUtf16, trace.endUtf16), "John Smith");
+});
+test("N03/N07: technical dispositions cannot suppress payload findings; native v1 decoding remains strict", () => {
+  const c = ctx(),
+    f = field(c, "/0/value");
+  const r = result(f, {
+    ...candidate,
+    disposition: "technical_context",
+    reasonCode: "reviewed_product_setup_context",
+  });
+  assert.ok(
+    analyzeNativeInspection(c, r)[0].diagnostics.some(
+      (d) => d.code === "native_invalid_report",
+    ),
+  );
+  assert.ok(
+    nativeInspectionResultSchema.safeParse(result(f, undefined, "1.0.0"))
+      .success,
+  );
+  assert.equal(
+    nativeInspectionResultSchema.safeParse(result(f, candidate, "1.0.0"))
+      .success,
+    false,
+  );
+  assert.equal(
+    nativeInspectionResultSchema.safeParse(result(f, undefined)).success,
+    false,
+  );
+});
+test("N07: exact Set literal candidate reaches downstream projection; note does not become runtime taint", () => {
+  const c = createContext(
+    Buffer.from(
+      JSON.stringify({
+        nodes: [
+          {
+            id: "set",
+            name: "Set",
+            type: "n8n-nodes-base.set",
+            typeVersion: 3.4,
+            parameters: {
+              assignments: {
+                assignments: [
+                  { name: "value", type: "string", value: "John Smith" },
+                  { name: "public", type: "string", value: "public" },
+                ],
+              },
+            },
+          },
+          {
+            id: "next",
+            name: "Next",
+            type: "n8n-nodes-base.code",
+            typeVersion: 2,
+            parameters: { jsCode: "console.log($json.value)" },
+          },
+        ],
+        connections: {
+          Set: { main: [[{ node: "Next", type: "main", index: 0 }]] },
+        },
+      }),
+    ),
+  );
+  const f = field(c, "/assignments/0/value"),
+    annotations = nativeSourceAnnotations(c, result(f, candidate));
+  assert.equal(annotations.length, 1);
+  assert.equal(annotations[0].fieldPath, "/value");
+  const flow = buildValueFlow(c, { sourceAnnotations: annotations });
+  assert.ok(
+    flow
+      .resolve(c.nodes[1].key, "={{ $json.value }}")
+      .sensitivityClasses.includes("pii_candidate"),
+  );
+  assert.equal(
+    flow
+      .resolve(c.nodes[1].key, "={{ $json.public }}")
+      .sensitivityClasses.includes("pii_candidate"),
+    false,
+  );
+  const note = ctx("stickyNote", 1),
+    nf = field(note, "/content");
+  assert.equal(
+    nativeSourceAnnotations(
+      note,
+      result(nf, { ...candidate, role: "instruction_prose" }),
+    ).length,
+    0,
+  );
+});

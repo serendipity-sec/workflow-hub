@@ -1,0 +1,22 @@
+# Build the pinned native inspection runtime with Dockerfile.assessment-runtime first.
+ARG RUNTIME_IMAGE=workflow-worker-assessment-runtime:0.11.0
+ARG RIC_IMAGE=ric_builder
+FROM ${RUNTIME_IMAGE} AS ric_builder
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends g++ make cmake unzip libcurl4-openssl-dev autoconf automake libtool && rm -rf /var/lib/apt/lists/*
+WORKDIR /opt/ric
+COPY lambda-runtime/package.json lambda-runtime/package-lock.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+
+# A previously verified RIC stage can be supplied for an offline rebuild.
+FROM ${RIC_IMAGE} AS ric
+FROM ${RUNTIME_IMAGE}
+ENV PYTHONDONTWRITEBYTECODE=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 GOMAXPROCS=1
+WORKDIR /opt/worker
+COPY package.json package-lock.json ./
+COPY dist/ ./dist/
+COPY tools/native-inspection.py ./tools/native-inspection.py
+COPY --from=ric /opt/ric /opt/ric
+USER 65532:65532
+ENTRYPOINT ["node", "--max-old-space-size=256", "/opt/ric/node_modules/aws-lambda-ric/bin/index.mjs"]
+CMD ["dist/lambda/handler.handler"]

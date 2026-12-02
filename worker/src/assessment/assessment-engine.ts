@@ -3,15 +3,20 @@ import {
   analyzeStatic,
   scannerResultSchema,
 } from "../analysis/static-engine.js";
-import { buildValueFlow } from "../workflow/value-flow.js";
 import type { SourceAnnotation, ValueFlow } from "../workflow/value-flow.js";
 import { analyzeExtendedSinks } from "../rules/extended-sinks.js";
 import { analyzeAdvancedRisks } from "../rules/advanced-risks.js";
+import { analyzeQueryLanguage } from "../rules/query-language.js";
+import {
+  analyzeToolEffects,
+  analyzeExecutionEffects,
+} from "../rules/execution-effects.js";
 import { analyzeDefinitionRisks } from "../rules/definition-risks.js";
 import { analyzeAiFlow } from "../rules/ai-flow.js";
 import {
   analyzeNativeInspection,
   nativeInspectionResultSchema,
+  nativeSourceAnnotations,
 } from "../runtime/native-inspection.js";
 import {
   assessDependencies,
@@ -27,6 +32,8 @@ import { createRemediationPlans } from "./assessment-change.js";
 import {
   planSubworkflows,
   evidenceForInput,
+  buildSubworkflowFlows,
+  type AssessmentInput,
 } from "./assessment-subworkflows.js";
 import {
   assessmentError,
@@ -148,39 +155,62 @@ export async function assessBytes(
       ? parseEvidenceBytes(options.evidenceBytes, inputSha256)
       : undefined;
     const { inputs, links } = planSubworkflows(bytes, evidence);
-    const files: FileAssessment[] = [];
+    const nativeByInput = new Map<
+      string,
+      {
+        gitleaks: z.infer<typeof scannerResultSchema>;
+        native: z.infer<typeof nativeInspectionResultSchema>;
+      }
+    >();
     for (const input of inputs) {
       if (options.signal?.aborted)
         return assessmentError(inputSha256, "cancelled");
       const supplied = await options.collectTools(input.context);
-      if (options.signal?.aborted)
-        return assessmentError(inputSha256, "cancelled");
-      const tools = {
+      nativeByInput.set(input.analysisKey, {
         gitleaks: scannerResultSchema.parse(supplied.gitleaks),
         native: nativeInspectionResultSchema.parse(supplied.native),
-      };
+      });
+    }
+    const annotationsFor = (input: AssessmentInput): SourceAnnotation[] => [
+      ...(evidenceForInput(input, evidence)?.classifications.flatMap((item) =>
+        item.dataClass === "secret" ||
+        item.dataClass === "personal" ||
+        item.dataClass === "public"
+          ? [
+              {
+                nodeKey: item.nodeKey,
+                fieldPath: item.field,
+                sensitivity:
+                  item.dataClass === "secret"
+                    ? ("secret_candidate" as const)
+                    : item.dataClass === "personal"
+                      ? ("pii_candidate" as const)
+                      : ("public_literal" as const),
+                provenance: "operator" as const,
+              },
+            ]
+          : [],
+      ) ?? []),
+      ...nativeSourceAnnotations(
+        input.context,
+        nativeByInput.get(input.analysisKey)!.native,
+      ),
+    ];
+    const flowGraph = buildSubworkflowFlows(inputs, links, annotationsFor);
+    const files: FileAssessment[] = [];
+    for (const input of inputs) {
+      if (options.signal?.aborted)
+        return assessmentError(inputSha256, "cancelled");
+      const tools = nativeByInput.get(input.analysisKey)!;
       const localEvidence = evidenceForInput(input, evidence);
-      const sourceAnnotations: SourceAnnotation[] =
-        localEvidence?.classifications.flatMap((item) =>
-          item.dataClass === "secret" ||
-          item.dataClass === "personal" ||
-          item.dataClass === "public"
-            ? [
-                {
-                  nodeKey: item.nodeKey,
-                  fieldPath: item.field,
-                  sensitivity:
-                    item.dataClass === "secret"
-                      ? ("secret_candidate" as const)
-                      : item.dataClass === "personal"
-                        ? ("pii_candidate" as const)
-                        : ("public_literal" as const),
-                  provenance: "operator" as const,
-                },
-              ]
-            : [],
-        ) ?? [];
-      const flow = buildValueFlow(input.context, { sourceAnnotations });
+      const flow = flowGraph.getFlow(input);
+      // Materialize each provided call even when its return is unused, so the
+      // child receives this call's arguments and its independent effects remain.
+      for (const link of links.filter(
+        (entry) => entry.parentAnalysisKey === input.analysisKey,
+      ))
+        if (link.caller.nodeKey && link.status === "definition_analyzed")
+          flow.output(link.caller.nodeKey, "");
       // A terminal Code node can leak or execute data even when nobody reads
       // its return value. Analyze every active JS body before consumers spend
       // the shared budget; the bounded interpreter never executes the source.
@@ -237,6 +267,12 @@ export async function assessBytes(
       const extensionRules = [
         ...analyzeExtendedSinks(input.context, flow, localEvidence),
         ...analyzeAdvancedRisks(input.context, flow),
+        ...analyzeQueryLanguage(input.context, flow),
+        ...analyzeToolEffects(input.context, flow, localEvidence, {
+          inputSha256: input.inputSha256,
+          callContextRef: input.analysisKey,
+        }),
+        ...analyzeExecutionEffects(input.context, flow, localEvidence),
         ...analyzeDefinitionRisks(input.context, flow),
         ...analyzeAiFlow(input.context, flow, localEvidence),
         ...analyzeNativeInspection(input.context, tools.native),
@@ -250,6 +286,15 @@ export async function assessBytes(
         ...(base.status === "error" ? [] : base.rules),
         ...extensionRules,
       ].flatMap((rule) => rule.findings);
+      const parentLink = links.find(
+        (link) => link.childAnalysisKey === input.analysisKey,
+      );
+      if (parentLink?.callSummary)
+        parentLink.callSummary.effectFindingCount = findings.filter((finding) =>
+          ["output", "egress", "code_execution", "sql"].includes(
+            finding.category,
+          ),
+        ).length;
       files.push({
         analysisKey: input.analysisKey,
         inputSha256: input.inputSha256,
@@ -292,8 +337,8 @@ export async function assessBytes(
           ]),
         );
     const report = {
-      assessmentVersion: "1.0.0",
-      engineVersion: "0.10.0",
+      assessmentVersion: "1.1.0",
+      engineVersion: "0.11.0",
       inputSha256,
       execution: "not_run",
       boundary: { kind: "caller_managed", isolationVerified: false },
