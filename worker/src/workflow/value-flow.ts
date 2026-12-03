@@ -4073,11 +4073,26 @@ class ValueFlowAnalyzer implements ValueFlow {
           ],
         );
       }
+      for (const key of mapped.keys())
+        if (key.startsWith(target + "/")) mapped.delete(key);
       mapped.delete(target);
       mapped.set(target, value);
     }
     if (!path.length) {
       const base = inherited();
+      if (
+        [...mapped.keys()].some((name) =>
+          [...mapped.keys(), ...Object.keys(base.fields ?? {})].some(
+            (other) =>
+              other !== name &&
+              (other.startsWith(name + "/") || name.startsWith(other + "/")),
+          ),
+        )
+      )
+        return this.unknown(node.key, "set_nested_overwrite_unresolved", [
+          base,
+          ...mapped.values(),
+        ]);
       const fields = { ...(base.fields ?? {}), ...Object.fromEntries(mapped) };
       const values =
         include === "none" ? [...mapped.values()] : [base, ...mapped.values()];
@@ -4097,14 +4112,22 @@ class ValueFlowAnalyzer implements ValueFlow {
       };
     }
     const target = pointer(path);
+    const laterChildren: [string, AbstractValue][] = [];
     for (const [name, value] of [...mapped].reverse()) {
-      if (name === target || target.startsWith(name + "/"))
-        return this.project(
+      if (name.startsWith(target + "/")) laterChildren.unshift([name, value]);
+      if (name === target || target.startsWith(name + "/")) {
+        const base = this.project(
           value,
           path.slice(parts(name).length),
           node.key,
           depth + 1,
         );
+        if (!laterChildren.length) return base;
+        return this.unknown(node.key, "set_nested_overwrite_unresolved", [
+          base,
+          ...laterChildren.map(([, child]) => child),
+        ]);
+      }
     }
     const nested = [...mapped].filter(([name]) =>
       name.startsWith(target + "/"),

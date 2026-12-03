@@ -447,6 +447,97 @@ test("Set native annotations and flow agree on raw name ordering and Lodash path
   }
 });
 
+test("Set retains later sensitive child writes when selecting the parent object", () => {
+  for (const [reverse, expected] of [
+    [false, true],
+    [true, false],
+  ]) {
+    const object = { name: "profile", type: "object", value: { item: "old" } };
+    const person = {
+      name: "profile.label",
+      type: "string",
+      value: "John Smith",
+    };
+    const assignments = reverse ? [person, object] : [object, person];
+    const c = createContext(
+      Buffer.from(
+        JSON.stringify({
+          nodes: [
+            {
+              id: "set",
+              name: "Set",
+              type: "n8n-nodes-base.set",
+              typeVersion: 3.4,
+              parameters: { assignments: { assignments } },
+            },
+          ],
+          connections: {},
+        }),
+      ),
+    );
+    const f = field(c, "/assignments/" + (reverse ? 0 : 1) + "/value");
+    const annotations = nativeSourceAnnotations(c, result(f, candidate));
+    const flow = buildValueFlow(c, { sourceAnnotations: annotations });
+    assert.equal(
+      flow
+        .output(c.nodes[0].key, "/profile")
+        .sensitivityClasses.includes("pii_candidate"),
+      expected,
+    );
+  }
+});
+
+test("inherited object updates retain sensitive candidates across a whole-object copy", () => {
+  const make = (name, assignments, includeOtherFields = false) => ({
+    id: name,
+    name,
+    type: "n8n-nodes-base.set",
+    typeVersion: 3.4,
+    parameters: { includeOtherFields, assignments: { assignments } },
+  });
+  const edge = (node) => ({ node, type: "main", index: 0 });
+  const c = createContext(
+    Buffer.from(
+      JSON.stringify({
+        nodes: [
+          make("Input", [
+            {
+              name: "profile",
+              type: "object",
+              value: { group: { tag: "old" } },
+            },
+          ]),
+          make(
+            "Update",
+            [
+              {
+                name: "profile.group.tag",
+                type: "string",
+                value: "fixture@example.test",
+              },
+            ],
+            true,
+          ),
+          make("Copy", [
+            { name: "root", type: "object", value: "={{ $json }}" },
+          ]),
+        ],
+        connections: {
+          Input: { main: [[edge("Update")]] },
+          Update: { main: [[edge("Copy")]] },
+        },
+      }),
+    ),
+  );
+  const flow = buildValueFlow(c);
+  const value = flow.output(
+    c.nodeByName.get("Copy").key,
+    "/root/profile/group",
+  );
+  assert.notEqual(value.status, "resolved");
+  assert.ok(value.sensitivityClasses.includes("pii_candidate"));
+});
+
 test("Set selected fields handle a dot inside bracket quotes and project string members", () => {
   for (const [includeFields, expected] of [
     ['["a.b"]', undefined],

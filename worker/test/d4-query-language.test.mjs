@@ -5,6 +5,44 @@ import { createContext } from "../dist/workflow/static-context.js";
 import { analyzeQueryLanguage } from "../dist/rules/query-language.js";
 import { ruleResultSchema } from "../dist/contracts/static-contract.js";
 const fixed = "https://docs.google.com/spreadsheets/d/synthetic/gviz/tq";
+test("expression-created URL query delimiters and unresolved suffixes are accounted for", () => {
+  const suffix = "{{ $json.query }}";
+  assert.equal(
+    inspect("", "=" + fixed + "?lang=en{{ '&tq=' }}" + suffix, 4.2, []).findings
+      .length,
+    1,
+  );
+  const unknown = inspect(
+    "",
+    "=" + fixed + "?lang=en{{ $json.suffix }}",
+    4.2,
+    [],
+  );
+  assert.ok(unknown.coverage.some(({ status }) => status === "partial"));
+  assert.equal(
+    inspect("", "=" + fixed + "?lang=en%26tq%3D" + suffix, 4.2, []).findings
+      .length,
+    0,
+  );
+  assert.equal(
+    inspect("", "=" + fixed + "#note{{ '&tq=' }}" + suffix, 4.2, []).findings
+      .length,
+    0,
+  );
+  for (const prefix of ["?TQ=docs&lang=en", "?lang=x?tq=docs&lang=en"])
+    assert.ok(
+      inspect(
+        "",
+        "=" + fixed + prefix + "{{ $json.suffix }}",
+        4.2,
+        [],
+      ).coverage.some(({ status }) => status === "partial"),
+    );
+  assert.equal(
+    inspect("", "=" + fixed + "?lang={{ 'en' }}", 4.2, []).coverage[0].status,
+    "not_applicable",
+  );
+});
 test("an unresolved Visualization URL suffix can introduce a query outside the fragment", () => {
   const suffix = "{{ $json.suffix }}";
   const result = inspect("unused", "=" + fixed + suffix, 4.2, []);
@@ -17,6 +55,13 @@ test("an unresolved Visualization URL suffix can introduce a query outside the f
   );
   const fragment = inspect("unused", "=" + fixed + "#local" + suffix, 4.2, []);
   assert.equal(fragment.coverage[0].status, "not_applicable");
+  const dynamicSheet =
+    "=https://docs.google.com/spreadsheets/d/{{ $json.sheetId }}/gviz/tq{{ $json.suffix }}";
+  assert.ok(
+    inspect("unused", dynamicSheet, 4.2, []).coverage.some(
+      ({ status }) => status === "partial",
+    ),
+  );
 });
 test("a defined query delimiter differs from encoded data and unresolved expressions", () => {
   const url = (separator) =>
@@ -560,10 +605,5 @@ test("PR71: query parameter extraction scopes to query segment and normalizes ex
     "unused",
     `=${fixed}?{{ 'a&tq' }}={{ $json.body.query }}`,
   );
-  assert.equal(injectedName.findings.length, 0);
-  assert.ok(
-    injectedName.diagnostics.some(
-      (d) => d.code === "query_language_parameter_name_unresolved",
-    ),
-  );
+  assert.equal(injectedName.findings.length, 1);
 });

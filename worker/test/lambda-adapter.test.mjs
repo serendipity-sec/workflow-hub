@@ -295,6 +295,67 @@ test("comparison queue dispatch verifies both assessment identities", async () =
   assert.equal(submitted.outcome, "completed");
   assert.equal("versions" in submitted, false);
 });
+
+test("comparison download transport failures remain queue failures before analysis", async () => {
+  const comparison = {
+    contractVersion: "1.0.0",
+    taskKind: "assessment_comparison",
+    taskId: id,
+    attemptId: id,
+    baseScanRunId: id,
+    targetScanRunId: id,
+    baseInputSha256: hash,
+    targetInputSha256: hash,
+    attemptNumber: 1,
+    maxAttempts: 3,
+    enqueuedAt: message.enqueuedAt,
+  };
+  for (const failure of ["fetch", "stream", "503"]) {
+    let submitted = false,
+      analyzed = false;
+    const handler = createSqsHandler({
+      ...options,
+      analyze: async () => {
+        analyzed = true;
+        return { comparison: {} };
+      },
+      fetch: async (url) => {
+        if (url.endsWith("/result")) {
+          submitted = true;
+          return new Response("{}", { status: 201 });
+        }
+        if (url.endsWith("/after") && failure === "fetch")
+          throw new TypeError("network");
+        if (url.endsWith("/after") && failure === "503")
+          return new Response("{}", { status: 503 });
+        const body =
+          url.endsWith("/after") && failure === "stream"
+            ? new ReadableStream({
+                start(controller) {
+                  controller.error(new TypeError("network"));
+                },
+              })
+            : JSON.stringify({ inputSha256: hash });
+        return new Response(body, {
+          headers: {
+            "X-Input-Sha256": hash,
+            "X-Scan-Run-Id": id,
+            "X-Lease-Expires-At": new Date(Date.now() + 60000).toISOString(),
+          },
+        });
+      },
+    });
+    assert.deepEqual(
+      await handler(event(comparison), context),
+      {
+        batchItemFailures: [{ itemIdentifier: "record-1" }],
+      },
+      failure,
+    );
+    assert.equal(analyzed, false, failure);
+    assert.equal(submitted, false, failure);
+  }
+});
 test("assessment error is submitted as failed instead of invalid completed inspection", async () => {
   let submitted;
   const handler = createSqsHandler({

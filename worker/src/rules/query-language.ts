@@ -145,7 +145,8 @@ export function analyzeQueryLanguage(
         if (
           value?.status === "resolved" &&
           typeof value.constant === "string" &&
-          (hole.offset < pathEnd || normalizeUrlData(value.constant) === "=") &&
+          (hole.offset < pathEnd ||
+            /[=&#]/.test(normalizeUrlData(value.constant))) &&
           text.length +
             value.constant.length +
             originalTemplate.text.length -
@@ -234,12 +235,45 @@ export function analyzeQueryLanguage(
         queryView.slice(hole.end);
     const queryStart = queryView.indexOf("?");
     const fragment = queryView.indexOf("#");
-    const firstHole = urlTemplate.holes[0];
-    let urlQueryUnresolved =
-      firstHole !== undefined &&
-      (queryStart < 0 || firstHole.offset < queryStart) &&
-      (fragment < 0 || firstHole.offset < fragment) &&
-      isVisualizationEndpoint(urlTemplate.text.slice(0, firstHole.offset));
+    let urlQueryUnresolved = urlTemplate.holes.some((hole) => {
+      if (
+        (queryStart >= 0 && hole.offset >= queryStart) ||
+        (fragment >= 0 && hole.offset >= fragment)
+      )
+        return false;
+      return isVisualizationEndpoint(queryView.slice(0, hole.offset));
+    });
+    if (
+      queryStart >= 0 &&
+      isVisualizationEndpoint(queryView.slice(0, queryStart))
+    )
+      for (const hole of urlTemplate.holes) {
+        if (
+          hole.offset <= queryStart ||
+          (fragment >= 0 && hole.offset >= fragment)
+        )
+          continue;
+        const segment =
+          queryView
+            .slice(queryStart + 1, hole.offset)
+            .split("&")
+            .at(-1) ?? "";
+        if (segment.startsWith("tq=")) continue;
+        const value = flow.resolveExpression(
+          node.key,
+          hole.expression.slice(2, -2),
+        );
+        if (
+          value.status !== "resolved" ||
+          !(
+            value.constant === null ||
+            ["string", "number", "boolean"].includes(typeof value.constant)
+          )
+        ) {
+          urlQueryUnresolved = true;
+          break;
+        }
+      }
     const queryText = queryView.slice(
       queryStart < 0 ? queryView.length : queryStart,
       fragment < 0 ? undefined : fragment,

@@ -84,6 +84,11 @@ class WorkFailure extends Error {
     super(code);
   }
 }
+class TransportFailure extends Error {
+  constructor(cause: unknown) {
+    super("Worker API transport failed", { cause });
+  }
+}
 function terminalAttemptFailure(error: unknown): boolean {
   return (
     error instanceof HttpFailure &&
@@ -177,6 +182,8 @@ export function createSqsHandler(options: AdapterOptions) {
             : {}),
         },
         ...(body ? { body } : {}),
+      }).catch((error: unknown) => {
+        throw new TransportFailure(error);
       });
       if (!response.ok) {
         let code: string | undefined;
@@ -265,7 +272,10 @@ export function createSqsHandler(options: AdapterOptions) {
             response,
             options.maxFileBytes ?? 262144,
             "file_too_large",
-          );
+          ).catch((error: unknown) => {
+            if (error instanceof WorkFailure) throw error;
+            throw new TransportFailure(error);
+          });
           if (message.sizeBytes > (options.maxFileBytes ?? 262144))
             throw new WorkFailure("file_too_large");
           if (
@@ -304,10 +314,15 @@ export function createSqsHandler(options: AdapterOptions) {
               response.headers.get("X-Scan-Run-Id") !== expectedId
             )
               throw new WorkFailure("hash_mismatch");
+            const bytes = await bounded(
+              response,
+              options.maxAssessmentBytes ?? 2097152,
+            ).catch((error: unknown) => {
+              if (error instanceof WorkFailure) throw error;
+              throw new TransportFailure(error);
+            });
             const value = JSON.parse(
-              new TextDecoder("utf-8", { fatal: true }).decode(
-                await bounded(response, options.maxAssessmentBytes ?? 2097152),
-              ),
+              new TextDecoder("utf-8", { fatal: true }).decode(bytes),
             );
             if (value.inputSha256 !== expectedHash)
               throw new WorkFailure("hash_mismatch");
@@ -366,7 +381,12 @@ export function createSqsHandler(options: AdapterOptions) {
       } catch (error) {
         if (terminalAttemptFailure(error)) throw error;
         controller.signal.throwIfAborted();
-        if (error instanceof HttpFailure || !started) throw error;
+        if (
+          error instanceof HttpFailure ||
+          error instanceof TransportFailure ||
+          !started
+        )
+          throw error;
         const code =
           error instanceof WorkFailure
             ? error.code
