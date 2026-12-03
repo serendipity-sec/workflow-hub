@@ -38,7 +38,7 @@ import type { DeletionResult, VersionMetadata } from '../api/types';
 import '../workflows.css';
 
 type Action = 'download' | 'availability' | 'delete' | 'restore';
-type Busy = { versionId: string; action: Action };
+type Busy = { versionId: string; action: Action; target?: boolean };
 
 type Actions = {
   download: (version: VersionMetadata) => void;
@@ -113,8 +113,9 @@ export function VersionList({
     version: VersionMetadata,
     action: Action,
     task: () => Promise<void>,
+    target?: boolean,
   ) {
-    updateBusy({ versionId: version.versionId, action });
+    updateBusy({ versionId: version.versionId, action, target });
     setActionError('');
     try {
       await task();
@@ -133,18 +134,23 @@ export function VersionList({
   const actions: Actions = {
     download: (version) =>
       void run(version, 'download', () => downloadVersion(workflowId, version)),
-    toggleDownload: (version) =>
-      void run(version, 'availability', async () => {
-        await setDownloadAvailability(
-          workflowId,
-          version.versionId,
-          !version.downloadEnabled,
-        );
-        reload();
-        // The switch shows the new state, so there is no message to read;
-        // only the latest version is read again.
-        await onChanged('');
-      }),
+    toggleDownload: (version) => {
+      // Kept in the busy state: the reload below replaces `version`, but the
+      // switch must keep showing this value until the action is over.
+      const target = !version.downloadEnabled;
+      void run(
+        version,
+        'availability',
+        async () => {
+          await setDownloadAvailability(workflowId, version.versionId, target);
+          reload();
+          // The switch shows the new state, so there is no message to read;
+          // only the latest version is read again.
+          await onChanged('');
+        },
+        target,
+      );
+    },
     remove: (version, allowWorkflowDelete) =>
       void run(version, 'delete', async () => {
         let result: DeletionResult;
@@ -366,11 +372,14 @@ function VersionRows({
                           </Button>
                           <Switch
                             label="다운로드 허용"
+                            // The visible text is the same in every row; the name read
+                            // aloud says which version the switch belongs to.
+                            ariaLabel={`${version.versionLabel} 다운로드 허용`}
                             // While the change is on its way the switch already shows
                             // the new position; a failure puts it back.
                             checked={
                               working(version, 'availability')
-                                ? !version.downloadEnabled
+                                ? (busy?.target ?? version.downloadEnabled)
                                 : version.downloadEnabled
                             }
                             disabled={!idle}

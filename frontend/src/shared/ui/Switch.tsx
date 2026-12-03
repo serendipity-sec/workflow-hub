@@ -6,11 +6,14 @@ import './ui.css';
  */
 export function Switch({
   label,
+  ariaLabel,
   checked,
   disabled = false,
   onChange,
 }: {
   label: string;
+  /** Read aloud instead of `label` when the same label repeats on a page; it must contain `label`. */
+  ariaLabel?: string;
   checked: boolean;
   disabled?: boolean;
   onChange: (next: boolean) => void;
@@ -21,6 +24,7 @@ export function Switch({
         type="checkbox"
         role="switch"
         className="switch-input"
+        aria-label={ariaLabel}
         checked={checked}
         disabled={disabled}
         onChange={() => onChange(!checked)}

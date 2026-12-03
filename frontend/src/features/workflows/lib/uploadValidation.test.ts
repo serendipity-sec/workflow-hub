@@ -74,3 +74,12 @@ describe('defaultTitleFromFileName', () => {
     expect(defaultTitleFromFileName('.json')).toBe('');
   });
 });
+
+describe('defaultTitleFromFileName cut', () => {
+  it('does not end on a space left by the cut', () => {
+    const name = `${'a'.repeat(MAX_TITLE_LENGTH - 1)} b.json`;
+    expect(defaultTitleFromFileName(name)).toBe(
+      'a'.repeat(MAX_TITLE_LENGTH - 1),
+    );
+  });
+});

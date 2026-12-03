@@ -39,5 +39,6 @@ export function validateTitle(title: string): string | null {
  */
 export function defaultTitleFromFileName(fileName: string): string {
   const stem = fileName.replace(/\.json$/i, '').trim();
-  return Array.from(stem).slice(0, MAX_TITLE_LENGTH).join('');
+  // Trim again: the cut can end on a space.
+  return Array.from(stem).slice(0, MAX_TITLE_LENGTH).join('').trimEnd();
 }
