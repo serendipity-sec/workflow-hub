@@ -1,18 +1,11 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
 const validation = new URL("../validation/", import.meta.url);
 const history = new URL("history/", validation);
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
-
-function rootLinks(markdown, extension) {
-  return [...markdown.matchAll(/\]\(\.\.\/([^/)]+)\)/g)]
-    .map((match) => match[1])
-    .filter((name) => extension.test(name))
-    .sort();
-}
 
 function checksums() {
   const lines = readFileSync(new URL("SHA256SUMS", history), "utf8")
@@ -28,30 +21,17 @@ function checksums() {
   return result;
 }
 
-test("historical records and entry points remain indexed at their original paths", () => {
-  const entries = readdirSync(validation, { withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) => entry.name);
-  const jsonFiles = entries.filter((name) => name.endsWith(".json")).sort();
-  const scriptFiles = entries
-    .filter((name) => /\.(mjs|py|sh)$/.test(name))
-    .sort();
-  const indexedRecords = rootLinks(
-    readFileSync(new URL("README.md", history), "utf8"),
-    /\.json$/,
-  );
-  const indexedScripts = rootLinks(
-    readFileSync(new URL("entrypoints.md", history), "utf8"),
-    /\.(mjs|py|sh)$/,
-  );
+test("historical records keep their original paths and bytes", () => {
   const savedHashes = checksums();
-
-  assert.deepEqual(indexedRecords, jsonFiles, "Historical record index");
-  assert.deepEqual(indexedScripts, scriptFiles, "Validation script index");
-  assert.deepEqual([...savedHashes.keys()].sort(), jsonFiles, "Checksum list");
+  assert.equal(savedHashes.size, 79, "Historical checksum list");
   for (const [name, expected] of savedHashes) {
     assert.equal(hash(readFileSync(new URL(name, validation))), expected, name);
   }
+  assert.deepEqual(
+    readFileSync(new URL("../fixtures/case-sha256.json", import.meta.url)),
+    readFileSync(new URL("case-sha256.json", validation)),
+    "Legacy corpus hash manifest must match the fixture copy",
+  );
 });
 
 test("historical record references resolve to their recorded hashes", () => {

@@ -4,13 +4,13 @@ This directory contains reproducible checks and historical results. Start with t
 
 | Location                                                                                   | Contents                                                                         |
 | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
-| [Historical result index](history/README.md)                                               | Earlier records grouped by version and linked to their original files            |
-| [Validation script index](history/entrypoints.md)                                          | Checks and helpers grouped by purpose, with their existing entry points          |
-| [Historical checksums](history/SHA256SUMS)                                                 | SHA-256 fingerprints of the original root-level JSON records                     |
 | [security-improvement-20261203/](security-improvement-20261203/README.md)                  | S5 static-scan measurements, evaluation limits, and the fixed holdout protocol   |
 | [PR #71 review fixes](security-improvement-20261203/reviews/pr71-review-fixes-20261203.md) | Review fixes and follow-up validation                                            |
 | [security-improvement-20261202/](security-improvement-20261202/)                           | Synthetic semantic, performance, and independent review records from development |
+| Root `*-results.json` files                                                                | Earlier result snapshots kept at their recorded paths                            |
+| Root `verify-*.mjs` files                                                                  | Validation entry points and their helper modules                                 |
+| [Historical checksums](history/SHA256SUMS)                                                 | SHA-256 fingerprints of the original root-level JSON records                     |
 
-The historical files and scripts remain at their original paths. Some saved results contain paths and SHA-256 values for other records, and existing commands also use those paths. The indexes make those files easier to find without changing their contents or breaking existing references. New checks should use a purpose-specific directory; new results should be written to ignored `evidence-local/` or another explicitly selected output directory.
+The synthetic input hash manifest used by the validation corpus lives beside the inputs in [fixtures](../fixtures/case-sha256.json). The original [validation/case-sha256.json](case-sha256.json) remains byte-identical for existing links; a test checks both copies. The public sample collector lives in [scripts](../scripts/collect-public-sample.mjs); its [old entry point](collect-public-sample.mjs) remains available for existing commands.
 
-The dated records describe the versions and environments they identify. Local mock or emulator results do not establish a completed team AWS deployment.
+Historical results and validation commands keep their existing paths where other records, links, or CI use them. New runs should write to ignored `evidence-local/` or another explicitly selected output directory, leaving historical measurements unchanged. Local mock or emulator results do not establish a completed team AWS deployment.
