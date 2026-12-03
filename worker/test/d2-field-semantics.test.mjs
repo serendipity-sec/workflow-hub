@@ -309,3 +309,80 @@ test("reviewed note product disposition stays separate from real PII and unsuppo
     }
   }
 });
+
+test("PR71: Set dotNotation equivalence compares parsed path components across dot and bracket spellings", () => {
+  for (const [later, dotNotation, kept] of [
+    ['profile["name"]', true, false],
+    ["profile['name']", true, false],
+    ['["profile"]["name"]', true, false],
+    ['profile["name"]', false, true],
+  ]) {
+    const c = createContext(
+      Buffer.from(
+        JSON.stringify({
+          nodes: [
+            {
+              id: "set",
+              name: "Set",
+              type: "n8n-nodes-base.set",
+              typeVersion: 3.4,
+              parameters: {
+                options: { dotNotation },
+                assignments: {
+                  assignments: [
+                    {
+                      name: "profile.name",
+                      type: "string",
+                      value: "John Smith",
+                    },
+                    { name: later, type: "string", value: "public" },
+                  ],
+                },
+              },
+            },
+            {
+              id: "next",
+              name: "Next",
+              type: "n8n-nodes-base.code",
+              typeVersion: 2,
+              parameters: { jsCode: "console.log($json.profile.name)" },
+            },
+          ],
+          connections: {
+            Set: { main: [[{ node: "Next", type: "main", index: 0 }]] },
+          },
+        }),
+      ),
+    );
+    const f = field(c, "/assignments/0/value");
+    const annotations = nativeSourceAnnotations(c, result(f, candidate));
+    assert.equal(
+      annotations.some(
+        (a) =>
+          a.fieldPath === "/profile/name" || a.fieldPath === "/profile.name",
+      ),
+      kept,
+      `${later}:${dotNotation}`,
+    );
+    const flow = buildValueFlow(c, { sourceAnnotations: annotations });
+    assert.equal(
+      flow
+        .resolve(
+          c.nodes[1].key,
+          dotNotation
+            ? "={{ $json.profile.name }}"
+            : '={{ $json["profile.name"] }}',
+        )
+        .sensitivityClasses.includes("pii_candidate"),
+      kept,
+      `${later}:${dotNotation}`,
+    );
+    if (!dotNotation)
+      assert.equal(
+        flow
+          .resolve(c.nodes[1].key, "={{ $json.profile.name }}")
+          .sensitivityClasses.includes("pii_candidate"),
+        false,
+      );
+  }
+});

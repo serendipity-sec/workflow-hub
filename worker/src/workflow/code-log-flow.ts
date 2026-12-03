@@ -64,7 +64,7 @@ interface Value {
   // for modeled functions, console objects, iterators and async values.
   truthiness?: boolean;
   accessors?: Map<string, Accessor>;
-  unknownWrites?: (CandidateWrite<Value> & { arrayIndex?: number })[];
+  unknownWrites?: CandidateWrite<Value>[];
   excludedUnknownKeys?: Set<string>;
   // Enumerable property names are output by aggregate serialization but are
   // not property values (and cannot make an existing value undefined).
@@ -335,11 +335,8 @@ export function analyzeCodeLogs(
       ...maskCandidateWrites(
         target.unknownWrites ?? [],
         target.excludedUnknownKeys ?? [],
-      ).map((write, index) => ({
-        ...write,
-        arrayIndex: target.unknownWrites?.[index]?.arrayIndex,
-      })),
-      ...values.map((value) => ({ ...candidateWrite(value), arrayIndex })),
+      ),
+      ...values.map((value) => candidateWrite(value, undefined, arrayIndex)),
     ];
     target.excludedUnknownKeys = undefined;
   };
@@ -553,13 +550,7 @@ export function analyzeCodeLogs(
         );
       if (value.elements) copy.elements = value.elements.map(copyValue);
       if (value.unknownWrites)
-        copy.unknownWrites = mapCandidateWrites(
-          value.unknownWrites,
-          copyValue,
-        ).map((write, index) => ({
-          ...write,
-          arrayIndex: value.unknownWrites?.[index]?.arrayIndex,
-        }));
+        copy.unknownWrites = mapCandidateWrites(value.unknownWrites, copyValue);
       if (value.generatorInputs)
         copy.generatorInputs = boundedDeferredInputs(value.generatorInputs).map(
           copyValue,
@@ -1253,13 +1244,7 @@ export function analyzeCodeLogs(
         );
       if (current.elements) copy.elements = current.elements.map(child);
       if (current.unknownWrites)
-        copy.unknownWrites = mapCandidateWrites(
-          current.unknownWrites,
-          child,
-        ).map((write, index) => ({
-          ...write,
-          arrayIndex: current.unknownWrites?.[index]?.arrayIndex,
-        }));
+        copy.unknownWrites = mapCandidateWrites(current.unknownWrites, child);
       if (current.generatorInputs)
         copy.generatorInputs = current.generatorInputs.map(child);
       if (current.generatorResume)

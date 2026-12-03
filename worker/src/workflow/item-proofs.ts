@@ -32,6 +32,9 @@ export function selectItem(
     relation: selector === "current" ? "one_to_one" : "unknown",
     cardinality:
       selector === "first" || selector === "index" ? "one" : "unknown",
+    ...(value.itemContext?.orderUncertain
+      ? { orderUncertain: true as const }
+      : {}),
   };
   const valueId =
     selector === "current" ? value.valueId : key([value.valueId, contextId]);
@@ -46,6 +49,9 @@ export function selectItem(
   };
   const uncertain =
     (selector === "paired" && !pairedProven) || selector === "unknown";
+  const orderUncertain =
+    (selector === "first" || selector === "index") &&
+    value.itemContext?.orderUncertain === true;
   if (selector === "paired" && pairedProven)
     itemContext.relation = "one_to_one";
   return {
@@ -54,10 +60,20 @@ export function selectItem(
     identity,
     itemContext,
     guards: selector === "current" ? value.guards : [],
-    status: uncertain && value.status === "resolved" ? "partial" : value.status,
-    diagnosticCodes: uncertain
-      ? [...new Set([...value.diagnosticCodes, "item_lineage_unresolved"])]
-      : value.diagnosticCodes,
+    status:
+      (uncertain || orderUncertain) && value.status === "resolved"
+        ? "partial"
+        : value.status,
+    diagnosticCodes:
+      uncertain || orderUncertain
+        ? [
+            ...new Set([
+              ...value.diagnosticCodes,
+              ...(uncertain ? ["item_lineage_unresolved"] : []),
+              ...(orderUncertain ? ["item_order_unverified"] : []),
+            ]),
+          ]
+        : value.diagnosticCodes,
   };
 }
 

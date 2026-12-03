@@ -1112,6 +1112,8 @@ function sqlRule(context: FlowContext, result: RuleResult): void {
         return;
       }
       const facts = sqlQueryFacts(value, node.key, flow);
+      if (facts.limitExceeded)
+        diagnostic(result, location, "sql_template_limit");
       if (
         facts.constantQuery ||
         (!facts.templates.length && !facts.dynamicQuery && !facts.malformed)

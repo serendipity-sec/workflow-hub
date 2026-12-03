@@ -7,6 +7,37 @@ export interface ParameterTemplate {
   text: string;
   holes: { expression: string; offset: number; end: number }[];
   malformed: boolean;
+  syntaxMalformed?: true;
+  limitExceeded?: true;
+}
+
+/** Postgres selects only complete getResolvables() matches. Unselected braces
+ * remain SQL data; this is a different boundary grammar from n8n templates. */
+export function postgresQueryTemplate(text: string): ParameterTemplate {
+  const holes: ParameterTemplate["holes"] = [];
+  let syntaxMalformed = false;
+  for (const match of text.matchAll(/{{[\s\S]*?}}/g)) {
+    if (holes.length >= 4096)
+      return {
+        text,
+        holes,
+        malformed: true,
+        ...(syntaxMalformed ? { syntaxMalformed: true as const } : {}),
+        limitExceeded: true,
+      };
+    holes.push({
+      expression: match[0],
+      offset: match.index,
+      end: match.index + match[0].length,
+    });
+    if (parameterTemplate("=" + match[0]).malformed) syntaxMalformed = true;
+  }
+  return {
+    text,
+    holes,
+    malformed: syntaxMalformed,
+    ...(syntaxMalformed ? { syntaxMalformed: true as const } : {}),
+  };
 }
 
 export function parameterTemplate(
@@ -26,6 +57,14 @@ export function parameterTemplate(
     );
     if (!match) {
       if (start >= 0) {
+        if (holes.length >= 4096)
+          return {
+            text,
+            holes,
+            malformed: true,
+            ...(malformed ? { syntaxMalformed: true as const } : {}),
+            limitExceeded: true,
+          };
         holes.push({
           expression: text.slice(start),
           offset: start,
@@ -43,6 +82,14 @@ export function parameterTemplate(
       start = at;
       continue;
     }
+    if (holes.length >= 4096)
+      return {
+        text,
+        holes,
+        malformed: true,
+        ...(malformed ? { syntaxMalformed: true as const } : {}),
+        limitExceeded: true,
+      };
     const body = text.slice(start + 2, at).replace(/\\\}\}/g, "}}");
     try {
       parse(`(${body}\n)`, {
@@ -54,12 +101,16 @@ export function parameterTemplate(
     }
     holes.push({ expression: `{{${body}}}`, offset: start, end: cursor });
     start = -1;
-    if (holes.length >= 4096) {
-      malformed = true;
-      break;
-    }
   }
   if (start >= 0 && cursor === text.length) {
+    if (holes.length >= 4096)
+      return {
+        text,
+        holes,
+        malformed: true,
+        ...(malformed ? { syntaxMalformed: true as const } : {}),
+        limitExceeded: true,
+      };
     holes.push({
       expression: text.slice(start),
       offset: start,
@@ -67,5 +118,10 @@ export function parameterTemplate(
     });
     malformed = true;
   }
-  return { text, holes, malformed };
+  return {
+    text,
+    holes,
+    malformed,
+    ...(malformed ? { syntaxMalformed: true as const } : {}),
+  };
 }

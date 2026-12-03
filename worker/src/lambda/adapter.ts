@@ -131,6 +131,11 @@ export function createSqsHandler(options: AdapterOptions) {
     const root = `${base.origin}/internal/worker/v1/${message.taskKind === "security_scan" ? "tasks" : "comparison-tasks"}/${message.taskId}/attempts/${message.attemptId}`;
     async function request(path: string, method = "GET", body?: string) {
       controller.signal.throwIfAborted();
+      // An already dispatched heartbeat may have extended the server lease while
+      // its response is still in flight. Settle that bounded request before
+      // deciding whether another operation may use the latest confirmed lease.
+      if (Date.now() >= lease && path !== "/heartbeat") await heartbeatWork;
+      controller.signal.throwIfAborted();
       if (Date.now() >= lease) throw new WorkFailure("lease_expired");
       const signal = AbortSignal.any([
         controller.signal,
@@ -377,6 +382,8 @@ export function createSqsHandler(options: AdapterOptions) {
         } catch (error) {
           if (
             attempt >= 1 ||
+            controller.signal.aborted ||
+            error instanceof WorkFailure ||
             (error instanceof HttpFailure && error.status < 500)
           )
             throw error;

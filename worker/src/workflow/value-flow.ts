@@ -1,4 +1,5 @@
 import { parameterTemplate } from "./parameter-template.js";
+import { setFieldPath } from "./set-field-path.js";
 import { selectItem, guardAppliesToIdentity } from "./item-proofs.js";
 import {
   transferExtentOf,
@@ -117,7 +118,15 @@ export interface SourceAnnotation {
   sensitivity: "secret_candidate" | "pii_candidate" | "public_literal";
   provenance: "operator" | "schema" | "detector";
 }
+export interface InputBindingState {
+  revision(): number;
+  valueRevision(): number;
+  get(nodeKey: string): AbstractValue | undefined;
+  diagnosticCodes(): readonly string[];
+  subworkflowDiagnosticCodes?(nodeKey: string): readonly string[];
+}
 export interface ValueFlowOptions {
+  inputBindingState?: InputBindingState;
   sourceAnnotations?: readonly SourceAnnotation[];
   callContext?: string;
   inputBindings?: ReadonlyMap<string, AbstractValue>;
@@ -142,6 +151,11 @@ export interface ValueFlow {
   resolveExpression(nodeKey: string, expression: string): AbstractValue;
   output(nodeKey: string, fieldPath: string, port?: number): AbstractValue;
   projectOrigin(origin: Origin, path: string[]): AbstractValue | undefined;
+  selectValue(
+    nodeKey: string,
+    value: AbstractValue,
+    path: string[],
+  ): AbstractValue;
   readonly diagnostics: FlowDiagnostic[];
 }
 
@@ -541,6 +555,8 @@ function join(
             cardinality: "unknown",
           }
         : undefined;
+  if (itemContext && values.some((value) => value.itemContext?.orderUncertain))
+    itemContext.orderUncertain = true;
   const result: AbstractValue = {
     itemContext,
     status: diagnostics.length
@@ -627,7 +643,75 @@ export function buildValueFlow(
   context: Context,
   options: ValueFlowOptions = {},
 ): ValueFlow {
-  return new ValueFlowAnalyzer(context, options);
+  const analyzer = new ValueFlowAnalyzer(context, options);
+  const runObserved = <T>(
+    operation: () => T,
+    apply: (
+      result: T,
+      codes: readonly string[],
+      touched: ReadonlySet<string>,
+    ) => T,
+  ): T => {
+    const touched = new Set<string>();
+    analyzer.pushTouches(touched);
+    try {
+      analyzer.synchronizeBindingState();
+      const raw = operation();
+      analyzer.synchronizeBindingState();
+      const codes = analyzer.codesForTouches(touched);
+      return apply(raw, codes, touched);
+    } finally {
+      analyzer.popTouches();
+    }
+  };
+  const value = (operation: () => AbstractValue): AbstractValue =>
+    runObserved(operation, (raw, codes, touched) => {
+      const overlaid = applyValueUncertainty(raw, codes);
+      analyzer.recordValueTouches(overlaid, touched, raw);
+      return overlaid;
+    });
+  return {
+    get diagnostics() {
+      analyzer.synchronizeBindingState();
+      return analyzer.diagnostics;
+    },
+    resolve: (nodeKey, raw, resolveOptions) =>
+      value(() => analyzer.resolve(nodeKey, raw, resolveOptions)),
+    resolveExpression: (nodeKey, expression) =>
+      value(() => analyzer.resolveExpression(nodeKey, expression)),
+    output: (nodeKey, path, port) =>
+      value(() => analyzer.output(nodeKey, path, port)),
+    selectValue: (nodeKey, input, path) =>
+      value(() => analyzer.selectValue(nodeKey, input, path)),
+    projectOrigin: (origin, path) =>
+      runObserved(
+        () => analyzer.projectOrigin(origin, path),
+        (raw, codes, touched) => {
+          if (!raw) return undefined;
+          const overlaid = applyValueUncertainty(raw, codes);
+          analyzer.recordValueTouches(overlaid, touched, raw);
+          return overlaid;
+        },
+      ),
+    inspectCodeLogs: (nodeKey, source) =>
+      runObserved(
+        () => analyzer.inspectCodeLogs(nodeKey, source),
+        (result, codes, touched) => ({
+          ...result,
+          arguments: result.arguments.map((argument) => {
+            const overlaid = applyValueUncertainty(argument, codes);
+            analyzer.recordValueTouches(overlaid, touched, argument);
+            return overlaid;
+          }),
+          throws: result.throws?.map((argument) => {
+            const overlaid = applyValueUncertainty(argument, codes);
+            analyzer.recordValueTouches(overlaid, touched, argument);
+            return overlaid;
+          }),
+          diagnostics: unique([...result.diagnostics, ...codes]),
+        }),
+      ),
+  };
 }
 
 /** Possible model argument at one static callsite, never an observed invocation/value. */
@@ -765,6 +849,50 @@ export function partialValue(
   };
 }
 
+/** Monotonic uncertainty preserves candidate evidence while withdrawing value proofs. */
+export function applyValueUncertainty(
+  value: AbstractValue,
+  codes: readonly string[],
+): AbstractValue {
+  if (!codes.length) return value;
+  const seen = new WeakMap<AbstractValue, AbstractValue>();
+  const visit = (input: AbstractValue): AbstractValue => {
+    const cached = seen.get(input);
+    if (cached) return cached;
+    const result = {
+      ...input,
+      status: input.origins.length
+        ? ("partial" as const)
+        : ("unknown" as const),
+      constant: undefined,
+      guards: [],
+      diagnosticCodes: unique([...input.diagnosticCodes, ...codes]),
+      ...(input.fieldsComplete !== undefined ? { fieldsComplete: false } : {}),
+      ...(input.transferExtent
+        ? {
+            transferExtent: {
+              ...input.transferExtent,
+              completeness: "partial" as const,
+            },
+          }
+        : {}),
+    };
+    seen.set(input, result);
+    if (input.fields)
+      result.fields = Object.fromEntries(
+        Object.entries(input.fields).map(([key, child]) => [key, visit(child)]),
+      );
+    if (input.representativeElement)
+      result.representativeElement = visit(input.representativeElement);
+    if (input.projectionAlternatives)
+      result.projectionAlternatives = input.projectionAlternatives.map(visit);
+    if (input.projectionDependencies)
+      result.projectionDependencies = input.projectionDependencies.map(visit);
+    return result;
+  };
+  return visit(value);
+}
+
 export function unionValues(
   values: AbstractValue[],
   nodeKey: string,
@@ -776,19 +904,137 @@ class ValueFlowAnalyzer implements ValueFlow {
   readonly diagnostics: FlowDiagnostic[] = [];
   private readonly active = new Set<string>();
   private readonly cache = new Map<string, AbstractValue>();
+  private readonly cacheTouches = new Map<string, Set<string>>();
   private readonly codeOutputs = new Map<string, AbstractValue>();
+  private readonly codeOutputTouches = new Map<string, Set<string>>();
   private readonly resolvedInputs = new Map<string, AbstractValue>();
+  private readonly resolvedInputTouches = new Map<string, Set<string>>();
   private readonly codeLogs = new Map<string, CodeLogResult>();
+  private readonly codeLogTouches = new Map<string, Set<string>>();
+  private readonly touchStack: Set<string>[] = [];
+  private readonly boundValues = new WeakSet<AbstractValue>();
+  private readonly valueTouches = new WeakMap<AbstractValue, Set<string>>();
+  private readonly subworkflowCodes = new Map<string, Set<string>>();
   private readonly logBudgets = new Map<
     string,
     { requests: number; constantCharacters: number }
   >();
+  private bindingRevision = -1;
+  private bindingValueRevision = -1;
+  private readonly bindingCodes = new Set<string>();
   private requests = 0;
   private constantCharacters = 0;
   constructor(
     private readonly context: Context,
     private readonly options: ValueFlowOptions,
   ) {}
+
+  pushTouches(frame: Set<string>): void {
+    this.touchStack.push(frame);
+  }
+
+  popTouches(): void {
+    this.touchStack.pop();
+  }
+
+  private touchBinding(key: string): void {
+    for (const frame of this.touchStack) frame.add(key);
+  }
+
+  private replayTouches(saved: ReadonlySet<string> | undefined): void {
+    if (!saved) return;
+    for (const key of saved) this.touchBinding(key);
+  }
+
+  recordValueTouches(
+    overlaid: AbstractValue,
+    touched: ReadonlySet<string>,
+    raw?: AbstractValue,
+  ): void {
+    const inherited = raw ? this.valueTouches.get(raw) : undefined;
+    if (!touched.size && !inherited?.size) return;
+    const merged = new Set([...(inherited ?? []), ...touched]);
+    this.valueTouches.set(overlaid, merged);
+    if (raw && raw !== overlaid && !inherited?.size)
+      this.valueTouches.set(raw, new Set(merged));
+  }
+
+  codesForTouches(touched: ReadonlySet<string>): readonly string[] {
+    const codes = new Set<string>();
+    if (touched.has("self"))
+      for (const code of this.bindingCodes) codes.add(code);
+    for (const key of touched) {
+      if (!key.startsWith("sub:")) continue;
+      const callNodeKey = key.slice(4);
+      const subSet =
+        this.subworkflowCodes.get(callNodeKey) ?? new Set<string>();
+      for (const code of this.options.inputBindingState?.subworkflowDiagnosticCodes?.(
+        callNodeKey,
+      ) ?? []) {
+        subSet.add(code);
+        this.note(callNodeKey, code);
+      }
+      if (subSet.size) this.subworkflowCodes.set(callNodeKey, subSet);
+      for (const code of subSet) codes.add(code);
+    }
+    return [...codes];
+  }
+
+  synchronizeBindingState(): readonly string[] {
+    const state = this.options.inputBindingState;
+    if (!state) return [];
+    const revision = state.revision();
+    if (revision !== this.bindingRevision) {
+      for (const code of state.diagnosticCodes()) this.bindingCodes.add(code);
+      if (state.subworkflowDiagnosticCodes)
+        for (const [callNodeKey, subSet] of this.subworkflowCodes)
+          for (const code of state.subworkflowDiagnosticCodes(callNodeKey))
+            subSet.add(code);
+      this.bindingRevision = revision;
+    }
+    // Value changes invalidate structure. Uncertainty-only changes preserve the
+    // bounded structural cache; every observation receives the latest overlay.
+    const valueRevision = state.valueRevision();
+    if (valueRevision !== this.bindingValueRevision) {
+      this.bindingValueRevision = valueRevision;
+      this.cache.clear();
+      this.cacheTouches.clear();
+      this.codeOutputs.clear();
+      this.codeOutputTouches.clear();
+      this.resolvedInputs.clear();
+      this.resolvedInputTouches.clear();
+      this.codeLogs.clear();
+      this.codeLogTouches.clear();
+      // Analysis counters and per-Code log budgets are deliberately not reset.
+    }
+    for (const node of this.context.nodes)
+      if (node.type === "n8n-nodes-base.executeWorkflowTrigger")
+        for (const code of this.bindingCodes) this.note(node.key, code);
+    for (const [callNodeKey, subSet] of this.subworkflowCodes)
+      for (const code of subSet) this.note(callNodeKey, code);
+    return [...this.bindingCodes];
+  }
+
+  selectValue(
+    nodeKey: string,
+    value: AbstractValue,
+    path: string[],
+  ): AbstractValue {
+    this.replayTouches(this.valueTouches.get(value));
+    if (
+      this.options.inputBindingState &&
+      (this.boundValues.has(value) ||
+        this.context.nodes.some(
+          (node) =>
+            node.type === prefix + "executeWorkflowTrigger" &&
+            this.options.inputBindingState!.get(node.key) === value,
+        ))
+    )
+      this.touchBinding("self");
+    if (!safeParts(path))
+      return this.unknown(nodeKey, "field_projection_partial", [value]);
+    return this.project(value, path, nodeKey, 0);
+  }
 
   inspectCodeLogs(nodeKey: string, source: string): CodeLogResult {
     if (source.length > valueFlowLimits.expressionCharacters) {
@@ -835,7 +1081,10 @@ class ValueFlowAnalyzer implements ValueFlow {
     }
     const cacheKey = hash([nodeKey, source]);
     const cached = this.codeLogs.get(cacheKey);
-    if (cached) return structuredClone(cached);
+    if (cached) {
+      this.replayTouches(this.codeLogTouches.get(cacheKey));
+      return structuredClone(cached);
+    }
     const node = this.context.nodeByKey.get(nodeKey);
     if (!node)
       return { arguments: [], diagnostics: ["code_logging_scope_unresolved"] };
@@ -846,6 +1095,8 @@ class ValueFlowAnalyzer implements ValueFlow {
     const priorBudget = this.logBudgets.get(nodeKey);
     logValues.requests = priorBudget?.requests ?? 0;
     logValues.constantCharacters = priorBudget?.constantCharacters ?? 0;
+    const logFrame = new Set<string>();
+    logValues.pushTouches(logFrame);
     try {
       const ast: unknown = parse(source, {
         ecmaVersion: "latest",
@@ -860,12 +1111,16 @@ class ValueFlowAnalyzer implements ValueFlow {
       result.throws = result.throws?.map((value) =>
         attachFacts(value, nodeKey, this.options.callContext),
       );
-      if (this.codeLogs.size < 128)
+      this.replayTouches(logFrame);
+      if (this.codeLogs.size < 128) {
         this.codeLogs.set(cacheKey, structuredClone(result));
+        this.codeLogTouches.set(cacheKey, new Set(logFrame));
+      }
       return result;
     } catch {
       return { arguments: [], diagnostics: ["javascript_parse_unavailable"] };
     } finally {
+      logValues.popTouches();
       // Retain counters, not the analyzer's potentially large value caches.
       // A different source request for the same node cannot reset its budget.
       this.logBudgets.set(nodeKey, {
@@ -882,14 +1137,26 @@ class ValueFlowAnalyzer implements ValueFlow {
   ): AbstractValue {
     const key = hash([nodeKey, typeof value, value, options]);
     const cached = this.resolvedInputs.get(key);
-    if (cached) return structuredClone(cached);
-    const result = attachFacts(
-      this.resolveValue(nodeKey, value, options, 0),
-      nodeKey,
-      this.options.callContext,
-    );
-    if (this.resolvedInputs.size < valueFlowLimits.requests)
+    if (cached) {
+      this.replayTouches(this.resolvedInputTouches.get(key));
+      return structuredClone(cached);
+    }
+    const frame = new Set<string>();
+    this.pushTouches(frame);
+    let result: AbstractValue;
+    try {
+      result = attachFacts(
+        this.resolveValue(nodeKey, value, options, 0),
+        nodeKey,
+        this.options.callContext,
+      );
+    } finally {
+      this.popTouches();
+    }
+    if (this.resolvedInputs.size < valueFlowLimits.requests) {
       this.resolvedInputs.set(key, structuredClone(result));
+      this.resolvedInputTouches.set(key, frame);
+    }
     return result;
   }
 
@@ -905,6 +1172,11 @@ class ValueFlowAnalyzer implements ValueFlow {
     )
       return this.options.resolveForeignOrigin?.(origin, path);
     const owner = this.context.nodeByKey.get(origin.nodeKey);
+    if (
+      owner?.type === prefix + "executeWorkflowTrigger" &&
+      this.options.inputBindingState
+    )
+      this.touchBinding("self");
     return owner
       ? this.source(
           owner,
@@ -920,16 +1192,28 @@ class ValueFlowAnalyzer implements ValueFlow {
       return this.unknown(nodeKey, "expression_size_limit");
     const key = hash(["code_expression", nodeKey, expression]);
     const cached = this.resolvedInputs.get(key);
-    if (cached) return structuredClone(cached);
+    if (cached) {
+      this.replayTouches(this.resolvedInputTouches.get(key));
+      return structuredClone(cached);
+    }
     if (!this.bounded(nodeKey, 0))
       return this.unknown(nodeKey, "flow_budget_exceeded");
-    const result = attachFacts(
-      this.expression(nodeKey, expression, 1),
-      nodeKey,
-      this.options.callContext,
-    );
-    if (this.resolvedInputs.size < valueFlowLimits.requests)
+    const frame = new Set<string>();
+    this.pushTouches(frame);
+    let result: AbstractValue;
+    try {
+      result = attachFacts(
+        this.expression(nodeKey, expression, 1),
+        nodeKey,
+        this.options.callContext,
+      );
+    } finally {
+      this.popTouches();
+    }
+    if (this.resolvedInputs.size < valueFlowLimits.requests) {
       this.resolvedInputs.set(key, structuredClone(result));
+      this.resolvedInputTouches.set(key, frame);
+    }
     return result;
   }
 
@@ -2469,7 +2753,7 @@ class ValueFlowAnalyzer implements ValueFlow {
       edges.some((edge) => edge.input !== 0)
     )
       return this.unknown(nodeKey, "input_port_unsupported");
-    return join(
+    const value = join(
       edges.map((edge) =>
         this.nodeValue(edge.from, path, edge.output, depth + 1),
       ),
@@ -2477,6 +2761,29 @@ class ValueFlowAnalyzer implements ValueFlow {
       undefined,
       true,
     );
+    // Joining incoming item streams retains provenance, not row position.
+    if (edges.length > 1) {
+      value.itemContext = value.itemContext
+        ? { ...value.itemContext, orderUncertain: true }
+        : {
+            contextId: hash([
+              "joined_edges",
+              nodeKey,
+              edges.map((edge) => edge.from),
+            ]),
+            selector: "unknown",
+            nodeKey,
+            inputPort: 0,
+            outputPort: 0,
+            runContext: "symbolic_run",
+            callContext: this.options.callContext ?? "root",
+            relation: "unknown",
+            parentContextRefs: [],
+            cardinality: "unknown",
+            orderUncertain: true,
+          };
+    }
+    return value;
   }
 
   private nodeValue(
@@ -2489,7 +2796,10 @@ class ValueFlowAnalyzer implements ValueFlow {
       return this.unknown(nodeKey, "unsafe_field_reference");
     const cacheKey = JSON.stringify([nodeKey, path, port]);
     const cached = this.cache.get(cacheKey);
-    if (cached) return structuredClone(cached);
+    if (cached) {
+      this.replayTouches(this.cacheTouches.get(cacheKey));
+      return structuredClone(cached);
+    }
     if (!this.bounded(nodeKey, depth))
       return this.unknown(nodeKey, "flow_budget_exceeded");
     if (this.active.has(cacheKey))
@@ -2497,6 +2807,8 @@ class ValueFlowAnalyzer implements ValueFlow {
     const node = this.context.nodeByKey.get(nodeKey);
     if (!node) return this.unknown(nodeKey, "node_missing");
     this.active.add(cacheKey);
+    const frame = new Set<string>();
+    this.pushTouches(frame);
     let result: AbstractValue;
     try {
       if (
@@ -2559,7 +2871,17 @@ class ValueFlowAnalyzer implements ValueFlow {
         [1, 1.1, 1.2, 1.3].includes(node.typeVersion) &&
         port === 0
       ) {
-        const binding = this.options.inputBindings?.get(node.key);
+        const rawBinding = this.options.inputBindingState
+          ? this.options.inputBindingState.get(node.key)
+          : this.options.inputBindings?.get(node.key);
+        if (this.options.inputBindingState) {
+          this.touchBinding("self");
+          if (rawBinding) this.boundValues.add(rawBinding);
+        }
+        // Binding uncertainty is an observation overlay, not a declaration that
+        // its retained source structure is non-projectable. Actual unknowns in
+        // rawBinding remain unknown; no budget or source fact is upgraded.
+        const binding = rawBinding;
         result = binding
           ? this.project(structuredClone(binding), path, node.key, depth + 1)
           : this.unknown(node.key, "subworkflow_argument_context_unresolved", [
@@ -2571,6 +2893,7 @@ class ValueFlowAnalyzer implements ValueFlow {
         port === 0 &&
         this.options.resolveSubworkflowOutput
       ) {
+        this.touchBinding("sub:" + node.key);
         const output = this.options.resolveSubworkflowOutput(node.key);
         result = output
           ? unknownProjection(
@@ -2584,6 +2907,7 @@ class ValueFlowAnalyzer implements ValueFlow {
         port === 0 &&
         this.options.resolveSubworkflowOutput
       ) {
+        this.touchBinding("sub:" + node.key);
         const output = this.options.resolveSubworkflowOutput(node.key);
         result = output
           ? this.project(output, path, nodeKey, depth + 1)
@@ -2896,8 +3220,10 @@ class ValueFlowAnalyzer implements ValueFlow {
       }
       attachFacts(result, nodeKey, this.options.callContext);
       this.cache.set(cacheKey, structuredClone(result));
+      this.cacheTouches.set(cacheKey, frame);
       return result;
     } finally {
+      this.popTouches();
       this.active.delete(cacheKey);
     }
   }
@@ -3416,20 +3742,8 @@ class ValueFlowAnalyzer implements ValueFlow {
       !["all", "none", "selected", "except"].includes(include)
     )
       return this.unknown(node.key, "set_include_unresolved");
-    const nameParts = (name: string): string[] | undefined => {
-      if (name.startsWith("=")) return;
-      if (options.dotNotation === false || !/[.\[\]]/.test(name))
-        return safeParts([name]) ? [name] : undefined;
-      try {
-        const ast = parseExpressionAt("$json." + name, 0, {
-          ecmaVersion: "latest",
-        }) as unknown;
-        if (!isObject(ast) || ast.end !== name.length + 6) return;
-        return this.reference(ast)?.path;
-      } catch {
-        return;
-      }
-    };
+    const nameParts = (name: string): string[] | undefined =>
+      setFieldPath(name, options.dotNotation);
     const inherited = (): AbstractValue => {
       if (include === "none")
         return path.length
@@ -3908,6 +4222,9 @@ class ValueFlowAnalyzer implements ValueFlow {
       const matching = node.parameters.combineBy === "combineByFields";
       const joinMode = node.parameters.joinMode ?? "keepMatches";
       const outputFrom = node.parameters.outputDataFrom ?? "both";
+      // keepNonMatches appends original rows; saved clash settings are inactive.
+      const mergesRows = !matching || joinMode !== "keepNonMatches";
+      const suffixActive = mergesRows && clash.resolveClash === "addSuffix";
       const keys =
         typeof node.parameters.fieldsToMatchString === "string"
           ? node.parameters.fieldsToMatchString
@@ -3977,7 +4294,7 @@ class ValueFlowAnalyzer implements ValueFlow {
         );
       }
       if (
-        clash.resolveClash === "addSuffix" &&
+        suffixActive &&
         path.length &&
         (matching ||
           ["combineByPosition", "combineAll"].includes(
@@ -4037,12 +4354,7 @@ class ValueFlowAnalyzer implements ValueFlow {
         }
       }
       const values = inputs.map((input) =>
-        this.input(
-          node.key,
-          clash.resolveClash === "addSuffix" ? [] : path,
-          depth + 1,
-          input,
-        ),
+        this.input(node.key, suffixActive ? [] : path, depth + 1, input),
       );
       let value = join(values, node.key, undefined, true);
       // At the pinned v3 implementation, shallow writes prefer the selected
@@ -4057,6 +4369,7 @@ class ValueFlowAnalyzer implements ValueFlow {
             : inputs.at(-1);
       if (
         path.length &&
+        mergesRows &&
         options.includeUnpaired !== true &&
         clash.mergeMode === "shallowMerge" &&
         clash.overrideEmpty !== true &&
@@ -4086,7 +4399,7 @@ class ValueFlowAnalyzer implements ValueFlow {
       }
       const result = this.unknown(
         node.key,
-        clash.resolveClash === "addSuffix"
+        suffixActive
           ? "merge_suffix_fields_unresolved"
           : matching
             ? "merge_match_cardinality_unresolved"
@@ -4096,7 +4409,16 @@ class ValueFlowAnalyzer implements ValueFlow {
       result.guards = [];
       // Proven field absence must not trigger the generic unknown-node fallback
       // that reattaches all inputs and revives an overwritten descendant.
-      if (value.presence === "absent") {
+      // keepNonMatches + both attaches `_source` ("input1" / "input2").
+      if (
+        value.presence === "absent" &&
+        !(
+          matching &&
+          joinMode === "keepNonMatches" &&
+          outputFrom === "both" &&
+          path[0] === "_source"
+        )
+      ) {
         result.presence = "absent";
         result.status = "partial";
       }
@@ -4328,12 +4650,26 @@ class ValueFlowAnalyzer implements ValueFlow {
     const lineageOnly =
       value.status === "partial" &&
       value.diagnosticCodes.length > 0 &&
-      value.diagnosticCodes.every((code) => code === "item_lineage_unresolved");
+      value.diagnosticCodes.every((code) =>
+        [
+          "item_lineage_unresolved",
+          "item_order_unverified",
+          "subworkflow_argument_flow_budget_exceeded",
+          "subworkflow_argument_cycle_unresolved",
+        ].includes(code),
+      );
     if (value.status !== "resolved" && !lineageOnly) return unresolved();
     if (value.transforms.length)
       return this.unknown(nodeKey, "transformed_field_projection_unresolved", [
         value,
       ]);
+    if (
+      !value.fullObject &&
+      !value.fields &&
+      value.origins.length > 0 &&
+      value.origins.every((origin) => origin.kind === "literal")
+    )
+      return empty(nodeKey, undefined, true);
     const projected = value.origins.map((origin) => {
       return (
         this.projectOrigin(origin, path) ??
@@ -4367,8 +4703,10 @@ class ValueFlowAnalyzer implements ValueFlow {
     depth: number,
   ): AbstractValue {
     const cached = this.codeOutputs.get(node.key);
-    if (cached)
+    if (cached) {
+      this.replayTouches(this.codeOutputTouches.get(node.key));
       return this.project(structuredClone(cached), path, node.key, depth + 1);
+    }
     const source = node.parameters.jsCode;
     if (
       (node.typeVersion >= 2 &&
@@ -4376,63 +4714,74 @@ class ValueFlowAnalyzer implements ValueFlow {
       typeof source !== "string"
     )
       return this.simpleCodeValue(node, path, depth);
-    const host = this.codeHost(node, depth);
-    const finish = (output: AbstractValue): AbstractValue => {
-      this.codeOutputs.set(node.key, structuredClone(output));
-      return this.project(output, path, node.key, depth + 1);
-    };
-    if ((node.parameters.mode ?? "runOnceForAllItems") !== "runOnceForAllItems")
-      return finish(
-        observeInvalidCode(
-          source,
-          host,
-          source.length > valueFlowLimits.expressionCharacters
-            ? "code_source_size_limit"
-            : "code_item_mode_unresolved",
-        ),
-      );
-    if (source.length > valueFlowLimits.expressionCharacters)
-      return finish(observeInvalidCode(source, host, "code_source_size_limit"));
-    const simple = this.simpleCodeValue(node, path, depth);
-    if (
-      typeof source === "string" &&
-      simple.diagnosticCodes.includes("code_parse_unavailable")
-    )
-      return finish(
-        observeInvalidCode(source, host, "code_parse_unavailable", [simple]),
-      );
-    if (!simple.diagnosticCodes.includes("code_mapping_unsupported"))
-      return simple;
+    const codeFrame = new Set<string>();
+    this.pushTouches(codeFrame);
     try {
+      const host = this.codeHost(node, depth);
+      const finish = (output: AbstractValue): AbstractValue => {
+        this.codeOutputs.set(node.key, structuredClone(output));
+        this.codeOutputTouches.set(node.key, new Set(codeFrame));
+        return this.project(output, path, node.key, depth + 1);
+      };
       if (
-        typeof source !== "string" ||
-        source.length > valueFlowLimits.expressionCharacters
+        (node.parameters.mode ?? "runOnceForAllItems") !== "runOnceForAllItems"
       )
-        return this.unknown(node.key, "code_source_size_limit", [simple]);
-      const ast = parse(source, {
-        ecmaVersion: "latest",
-        allowReturnOutsideFunction: true,
-        allowAwaitOutsideFunction: true,
-      }) as unknown;
-      if (!isObject(ast)) return simple;
-      const output = analyzeBoundedCode(ast, host);
-      // The fallback reports its actual bounded transfer limitations instead
-      // of retaining the fast profile's generic mapping rejection.
-      for (let index = this.diagnostics.length - 1; index >= 0; index--)
+        return finish(
+          observeInvalidCode(
+            source,
+            host,
+            source.length > valueFlowLimits.expressionCharacters
+              ? "code_source_size_limit"
+              : "code_item_mode_unresolved",
+          ),
+        );
+      if (source.length > valueFlowLimits.expressionCharacters)
+        return finish(
+          observeInvalidCode(source, host, "code_source_size_limit"),
+        );
+      const simple = this.simpleCodeValue(node, path, depth);
+      if (
+        typeof source === "string" &&
+        simple.diagnosticCodes.includes("code_parse_unavailable")
+      )
+        return finish(
+          observeInvalidCode(source, host, "code_parse_unavailable", [simple]),
+        );
+      if (!simple.diagnosticCodes.includes("code_mapping_unsupported"))
+        return simple;
+      try {
         if (
-          this.diagnostics[index]!.nodeKey === node.key &&
-          this.diagnostics[index]!.code === "code_mapping_unsupported"
+          typeof source !== "string" ||
+          source.length > valueFlowLimits.expressionCharacters
         )
-          this.diagnostics.splice(index, 1);
-      return finish(output);
-    } catch {
-      return typeof source === "string"
-        ? finish(
-            observeInvalidCode(source, host, "code_parse_unavailable", [
-              simple,
-            ]),
+          return this.unknown(node.key, "code_source_size_limit", [simple]);
+        const ast = parse(source, {
+          ecmaVersion: "latest",
+          allowReturnOutsideFunction: true,
+          allowAwaitOutsideFunction: true,
+        }) as unknown;
+        if (!isObject(ast)) return simple;
+        const output = analyzeBoundedCode(ast, host);
+        // The fallback reports its actual bounded transfer limitations instead
+        // of retaining the fast profile's generic mapping rejection.
+        for (let index = this.diagnostics.length - 1; index >= 0; index--)
+          if (
+            this.diagnostics[index]!.nodeKey === node.key &&
+            this.diagnostics[index]!.code === "code_mapping_unsupported"
           )
-        : this.unknown(node.key, "code_parse_unavailable", [simple]);
+            this.diagnostics.splice(index, 1);
+        return finish(output);
+      } catch {
+        return typeof source === "string"
+          ? finish(
+              observeInvalidCode(source, host, "code_parse_unavailable", [
+                simple,
+              ]),
+            )
+          : this.unknown(node.key, "code_parse_unavailable", [simple]);
+      }
+    } finally {
+      this.popTouches();
     }
   }
 
@@ -4457,8 +4806,10 @@ class ValueFlowAnalyzer implements ValueFlow {
     depth: number,
   ): AbstractValue {
     const cached = this.codeOutputs.get(node.key);
-    if (cached)
+    if (cached) {
+      this.replayTouches(this.codeOutputTouches.get(node.key));
       return this.project(structuredClone(cached), path, node.key, depth + 1);
+    }
     if (
       (node.typeVersion >= 2 &&
         (node.parameters.language ?? "javaScript") !== "javaScript") ||
@@ -4467,6 +4818,8 @@ class ValueFlowAnalyzer implements ValueFlow {
       return this.unknown(node.key, "code_language_unresolved");
     if ((node.parameters.mode ?? "runOnceForAllItems") !== "runOnceForAllItems")
       return this.unknown(node.key, "code_item_mode_unresolved");
+    const simpleFrame = new Set<string>();
+    this.pushTouches(simpleFrame);
     try {
       const ast = parse(node.parameters.jsCode, {
         ecmaVersion: "latest",
@@ -4794,9 +5147,12 @@ class ValueFlowAnalyzer implements ValueFlow {
         return this.unknown(node.key, "code_mapping_unsupported");
       const output = this.astValue(node.key, property.value, depth + 1);
       this.codeOutputs.set(node.key, structuredClone(output));
+      this.codeOutputTouches.set(node.key, new Set(simpleFrame));
       return this.project(output, path, node.key, depth + 1);
     } catch {
       return this.unknown(node.key, "code_parse_unavailable");
+    } finally {
+      this.popTouches();
     }
   }
 }

@@ -2,7 +2,10 @@ import { createHash } from "node:crypto";
 import sqlParser from "node-sql-parser";
 import { isObject } from "./static-context.js";
 import type { AbstractValue, ValueFlow } from "./value-flow.js";
-import { parameterTemplate } from "./parameter-template.js";
+import {
+  parameterTemplate,
+  postgresQueryTemplate,
+} from "./parameter-template.js";
 import { guardAppliesToIdentity } from "./item-proofs.js";
 
 export type SqlDialect = "Postgresql" | "MySQL" | "TransactSQL";
@@ -278,6 +281,8 @@ export interface SqlQueryFacts {
   templates: (SqlTemplate & { value: AbstractValue })[];
   constantQuery: boolean;
   malformed: boolean;
+  syntaxMalformed?: true;
+  limitExceeded?: true;
   dynamicQuery?: AbstractValue;
 }
 
@@ -294,25 +299,7 @@ export function sqlQueryFacts(
   const template =
     raw.startsWith("=") || dialect !== "Postgresql"
       ? parameterTemplate(raw, "template")
-      : (() => {
-          const holes: { expression: string; offset: number; end: number }[] =
-            [];
-          let malformed = false;
-          for (const match of raw.matchAll(/{{[\s\S]*?}}/g)) {
-            if (holes.length >= 4096) {
-              malformed = true;
-              break;
-            }
-            holes.push({
-              expression: match[0],
-              offset: match.index,
-              end: match.index + match[0].length,
-            });
-            if (parameterTemplate("=" + match[0]).malformed) malformed = true;
-          }
-          if (raw.indexOf("{{", holes.at(-1)?.end ?? 0) >= 0) malformed = true;
-          return { text: raw, holes, malformed };
-        })();
+      : postgresQueryTemplate(raw);
   const query = template.text;
   const templates = sqlTemplates(query, template.holes, dialect).map(
     (hole) => ({
@@ -378,6 +365,8 @@ export function sqlQueryFacts(
     templates,
     constantQuery: false,
     malformed: template.malformed,
+    ...(template.syntaxMalformed ? { syntaxMalformed: true as const } : {}),
+    ...(template.limitExceeded ? { limitExceeded: true as const } : {}),
   };
 }
 

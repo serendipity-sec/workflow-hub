@@ -5,6 +5,11 @@ import { z } from "zod";
 import type { Context, ScalarField } from "../workflow/static-context.js";
 import { isObject } from "../workflow/static-context.js";
 import type { SourceAnnotation } from "../workflow/value-flow.js";
+import {
+  setFieldPath,
+  pathPrefix,
+  fieldPathPointer,
+} from "../workflow/set-field-path.js";
 import type {
   Finding,
   RuleResult,
@@ -70,39 +75,28 @@ export function nativeSourceAnnotations(
         !isObject(entry) ||
         entry.type !== "string" ||
         entry.value !== field.value ||
-        typeof entry.name !== "string" ||
-        !/^[$A-Z_a-z][$\w]*(?:\.[$A-Z_a-z][$\w]*)*$/.test(entry.name)
+        typeof entry.name !== "string"
       )
         continue;
+      const dotNotation = isObject(node.parameters.options)
+        ? node.parameters.options.dotNotation
+        : undefined;
+      const path = setFieldPath(entry.name, dotNotation);
+      if (!path) continue;
       if (
-        entry.name
-          .split(".")
-          .some((p) => ["__proto__", "prototype", "constructor"].includes(p))
+        group.assignments.slice(Number(match[1]) + 1).some(
+          (later) =>
+            !isObject(later) ||
+            typeof later.name !== "string" ||
+            later.name.startsWith("=") ||
+            (() => {
+              const next = setFieldPath(later.name, dotNotation);
+              return !next || pathPrefix(path, next) || pathPrefix(next, path);
+            })(),
+        )
       )
         continue;
-      if (
-        group.assignments
-          .slice(Number(match[1]) + 1)
-          .some(
-            (later) =>
-              !isObject(later) ||
-              typeof later.name !== "string" ||
-              later.name.startsWith("=") ||
-              entry.name === later.name ||
-              ((!isObject(node.parameters.options) ||
-                node.parameters.options.dotNotation !== false) &&
-                (String(entry.name).startsWith(later.name + ".") ||
-                  later.name.startsWith(String(entry.name) + "."))),
-          )
-      )
-        continue;
-      if (
-        isObject(node.parameters.options) &&
-        node.parameters.options.dotNotation === false &&
-        entry.name.includes(".")
-      )
-        continue;
-      const fieldPath = "/" + entry.name.split(".").join("/");
+      const fieldPath = fieldPathPointer(path);
       if (
         !annotations.some(
           (a) => a.nodeKey === node.key && a.fieldPath === fieldPath,

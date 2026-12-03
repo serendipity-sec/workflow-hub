@@ -478,3 +478,139 @@ test("first finite lease replaces Infinity and still blocks an expired result", 
   });
   assert.equal(submitted, false);
 });
+
+test("result lease transition settles an in-flight heartbeat before expiry decision", async (t) => {
+  for (const outcome of [
+    "extended",
+    "expired",
+    "cancelled",
+    "transport_failure",
+  ]) {
+    let now = Date.now();
+    const mocked = t.mock.method(Date, "now", () => now);
+    let releaseHeartbeat, heartbeatStarted;
+    const started = new Promise((resolve) => {
+      heartbeatStarted = resolve;
+    });
+    const released = new Promise((resolve) => {
+      releaseHeartbeat = resolve;
+    });
+    let resultCalls = 0,
+      analysisReturned;
+    const returned = new Promise((resolve) => {
+      analysisReturned = resolve;
+    });
+    const handler = createSqsHandler({
+      ...options,
+      heartbeatMs: 1,
+      analyze: async () => {
+        await started;
+        now += 2000;
+        analysisReturned();
+        return { inspection: {}, versions: {} };
+      },
+      fetch: async (url) => {
+        if (url.endsWith("/file"))
+          return new Response(bytes, {
+            headers: {
+              "X-Input-Sha256": hash,
+              "X-Lease-Expires-At": new Date(now + 1000).toISOString(),
+            },
+          });
+        if (url.endsWith("/heartbeat")) {
+          heartbeatStarted();
+          await released;
+          if (outcome === "cancelled")
+            return new Response(JSON.stringify({ code: "TASK_CANCELLED" }), {
+              status: 409,
+            });
+          if (outcome === "transport_failure")
+            throw new Error("heartbeat transport failure");
+          return new Response(
+            JSON.stringify({
+              data: {
+                taskId: id,
+                attemptId: id,
+                leaseExpiresAt: new Date(
+                  now + (outcome === "extended" ? 60000 : -1),
+                ).toISOString(),
+              },
+            }),
+          );
+        }
+        resultCalls++;
+        return new Response("{}", { status: 201 });
+      },
+    });
+    const pending = handler(event(), context);
+    await returned;
+    await new Promise(setImmediate);
+    assert.equal(resultCalls, 0);
+    releaseHeartbeat();
+    const result = await pending;
+    assert.deepEqual(result, {
+      batchItemFailures:
+        outcome === "extended" || outcome === "cancelled"
+          ? []
+          : [{ itemIdentifier: "record-1" }],
+    });
+    assert.equal(resultCalls, outcome === "extended" ? 1 : 0);
+    mocked.mock.restore();
+  }
+});
+
+test("result retry after 502 settles an in-flight heartbeat before expiry decision", async (t) => {
+  let now = Date.now();
+  const mocked = t.mock.method(Date, "now", () => now);
+  let releaseHeartbeat, heartbeatStarted;
+  const started = new Promise((resolve) => {
+    heartbeatStarted = resolve;
+  });
+  const released = new Promise((resolve) => {
+    releaseHeartbeat = resolve;
+  });
+  let resultCalls = 0;
+  const handler = createSqsHandler({
+    ...options,
+    heartbeatMs: 1,
+    analyze: async () => ({ inspection: {}, versions: {} }),
+    fetch: async (url) => {
+      if (url.endsWith("/file"))
+        return new Response(bytes, {
+          headers: {
+            "X-Input-Sha256": hash,
+            "X-Lease-Expires-At": new Date(now + 1000).toISOString(),
+          },
+        });
+      if (url.endsWith("/heartbeat")) {
+        heartbeatStarted();
+        await released;
+        return new Response(
+          JSON.stringify({
+            data: {
+              taskId: id,
+              attemptId: id,
+              leaseExpiresAt: new Date(now + 60000).toISOString(),
+            },
+          }),
+        );
+      }
+      resultCalls++;
+      if (resultCalls === 1) {
+        await started;
+        now += 2000;
+        return new Response("bad gateway", { status: 502 });
+      }
+      return new Response("{}", { status: 201 });
+    },
+  });
+  const pending = handler(event(), context);
+  await started;
+  await new Promise(setImmediate);
+  assert.equal(resultCalls, 1);
+  releaseHeartbeat();
+  const result = await pending;
+  assert.deepEqual(result, { batchItemFailures: [] });
+  assert.equal(resultCalls, 2);
+  mocked.mock.restore();
+});

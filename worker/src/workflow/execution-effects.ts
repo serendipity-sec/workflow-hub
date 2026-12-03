@@ -323,7 +323,9 @@ function effectProfile(
     );
     const legacyMapping = node.typeVersion < 2.2;
     const rawMapping = legacyMapping
-      ? p.dataMode
+      ? p.dataMode === undefined
+        ? "autoMapInputData"
+        : p.dataMode
       : isObject(p.columns)
         ? p.columns.mappingMode
         : undefined;

@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { compareDeclaredApproval } from "../dist/workflow/approval-binding.js";
 import {
   compareEvidenceTimestamps,
@@ -7,6 +8,23 @@ import {
   parseEvidence,
 } from "../dist/assessment/assessment-evidence.js";
 const hash = "a".repeat(64);
+test("fraction normalization remains bounded for admitted long zero runs", () => {
+  const module = new URL(
+    "../dist/assessment/assessment-evidence.js",
+    import.meta.url,
+  ).href;
+  const script = `import assert from 'node:assert/strict';
+    import {compareEvidenceTimestamps as compare} from ${JSON.stringify(module)};
+    const prefix='2026-12-03T00:00:00', zeros='0'.repeat(256*1024);
+    assert.equal(compare(prefix+'.'+zeros+'1Z',prefix+'.'+zeros+'2Z'),-1);
+    assert.equal(compare(prefix+'.'+zeros+'1Z',prefix+'.0Z'),1);
+    assert.equal(compare(prefix+'.1'+zeros+'Z',prefix+'.1000Z'),0);
+    assert.equal(compare(prefix+'.'+zeros+'Z',prefix+'Z'),0);`;
+  execFileSync(process.execPath, ["--input-type=module", "-e", script], {
+    timeout: 5000,
+    maxBuffer: 4096,
+  });
+});
 const scope = {
   inputSha256: hash,
   agentNodeKey: "b".repeat(64),

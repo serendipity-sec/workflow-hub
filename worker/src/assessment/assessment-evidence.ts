@@ -19,9 +19,12 @@ export function compareEvidenceTimestamps(left: string, right: string): number {
     const match =
       /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(?::(\d{2})(?:\.(\d+))?)?Z$/.exec(value);
     if (!match) return undefined;
+    const fraction = match[3] ?? "";
+    let end = fraction.length;
+    while (end > 0 && fraction.charCodeAt(end - 1) === 48) end--;
     return [
       match[1] + ":" + (match[2] ?? "00"),
-      (match[3] ?? "").replace(/0+$/, ""),
+      fraction.slice(0, end),
     ] as const;
   };
   const a = parts(left),

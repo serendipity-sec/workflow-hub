@@ -65,3 +65,20 @@
 호출별 예산 격리의 후속 검증에서는 순환 입력의 재진입과 늦은 foreign-origin 투영의 예산 소진도 확인했다. 준비 중인 동일 호출은 불확실한 값으로 종료하며 미완성 입력으로 자식 Flow를 먼저 캐시하지 않는다. 순환/정상 입력 모두 Flow 생성 3개를 유지하고, 실제 자식 보고서에서도 password 양성·공개값 음성을 보존한다. 준비 이후 예산이 소진되는 세 경계 사례도 해당 호출 gap과 자식 partial 진단으로 동기화한다. 예산을 새로 만들거나 한도를 올리지 않는다.
 
 최종 Codex 후속 리뷰는 현재 소스의 위 수정과 인접 회귀를 다시 확인해 미해결 지적 없음으로 끝났다. 메모리 내 TypeScript 컴파일과 집중 검사 244개·별도 합성 대조를 통과했다. 전체 1,049개 검사 및 실제 이미지 검증은 통합 검증 기록과 별개다.
+
+## 후속 자동 리뷰: 공개 커밋 8f61b89
+
+공개 커밋 `8f61b89`에 대한 자동 리뷰 인라인 지적 12건(Major 2, Minor 10)과 아키텍처 참고 2건을 확인하고 수정·기록했다.
+
+- 소수 초 끝자리 `0` 제거를 정규식 대신 역방향 단일 순회로 교체했다(`assessment-evidence.ts`).
+- `InputBindingState`를 도입해 예산 소진·순환 뒤에도 평가 중인 자식 트리거 값과 호출자 관찰을 `partial`로 갱신하되, 호출별·비관련 상수·비관련 부모 트리거로 불확실성이 전파되지 않도록 격리했다(`assessment-subworkflows.ts`, `value-flow.ts`).
+- 자식 스키마가 유지하는 상속 필드에 명시적 매핑·제거 필드가 없으면 부모 출처를 투영하고, overflow·미해석 매퍼 분기에서는 요약과 합쳐 후보 손실을 막았다(`assessment-subworkflows.ts`).
+- `/result` 제출 전 로컬 `lease`가 만료로 보이면 진행 중인 `/heartbeat` 응답을 먼저 대기해 반영하고, `WorkFailure`/중단 상태에서는 불필요한 재시도를 중단하고 5xx 재시도만 동일 대기 경로를 거치도록 보강했다(`lambda/adapter.ts`).
+- `Merge (append)` 등 복수 입력 결합에서 `itemContext.orderUncertain`을 기록하고 `first`/`index` 선택을 `item_order_unverified` `partial`로 표시하면서 원본 출처 투영과 `allIncomingItems`를 유지했다(`item-proofs.ts`, `value-flow.ts`, `coverage-policy.ts`, `service-report.ts`).
+- `keepNonMatches` + `outputDataFrom: "both"` 경로에서는 남아 있는 `addSuffix` 설정을 비활성화해 원래 필드명(`label_1`)과 `_source` 의미를 보존했다(`value-flow.ts`).
+- Google `tq` URL 검색을 실제 query 구간(`queryStart`~`fragment`)으로 제한하고, 표현식 상수 이름에서 원시 탭·개행만 정규화(`%09` 구분)하며 구분자 `[=&#]` 삽입을 차단했다(`rules/query-language.ts`).
+- Set `3.3`/`3.4`의 `dotNotation` 중복 검사를 공통 경로 파서 `setFieldPath`(`profile.name`, `profile["name"]`, `["profile"]["name"]` 동등 비교, `dotNotation=false` 분리)로 통일했다(`set-field-path.ts`, `native-inspection.ts`, `value-flow.ts`).
+- `CandidateWrite.arrayIndex`를 공용 계약에 통합해 `maskCandidateWrites`, `mapCandidateWrites`, `remapArrayWriteKeys`와 분기 병합 뒤에도 정확한 인덱스 절단을 유지했다(`code-write-partitions.ts`, `code-log-flow.ts`).
+- Postgres 2.0·2.1 `insert`/`update`/`upsert`에서 생략된 `dataMode`를 기본값 `autoMapInputData`로 해석해 저장된 이전 `$fromAI` 식의 오탐을 제거했다(`workflow/execution-effects.ts`).
+- 일반 Postgres SQL에서 닫히지 않은 `{{`를 표현식 오류로 표시하지 않고, 닫힌 표현식 구문 오류(`syntaxMalformed`)와 4,096개 템플릿 한도 초과(`sql_template_limit`)를 구분했다(`parameter-template.ts`, `sql-semantics.ts`, `static-flow.ts`, `advanced-risks.ts`, `coverage-policy.ts`, `service-report.ts`).
+- `WORKER_API_TOKENS`가 큐·테넌트·시도 단위가 아닌 기존 서비스 전역 백엔드 자격 증명임을 배포 안내(`worker/deploy/README.md`)에 명시했고, 첫 배포 롤백의 백엔드 수용 중단 한계는 기존 M30 기록을 유지했다.

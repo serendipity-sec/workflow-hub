@@ -7,6 +7,7 @@ import type { SubworkflowLink } from "../contracts/assessment-contract.js";
 import type { AssessmentEvidence } from "./assessment-evidence.js";
 import {
   buildValueFlow,
+  applyValueUncertainty,
   mappedValue,
   incompleteArgumentValue,
   boundedArgumentSummary,
@@ -224,11 +225,56 @@ export function buildSubworkflowFlows(
   annotationsFor: (input: AssessmentInput) => SourceAnnotation[],
 ): { getFlow(input: AssessmentInput): ValueFlow } {
   const flows = new Map<string, ValueFlow>();
-  const bindings = new Map<string, AbstractValue>();
+  type BindingCell = {
+    value?: AbstractValue;
+    immediate?: AbstractValue;
+    revision: number;
+    valueRevision: number;
+    codes: string[];
+  };
+  const cells = new Map<string, BindingCell>();
+  const dependencies = new Map<string, Set<string>>();
+  const cellFor = (key: string): BindingCell => {
+    let cell = cells.get(key);
+    if (!cell) {
+      cell = { revision: 0, valueRevision: 0, codes: [] };
+      cells.set(key, cell);
+    }
+    return cell;
+  };
+  const readBinding = (
+    key: string,
+    immediate = false,
+  ): AbstractValue | undefined => {
+    const cell = cellFor(key),
+      value = immediate ? cell.immediate : cell.value;
+    return value && applyValueUncertainty(value, cell.codes);
+  };
+  const markBindingPartial = (key: string, code: string) => {
+    const cell = cellFor(key);
+    if (!cell.codes.includes(code)) {
+      cell.codes.push(code);
+      cell.revision++;
+    }
+  };
+  const stateCells = (key: string): BindingCell[] => {
+    const visited = new Set<string>();
+    const visit = (current: string) => {
+      if (visited.has(current)) return;
+      visited.add(current);
+      for (const child of dependencies.get(current) ?? []) visit(child);
+    };
+    visit(key);
+    return [...visited].flatMap((id) =>
+      cells.has(id) ? [cells.get(id)!] : [],
+    );
+  };
+  const stateCodes = (key: string) => [
+    ...new Set(stateCells(key).flatMap((cell) => cell.codes)),
+  ];
   const preparing = new Set<string>();
   const cyclicBindings = new Set<string>();
   const mappingFlows = new Map<string, Map<string, ValueFlow>>();
-  const immediateInputs = new Map<string, AbstractValue>();
   const outputs = new Map<string, AbstractValue>();
   const active = new Set<string>();
   const gap = (link: SubworkflowLink, code: string): void => {
@@ -258,25 +304,7 @@ export function buildSubworkflowFlows(
     if (!link) return;
     const code = "subworkflow_argument_flow_budget_exceeded";
     gap(link, code);
-    for (const values of [bindings, immediateInputs]) {
-      const value = values.get(childKey);
-      if (value && !value.diagnosticCodes.includes(code))
-        values.set(childKey, partialValue(value, code));
-    }
-    const child = inputs.find((input) => input.analysisKey === childKey);
-    const childFlow = flows.get(childKey);
-    if (child && childFlow)
-      for (const trigger of child.context.nodes.filter(
-        (node) => node.type === "n8n-nodes-base.executeWorkflowTrigger",
-      ))
-        if (
-          childFlow.diagnostics.length < 256 &&
-          !childFlow.diagnostics.some(
-            (diagnostic) =>
-              diagnostic.nodeKey === trigger.key && diagnostic.code === code,
-          )
-        )
-          childFlow.diagnostics.push({ nodeKey: trigger.key, code });
+    markBindingPartial(childKey, code);
   };
   const prepare = (
     parent: AssessmentInput,
@@ -284,7 +312,7 @@ export function buildSubworkflowFlows(
     child: AssessmentInput,
     link: SubworkflowLink,
   ): AbstractValue => {
-    const cached = bindings.get(child.analysisKey);
+    const cached = readBinding(child.analysisKey);
     if (cached) return cached;
     if (preparing.has(child.analysisKey)) {
       cyclicBindings.add(child.analysisKey);
@@ -346,6 +374,8 @@ export function buildSubworkflowFlows(
       );
       let input = original;
       const removedFields = new Set<string>();
+      let exactExplicitFields = true;
+      const preTriggerPartialCodes: string[] = [];
       if (toolCall) {
         gap(link, "workflow_tool_conditional_callsite_not_invocation");
         const direct = parent.context.unsupportedEdges.filter(
@@ -399,6 +429,9 @@ export function buildSubworkflowFlows(
           !Array.isArray(mapperSchema)
         ) {
           gap(link, "workflow_tool_schema_enablement_unresolved");
+          preTriggerPartialCodes.push(
+            "workflow_tool_schema_enablement_unresolved",
+          );
           input = partialValue(
             input,
             "workflow_tool_schema_enablement_unresolved",
@@ -441,6 +474,7 @@ export function buildSubworkflowFlows(
             !isObject(mapper.value))
         ) {
           gap(link, "subworkflow_argument_mapping_unresolved");
+          exactExplicitFields = false;
           const raw = isObject(mapper) ? mapper.value : mapper;
           const possible = boundedArgumentSummary(
             node.key,
@@ -498,6 +532,7 @@ export function buildSubworkflowFlows(
           }
           if (overflow.length) {
             gap(link, "subworkflow_binding_limit");
+            exactExplicitFields = false;
             const summary = boundedArgumentSummary(
               node.key,
               overflow,
@@ -535,6 +570,9 @@ export function buildSubworkflowFlows(
             mapper.convertFieldsToString === true
           ) {
             gap(link, "subworkflow_type_conversion_unresolved");
+            preTriggerPartialCodes.push(
+              "subworkflow_type_conversion_unresolved",
+            );
             input = partialValue(
               input,
               "subworkflow_type_conversion_unresolved",
@@ -548,6 +586,7 @@ export function buildSubworkflowFlows(
         Array.isArray(node.parameters.fields.values) &&
         node.parameters.fields.values.length
       ) {
+        exactExplicitFields = false;
         const rawValues = node.parameters.fields.values.flatMap((entry) =>
           isObject(entry)
             ? Object.entries(entry)
@@ -577,9 +616,12 @@ export function buildSubworkflowFlows(
       }
       if (!toolCall && mode !== "once" && mode !== "each") {
         gap(link, "subworkflow_item_mode_unresolved");
+        preTriggerPartialCodes.push("subworkflow_item_mode_unresolved");
         input = partialValue(input, "subworkflow_item_mode_unresolved");
       }
-      immediateInputs.set(child.analysisKey, input);
+      cellFor(child.analysisKey).immediate = input;
+      cellFor(child.analysisKey).revision++;
+      cellFor(child.analysisKey).valueRevision++;
       const triggers = child.context.nodes.filter(
         (candidate) =>
           !candidate.disabled &&
@@ -620,10 +662,18 @@ export function buildSubworkflowFlows(
               : (beforeTrigger.fields?.[name] ??
                 (beforeTrigger.fieldsComplete
                   ? flow.resolve(node.key, null)
-                  : incompleteArgumentValue(
-                      beforeTrigger,
-                      "subworkflow_missing_argument_unresolved",
-                    )));
+                  : (() => {
+                      const inherited = applyValueUncertainty(
+                        flow.selectValue(node.key, original, [entry.name]),
+                        preTriggerPartialCodes,
+                      );
+                      return exactExplicitFields
+                        ? inherited
+                        : incompleteArgumentValue(
+                            unionValues([inherited, beforeTrigger], node.key),
+                            "subworkflow_missing_argument_unresolved",
+                          );
+                    })()));
             return { ...value, guards: [] };
           };
           const overflow: AbstractValue[] = [];
@@ -686,32 +736,23 @@ export function buildSubworkflowFlows(
         )
       ) {
         gap(link, "subworkflow_argument_flow_budget_exceeded");
-        input = partialValue(
-          input,
-          "subworkflow_argument_flow_budget_exceeded",
-        );
-        immediateInputs.set(
+        markBindingPartial(
           child.analysisKey,
-          partialValue(
-            immediateInputs.get(child.analysisKey)!,
-            "subworkflow_argument_flow_budget_exceeded",
-          ),
+          "subworkflow_argument_flow_budget_exceeded",
         );
       }
       if (cyclicBindings.has(child.analysisKey)) {
         gap(link, "subworkflow_argument_cycle_unresolved");
-        input = partialValue(input, "subworkflow_argument_cycle_unresolved");
-        immediateInputs.set(
+        markBindingPartial(
           child.analysisKey,
-          partialValue(
-            immediateInputs.get(child.analysisKey)!,
-            "subworkflow_argument_cycle_unresolved",
-          ),
+          "subworkflow_argument_cycle_unresolved",
         );
       }
-      input = rebindCall(input, child.analysisKey);
-      bindings.set(child.analysisKey, input);
-      return input;
+      const cell = cellFor(child.analysisKey);
+      cell.value = rebindCall(input, child.analysisKey);
+      cell.revision++;
+      cell.valueRevision++;
+      return readBinding(child.analysisKey)!;
     } finally {
       preparing.delete(child.analysisKey);
     }
@@ -730,8 +771,12 @@ export function buildSubworkflowFlows(
     );
     const node = parent.context.nodeByKey.get(nodeKey);
     if (!link || !child || !node) return;
+    const used = dependencies.get(parent.analysisKey) ?? new Set<string>();
+    used.add(child.analysisKey);
+    dependencies.set(parent.analysisKey, used);
     const cached = outputs.get(child.analysisKey);
-    if (cached) return cached;
+    if (cached)
+      return applyValueUncertainty(cached, stateCodes(child.analysisKey));
     // Do not cache a child flow from an in-progress, incomplete argument binding.
     if (preparing.has(child.analysisKey))
       return prepare(parent, node, child, link);
@@ -747,11 +792,11 @@ export function buildSubworkflowFlows(
         link.callSummary!.returnStatus = "detached";
         // Pinned ExecuteWorkflow returns its input immediately when wait=false.
         const value = rebindCall(
-          immediateInputs.get(child.analysisKey) ?? input,
+          readBinding(child.analysisKey, true) ?? input,
           parent.analysisKey,
         );
         outputs.set(child.analysisKey, value);
-        return value;
+        return applyValueUncertainty(value, stateCodes(child.analysisKey));
       }
       const reachable = new Set(
         child.context.nodes
@@ -815,7 +860,7 @@ export function buildSubworkflowFlows(
         value = partialValue(
           link.callSummary!.waitsForCompletion === "unknown"
             ? unionValues(
-                [value, immediateInputs.get(child.analysisKey) ?? input],
+                [value, readBinding(child.analysisKey, true) ?? input],
                 nodeKey,
               )
             : value,
@@ -832,7 +877,7 @@ export function buildSubworkflowFlows(
       }
       value = rebindCall(value, child.analysisKey);
       outputs.set(child.analysisKey, value);
-      return value;
+      return applyValueUncertainty(value, stateCodes(child.analysisKey));
     } finally {
       active.delete(child.analysisKey);
     }
@@ -843,7 +888,7 @@ export function buildSubworkflowFlows(
   ): ValueFlow => {
     const cached = scope.get(input.analysisKey);
     if (cached) return cached;
-    let binding = bindings.get(input.analysisKey);
+    let binding = readBinding(input.analysisKey);
     if (input.parentAnalysisKey && !binding) {
       const parent = inputs.find(
         (candidate) => candidate.analysisKey === input.parentAnalysisKey,
@@ -854,15 +899,37 @@ export function buildSubworkflowFlows(
       const node = parent.context.nodeByKey.get(input.caller!.nodeKey!)!;
       binding = prepare(parent, node, input, link);
     }
-    const inputBindings = new Map<string, AbstractValue>();
-    if (binding)
-      for (const node of input.context.nodes)
-        if (node.type === "n8n-nodes-base.executeWorkflowTrigger")
-          inputBindings.set(node.key, binding);
     const flow = buildValueFlow(input.context, {
       sourceAnnotations: annotationsFor(input),
       callContext: input.analysisKey,
-      inputBindings,
+      inputBindingState: {
+        revision: () =>
+          stateCells(input.analysisKey).reduce(
+            (revision, cell) => revision + cell.revision,
+            0,
+          ),
+        valueRevision: () =>
+          stateCells(input.analysisKey).reduce(
+            (revision, cell) => revision + cell.valueRevision,
+            0,
+          ),
+        get: (key) =>
+          input.context.nodeByKey.get(key)?.type ===
+          "n8n-nodes-base.executeWorkflowTrigger"
+            ? cellFor(input.analysisKey).value
+            : undefined,
+        diagnosticCodes: () => [...cellFor(input.analysisKey).codes],
+        subworkflowDiagnosticCodes: (nodeKey) => {
+          const link = links.find(
+            (item) =>
+              item.parentAnalysisKey === input.analysisKey &&
+              item.caller.nodeKey === nodeKey,
+          );
+          return link?.childAnalysisKey
+            ? stateCodes(link.childAnalysisKey)
+            : [];
+        },
+      },
       resolveForeignOrigin: (origin, path) => {
         const owner = inputs.find(
           (candidate) => candidate.analysisKey === origin.contextId,
@@ -881,13 +948,6 @@ export function buildSubworkflowFlows(
       },
       resolveSubworkflowOutput: (nodeKey) => outputFor(input, nodeKey),
     });
-    for (const code of [
-      "subworkflow_argument_flow_budget_exceeded",
-      "subworkflow_argument_cycle_unresolved",
-    ])
-      if (binding?.diagnosticCodes.includes(code))
-        for (const trigger of inputBindings.keys())
-          flow.diagnostics.push({ nodeKey: trigger, code });
     scope.set(input.analysisKey, flow);
     return flow;
   };

@@ -65,19 +65,19 @@ function boundedQueryValues(
 
 /** WHATWG URL parsing removes raw ASCII tabs/newlines from URL data. Preserve
  * expression source and rebuild its offsets; encoded controls stay encoded. */
+const normalizeUrlData = (value: string) => value.replace(/[\t\r\n]/g, "");
 function normalizeUrlLiterals(source: ParameterTemplate): ParameterTemplate {
   let text = "",
     cursor = 0;
   const holes: ParameterTemplate["holes"] = [];
-  const literal = (value: string) => value.replace(/[\t\r\n]/g, "");
   for (const hole of source.holes) {
-    text += literal(source.text.slice(cursor, hole.offset));
+    text += normalizeUrlData(source.text.slice(cursor, hole.offset));
     const offset = text.length;
     text += source.text.slice(hole.offset, hole.end);
     holes.push({ ...hole, offset, end: text.length });
     cursor = hole.end;
   }
-  text += literal(source.text.slice(cursor));
+  text += normalizeUrlData(source.text.slice(cursor));
   return { ...source, text, holes };
 }
 
@@ -216,12 +216,15 @@ export function analyzeQueryLanguage(
     const decode = (value: string) =>
       decodeURIComponent(value.replace(/\+/g, " "));
     for (const match of queryView
-      .slice(0, fragment < 0 ? undefined : fragment)
+      .slice(
+        queryStart < 0 ? queryView.length : queryStart,
+        fragment < 0 ? undefined : fragment,
+      )
       .matchAll(/[?&]([^=&#]+)=([^&#]*)/g)) {
-      if (queryStart < 0 || match.index < queryStart) continue;
+      const matchOffset = queryStart + match.index;
       let name: string;
       try {
-        const nameStart = match.index + 1;
+        const nameStart = matchOffset + 1;
         const nameEnd = nameStart + match[1]!.length;
         const nameHoles = urlTemplate.holes.filter(
           (hole) => hole.offset < nameEnd && hole.end > nameStart,
@@ -241,7 +244,9 @@ export function analyzeQueryLanguage(
             return;
           }
           queryNameCharacters += value.length;
-          rawName += value;
+          // Charge original work before normalization, so repeated cached
+          // control-only strings cannot evade the inference work budget.
+          rawName += normalizeUrlData(value);
         };
         let cursor = nameStart;
         for (const hole of nameHoles) {
@@ -255,7 +260,8 @@ export function analyzeQueryLanguage(
           );
           if (
             value.status !== "resolved" ||
-            typeof value.constant !== "string"
+            typeof value.constant !== "string" ||
+            /[=&#]/.test(normalizeUrlData(value.constant))
           ) {
             rawName = undefined;
             break;
@@ -276,7 +282,7 @@ export function analyzeQueryLanguage(
         continue;
       }
       if (name !== "tq") continue;
-      const start = match.index + match[0].length - match[2]!.length;
+      const start = matchOffset + match[0].length - match[2]!.length;
       const end = start + match[2]!.length;
       const holes: ParameterTemplate["holes"] = [];
       let decoded = "",

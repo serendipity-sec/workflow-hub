@@ -212,6 +212,40 @@ test("PR71 follow-up: active Postgres manual values keep model payload provenanc
     }
   }
 });
+test("PR71: Postgres 2.0 and 2.1 default omitted dataMode to autoMapInputData", () => {
+  for (const operation of [undefined, "insert", "update", "upsert"]) {
+    for (const version of [2, 2.1]) {
+      const c = make(
+        [
+          node(
+            "DB",
+            "n8n-nodes-base.postgresTool",
+            {
+              operation,
+              valuesToSend: {
+                values: [
+                  { column: "payload", value: "={{ $fromAI('legacy') }}" },
+                ],
+              },
+            },
+            { typeVersion: version },
+          ),
+          agent(),
+        ],
+        { DB: { ai_tool: [[edge("Agent", "ai_tool")]] } },
+      );
+      const rule = inspect(c);
+      assert.equal(rule.findings.length, 0, `${operation}:${version}`);
+      assert.equal(
+        rule.diagnostics.some(
+          (d) => d.code === "effect_argument_activation_unresolved",
+        ),
+        false,
+        `${operation}:${version}`,
+      );
+    }
+  }
+});
 const tool = (p = {}) =>
   node("Tool", "n8n-nodes-base.httpRequestTool", {
     url: "https://example.test",

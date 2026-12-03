@@ -2,6 +2,8 @@
 export interface CandidateWrite<T> {
   value: T;
   excludedKeys?: ReadonlySet<string>;
+  /** Exact array index, when this candidate is not an unknown-key write. */
+  arrayIndex?: number;
 }
 
 // Keep the mask genuinely read-only at runtime as well as through its type.
@@ -49,11 +51,13 @@ class ImmutableKeys implements ReadonlySet<string> {
 export function candidateWrite<T>(
   value: T,
   keys?: Iterable<string>,
+  arrayIndex?: number,
 ): CandidateWrite<T> {
   const excludedKeys = keys ? new ImmutableKeys(keys) : undefined;
   return Object.freeze({
     value,
     ...(excludedKeys?.size ? { excludedKeys } : {}),
+    ...(arrayIndex !== undefined ? { arrayIndex } : {}),
   });
 }
 
@@ -64,7 +68,11 @@ export function maskCandidateWrites<T>(
 ): CandidateWrite<T>[] {
   const added = [...keys];
   return writes.map((write) =>
-    candidateWrite(write.value, [...(write.excludedKeys ?? []), ...added]),
+    candidateWrite(
+      write.value,
+      [...(write.excludedKeys ?? []), ...added],
+      write.arrayIndex,
+    ),
   );
 }
 
@@ -84,7 +92,11 @@ export function mapCandidateWrites<T, U>(
   mapValue: (value: T, index: number) => U,
 ): CandidateWrite<U>[] {
   return writes.map((write, index) =>
-    candidateWrite(mapValue(write.value, index), write.excludedKeys),
+    candidateWrite(
+      mapValue(write.value, index),
+      write.excludedKeys,
+      write.arrayIndex,
+    ),
   );
 }
 
@@ -95,14 +107,22 @@ export function remapArrayWriteKeys<T>(
 ): CandidateWrite<T>[] {
   if (!Number.isSafeInteger(start) || start < 0)
     throw new RangeError("Array rest start must be a nonnegative safe integer");
-  return writes.map((write) => {
-    const shifted: string[] = [];
-    for (const key of write.excludedKeys ?? []) {
-      if (!/^(?:0|[1-9]\d*)$/.test(key)) continue;
-      const index = Number(key);
-      if (index < 4294967295 && index >= start)
-        shifted.push(String(index - start));
-    }
-    return candidateWrite(write.value, shifted);
-  });
+  return writes
+    .filter(
+      (write) => write.arrayIndex === undefined || write.arrayIndex >= start,
+    )
+    .map((write) => {
+      const shifted: string[] = [];
+      for (const key of write.excludedKeys ?? []) {
+        if (!/^(?:0|[1-9]\d*)$/.test(key)) continue;
+        const index = Number(key);
+        if (index < 4294967295 && index >= start)
+          shifted.push(String(index - start));
+      }
+      return candidateWrite(
+        write.value,
+        shifted,
+        write.arrayIndex === undefined ? undefined : write.arrayIndex - start,
+      );
+    });
 }

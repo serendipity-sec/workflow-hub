@@ -480,3 +480,42 @@ test("PR71: URL query provenance excludes unrelated dynamic parameters", () => {
           assert.equal(result.findings.length, query.includes("body") ? 1 : 0);
         }
 });
+
+test("PR71: query parameter extraction scopes to query segment and normalizes expression names", () => {
+  assert.equal(
+    inspect(
+      "unused",
+      "=https://{{ 'user&x=y' }}@docs.google.com/spreadsheets/d/synthetic/gviz/tq?tq={{ $json.body.query }}",
+    ).findings.length,
+    1,
+  );
+  assert.equal(
+    inspect("unused", `=${fixed}#section?tq={{ $json.body.query }}`).findings
+      .length,
+    0,
+  );
+  for (const control of ["\t", "\r", "\n"]) {
+    assert.equal(
+      inspect(
+        "unused",
+        `=${fixed}?{{ 't' + ${JSON.stringify(control)} + 'q' }}={{ $json.body.query }}`,
+      ).findings.length,
+      1,
+    );
+  }
+  assert.equal(
+    inspect("unused", `=${fixed}?{{ 't%09q' }}={{ $json.body.query }}`).findings
+      .length,
+    0,
+  );
+  const injectedName = inspect(
+    "unused",
+    `=${fixed}?{{ 'a&tq' }}={{ $json.body.query }}`,
+  );
+  assert.equal(injectedName.findings.length, 0);
+  assert.ok(
+    injectedName.diagnostics.some(
+      (d) => d.code === "query_language_parameter_name_unresolved",
+    ),
+  );
+});

@@ -480,7 +480,9 @@ function sqlRules(context: Context, flow: ValueFlow): RuleResult {
       scope.diagnostic("sql_native_parameter_mapping_unverified");
     if (dialect === "MySQL" && query.includes("?") && !placeholders.length)
       scope.diagnostic("sql_native_parameter_mapping_unverified");
-    if (facts.malformed) scope.diagnostic("sql_dynamic_expression_unresolved");
+    if (facts.limitExceeded) scope.diagnostic("sql_template_limit");
+    if (facts.syntaxMalformed || (facts.malformed && !facts.limitExceeded))
+      scope.diagnostic("sql_dynamic_expression_unresolved");
     for (const template of templates) {
       const value = template.value;
       const numeric =

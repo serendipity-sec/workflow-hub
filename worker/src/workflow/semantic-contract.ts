@@ -21,6 +21,8 @@ export interface ItemContext {
     "one_to_one" | "filtered" | "many_to_one" | "one_to_many" | "unknown";
   parentContextRefs: string[];
   cardinality: "zero" | "one" | "many" | "unknown";
+  /** Joined items are summarized without proving their runtime position. */
+  orderUncertain?: true;
 }
 export interface TransferExtent {
   kind: "whole_origin" | "projection" | "aggregate" | "unknown";

@@ -619,3 +619,139 @@ test("PR71: cyclic call preparation preserves actual child report sensitivity", 
         );
     }
 });
+
+test("PR71: declared child fields inherit projected parent origins with explicit and removed precedence", async () => {
+  const child = {
+    nodes: [
+      node(
+        "Trigger",
+        "executeWorkflowTrigger",
+        {
+          inputSource: "workflowInputs",
+          workflowInputs: { values: [{ name: "body", type: "object" }] },
+        },
+        1.1,
+      ),
+      node(
+        "Log",
+        "code",
+        {
+          jsCode: "console.log($json.body.password);return [{json:{ok:true}}]",
+        },
+        2,
+      ),
+    ],
+    connections: { Trigger: { main: [[edge("Log")]] } },
+  };
+  for (const [mode, expected] of [
+    ["inherit", true],
+    ["overlay_other", true],
+    ["override", false],
+    ["removed", false],
+    ["absent", false],
+  ]) {
+    const workflowInputs =
+      mode === "inherit" || mode === "absent"
+        ? undefined
+        : {
+            mappingMode: "defineBelow",
+            value:
+              mode === "override"
+                ? { body: { label: "public" } }
+                : { other: "public" },
+            schema:
+              mode === "removed"
+                ? [{ displayName: "body", removed: true }]
+                : [],
+          };
+    const call = node(
+      "Call",
+      "executeWorkflow",
+      {
+        source: "parameter",
+        workflowJson: JSON.stringify(child),
+        mode: "each",
+        ...(workflowInputs ? { workflowInputs } : {}),
+        options: {},
+      },
+      1.4,
+    );
+    const source =
+      mode === "absent"
+        ? node(
+            "Input",
+            "set",
+            {
+              assignments: {
+                assignments: [
+                  { name: "other", type: "string", value: "public" },
+                ],
+              },
+            },
+            3.4,
+          )
+        : node("Input", "webhook", {}, 2.1);
+    const report = await assessBytes(
+      Buffer.from(
+        JSON.stringify({
+          nodes: [source, call],
+          connections: { Input: { main: [[edge("Call")]] } },
+        }),
+      ),
+      { collectTools: tools },
+    );
+    assert.notEqual(report.status, "error", mode);
+    assert.equal(
+      codes(report.files[1]).includes("secret_candidate_transferred"),
+      expected,
+      mode,
+    );
+  }
+  const overflowValue = Object.fromEntries([
+    ...Array.from({ length: 129 }, (_, index) => [`extra${index}`, "public"]),
+    ["body", "={{ $credentials.apiKey }}"],
+  ]);
+  const overflowCall = node(
+    "Call",
+    "executeWorkflow",
+    {
+      source: "parameter",
+      workflowJson: JSON.stringify(child),
+      mode: "each",
+      workflowInputs: {
+        mappingMode: "defineBelow",
+        value: overflowValue,
+        schema: [],
+      },
+      options: {},
+    },
+    1.4,
+  );
+  const overflowReport = await assessBytes(
+    Buffer.from(
+      JSON.stringify({
+        nodes: [
+          node(
+            "Input",
+            "set",
+            {
+              assignments: {
+                assignments: [
+                  { name: "other", type: "string", value: "public" },
+                ],
+              },
+            },
+            3.4,
+          ),
+          overflowCall,
+        ],
+        connections: { Input: { main: [[edge("Call")]] } },
+      }),
+    ),
+    { collectTools: tools },
+  );
+  assert.notEqual(overflowReport.status, "error");
+  assert.ok(
+    codes(overflowReport.files[1]).includes("secret_candidate_transferred"),
+  );
+});
