@@ -13,6 +13,8 @@ SQL 기본/확장 규칙의 프로필은 **1.6.0**으로 공통화했다. 상수
 | `N8N_SQL_TEXT_FLOW`     | Postgres 2.4, 2.5, 2.6, 2.8의 `database/executeQuery`                                                                               | SQL 텍스트 표현식의 입력 경로를 확인한다. resource 생략은 database 기본값을 적용하지만 operation 생략은 insert로 취급한다. 정적 SQL의 전체 의미나 임의 SQL 안전성을 판정하지 않는다.                                                                                                                                            |
 | `N8N_RESPONSE_EXPOSURE` | Respond to Webhook 1–1.5의 전체 아이템/JSON·text 응답, Webhook 2/2.1/2.2의 lastNode 응답, Code 1/2 JavaScript의 제한된 console 호출 | 전체 입력 응답과 전체 입력 로그 후보를 기록한다. `responseKey`는 전체 입력을 필드 안에 감싸므로 노출을 줄인 것으로 취급하지 않는다. 특정 필드 표현식은 전체 입력 노출로 부르지 않으며 데이터의 실제 민감성은 미확인이다.                                                                                                        |
 
+HTTP 표의 `url`은 `parameters.url`의 초기 요청 URL이다. 응답 `Link`로 정하는 pagination `nextURL`의 후속 목적지 추적은 이 프로필에 포함하지 않는다. 바이너리 본문은 실제 내용·출처를 확보하지 못하면 `binary_payload_unavailable`로 남기며, Google Calendar 변경 효과의 전체 경로도 현재 검토한 효과 프로필에 포함하지 않는다. 예약 입력 평가에서는 이 세 경로의 완전 탐지가 없는 경우를 누락으로 기록했으며, 초기 URL·인증 설정이나 부분 진단만으로 대체하지 않았다.
+
 ## 경로와 검증 조건
 
 - 지원 표현식은 `$json`의 점 표기 필드와 `$('Node').first().json`의 점 표기 필드다. 일반 JavaScript, 배열 접근, 변환 함수는 해석하지 않는다.

@@ -373,6 +373,98 @@ function join(
   if (!values.length) return empty(nodeKey, code ?? "input_not_connected");
   if (values.length === 1 && !code && alternatives)
     return structuredClone(values[0]!);
+  // This synchronous join only reads its input DTOs. Reuse serialized keys
+  // inside this invocation, never across joins where heap facts may mutate.
+  // Map.set preserves the first key position and the last equivalent value.
+  const serialized = new Map<unknown, string | undefined>();
+  const mergeLists = <T>(lists: Iterable<readonly T[]>): T[] => {
+    const result = new Map<string | undefined, T>();
+    for (const list of lists)
+      for (const value of list) {
+        let key = serialized.get(value);
+        if (key === undefined && !serialized.has(value)) {
+          key = JSON.stringify(value);
+          // Keep keys for representatives, not every freshly cloned equal
+          // object. Shared DTOs benefit without retaining a cache entry for
+          // each duplicate clone in a large input list.
+          if (!result.has(key)) serialized.set(value, key);
+        }
+        result.set(key, value);
+      }
+    return [...result.values()];
+  };
+  const unique = <T>(items: readonly T[]): T[] => mergeLists([items]);
+  // Metadata strings recur even when the surrounding DTOs are fresh clones.
+  // Intern only immutable strings inside this join. Typed token keys avoid
+  // repeatedly quoting long node/context IDs; no input object is interned.
+  const strings = new Map<string, number>();
+  const stringId = (value: string): number => {
+    let id = strings.get(value);
+    if (id === undefined) {
+      id = strings.size;
+      strings.set(value, id);
+    }
+    return id;
+  };
+  const pathKey = (value: unknown, nullable = false): string | undefined => {
+    if (
+      !Array.isArray(value) ||
+      typeof (value as { toJSON?: unknown }).toJSON === "function"
+    )
+      return;
+    const tokens: (number | string)[] = [];
+    for (const part of value) {
+      if (typeof part === "string") tokens.push(stringId(part));
+      else if (part === null && nullable) tokens.push("null");
+      else return;
+    }
+    return "[" + tokens.join(",") + "]";
+  };
+  const metadataKey = (
+    value: Origin | TransformEvidence,
+  ): string | undefined => {
+    const prototype = Object.getPrototypeOf(value);
+    if (
+      (prototype !== Object.prototype && prototype !== null) ||
+      typeof (value as { toJSON?: unknown }).toJSON === "function"
+    )
+      return;
+    const tokens: string[] = [];
+    for (const key of Object.keys(value)) {
+      const part = (value as Record<string, unknown>)[key];
+      if (part === undefined) continue;
+      let token: string;
+      if (typeof part === "string") token = "s" + stringId(part);
+      else if (typeof part === "boolean") token = part ? "true" : "false";
+      else if (part === null) token = "null";
+      else if (key === "descendantPath" || key === "inputValueIds") {
+        const path = pathKey(part, key === "descendantPath");
+        if (path === undefined) return;
+        token = path;
+      } else return;
+      tokens.push(stringId(key) + ":" + token);
+    }
+    return "{" + tokens.join(",") + "}";
+  };
+  const collect = <T>(
+    select: (value: AbstractValue) => readonly T[],
+    keyFor?: (value: T) => string | undefined,
+  ): T[] => {
+    const lists = values.map(select);
+    if (!keyFor) return mergeLists(lists);
+    const result = new Map<string, T>();
+    const keys = new Map<T, string>();
+    for (const list of lists)
+      for (const value of list) {
+        const key = keys.get(value) ?? keyFor(value);
+        // All-or-nothing per collection: generic/toJSON values must use the
+        // same JSON key space as ordinary values they might serialize to.
+        if (key === undefined) return mergeLists(lists);
+        if (!result.has(key)) keys.set(value, key);
+        result.set(key, value);
+      }
+    return [...result.values()];
+  };
   const ids = unique(values.map((value) => value.valueId));
   const commonGuards = values[0]!.guards
     .filter((guard) =>
@@ -391,11 +483,14 @@ function join(
       ),
     }));
   const sensitivityClasses = unique<Sensitivity>([
-    ...values.flatMap((value) => value.sensitivityClasses),
+    ...collect((value) => value.sensitivityClasses),
     ...(code ? ["unknown" as const] : []),
   ]).sort((a, b) => severity(b) - severity(a));
-  const origins = unique(values.flatMap((value) => value.origins));
-  const paths = unique(values.flatMap((value) => value.paths));
+  const origins = collect((value) => value.origins, metadataKey);
+  const paths = collect(
+    (value) => value.paths,
+    (path) => pathKey(path),
+  );
   const limited =
     origins.length > valueFlowLimits.alternatives ||
     paths.length > valueFlowLimits.alternatives;
@@ -404,7 +499,7 @@ function join(
     sensitivityClasses.sort((a, b) => severity(b) - severity(a));
   }
   const diagnostics = unique([
-    ...values.flatMap((value) => value.diagnosticCodes),
+    ...collect((value) => value.diagnosticCodes),
     ...(code ? [code] : []),
     ...(limited ? ["flow_alternative_limit"] : []),
   ]);
@@ -463,13 +558,13 @@ function join(
     origins: origins.slice(0, valueFlowLimits.alternatives),
     sensitivity: sensitivityClasses[0]!,
     sensitivityClasses,
-    sensitivityBasis: unique(values.flatMap((value) => value.sensitivityBasis)),
+    sensitivityBasis: collect((value) => value.sensitivityBasis),
     trust: values.some((value) => value.trust === "external")
       ? "external"
       : values.every((value) => value.trust === "internal")
         ? "internal"
         : "unknown",
-    transforms: unique(values.flatMap((value) => value.transforms)).slice(
+    transforms: collect((value) => value.transforms, metadataKey).slice(
       0,
       valueFlowLimits.alternatives,
     ),

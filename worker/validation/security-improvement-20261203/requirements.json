@@ -1,10 +1,10 @@
 {
   "schemaVersion": "1.0.0",
-  "status": "s3_static_validation_complete_with_recorded_limits",
-  "sourceManifestSha256": "86d14bda92a0729a79edc32ac1de84beddcb5437764922759e2f1ce35e5ab5e2",
+  "status": "s5_static_validation_complete_with_recorded_limits",
+  "sourceManifestSha256": "83ebc001576b0c208e9ed949e16258b4a13bdcd95d493a62209d1f9ce17af612",
   "requirementCount": 63,
   "designSourceSha256": "a66d5e40cad7131834b6c151b420f74f716bafc704f5c0ef65881181429ddae9",
-  "unitVerificationLogSha256": "f12e8d911a302eadc52aa7509dbe1e9406d81aca43490a9d9eed44df29686359",
+  "unitVerificationLogSha256": "4c54a74e593e13f6cffc9a6ccfecc38cdb44b21b955cf49c5ff5c4028ed243ec",
   "requirements": [
     {
       "id": "S01",
@@ -21,7 +21,7 @@
           "testTitleOrCase": "\"different field\""
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/sql-semantics.ts",
@@ -54,7 +54,7 @@
           "testTitleOrCase": "R10 inherited numeric guard remains valid only on supported narrower paths"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/sql-semantics.ts",
@@ -77,7 +77,7 @@
           "testTitleOrCase": "\"original re-reference\""
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/sql-semantics.ts",
@@ -105,7 +105,7 @@
           "testTitleOrCase": "\"multiple statements\""
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/sql-semantics.ts",
@@ -133,7 +133,7 @@
           "testTitleOrCase": "parameter-looking string/comment text"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/sql-semantics.ts",
@@ -161,7 +161,7 @@
           "testTitleOrCase": "S06 constant SQL and command classification retain independently detected secret evidence"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/sql-semantics.ts",
@@ -184,7 +184,7 @@
           "testTitleOrCase": "both SQL rules preserve bounded constant definition"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/sql-semantics.ts",
@@ -202,7 +202,7 @@
           "testTitleOrCase": "S08: pinned n8n delimiter ends at the first unescaped closer even in JS; valid escapes preserve code"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/sql-semantics.ts",
@@ -230,7 +230,7 @@
           "testTitleOrCase": "S09 SQL backslash ambiguity and quoted escape strings never borrow a numeric proof"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/sql-semantics.ts",
@@ -253,7 +253,7 @@
           "testTitleOrCase": "F13 stable node IDs"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/sql-semantics.ts",
@@ -276,7 +276,7 @@
           "testTitleOrCase": "R11 inactive query collections do not become transmitted tq; URL queries remain independent"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/rules/query-language.ts",
@@ -294,7 +294,7 @@
           "testTitleOrCase": "S11/S12/S13: Google tq risk with source evidence; constants safe, encoding not a proof"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/rules/query-language.ts",
@@ -312,7 +312,7 @@
           "testTitleOrCase": "S11/S12/S13: Google tq risk with source evidence; constants safe, encoding not a proof"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/rules/query-language.ts",
@@ -330,7 +330,7 @@
           "testTitleOrCase": "S14: tq label alone is not proof of Google language; unsupported versions and malformed input stay partial"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/rules/query-language.ts",
@@ -388,7 +388,7 @@
           "testTitleOrCase": "R95/R96 iterator consumers keep generator and ordinary alternatives separate"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": ["worker/src/workflow/code-log-flow.ts"]
     },
@@ -402,7 +402,7 @@
           "testTitleOrCase": "C02 rest retains remaining argument indices and empty rest"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": ["worker/src/workflow/code-log-flow.ts"]
     },
@@ -451,7 +451,7 @@
           "testTitleOrCase": "R123 write exclusions stay with their own spread partition"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/code-log-flow.ts",
@@ -468,7 +468,7 @@
           "testTitleOrCase": "C04 for-of evaluates iterable effects with existing/destructured bindings"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": ["worker/src/workflow/code-log-flow.ts"]
     },
@@ -527,7 +527,7 @@
           "testTitleOrCase": "R126 exceptions pass through nearest handlers, finalizers and invocation scope"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": ["worker/src/workflow/code-log-flow.ts"]
     },
@@ -571,7 +571,7 @@
           "testTitleOrCase": "R94 computed-key and spread containers retain references and public overwrite precision"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": ["worker/src/workflow/code-log-flow.ts"]
     },
@@ -585,7 +585,7 @@
           "testTitleOrCase": "N01/N02: pinned HTTP key role excludes name NER but not the same data value; future/unknown nodes remain data"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/field-semantics.ts",
@@ -603,7 +603,7 @@
           "testTitleOrCase": "N01/N02: pinned HTTP key role excludes name NER but not the same data value; future/unknown nodes remain data"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/field-semantics.ts",
@@ -629,9 +629,19 @@
           "path": "worker/scripts/security-evaluation-20261202/native-sameword-probe.mjs",
           "line": 15,
           "testTitleOrCase": "Dr. Gemini"
+        },
+        {
+          "path": "worker/test/d2-field-semantics.test.mjs",
+          "line": 239,
+          "testTitleOrCase": "reviewed note product disposition stays separate from real PII and unsupported content"
+        },
+        {
+          "path": "worker/test/native-technical-context.test.py",
+          "line": 20,
+          "testTitleOrCase": "TechnicalEntityContextTests: standalone stdlib review of product grammar, real contacts, ambiguity and unsupported roles"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/field-semantics.ts",
@@ -647,9 +657,19 @@
           "path": "worker/scripts/security-evaluation-20261202/native-probe.mjs",
           "line": 49,
           "testTitleOrCase": "Contact John Smith at john.smith@example.test."
+        },
+        {
+          "path": "worker/test/d2-field-semantics.test.mjs",
+          "line": 239,
+          "testTitleOrCase": "reviewed note product disposition stays separate from real PII and unsupported content"
+        },
+        {
+          "path": "worker/test/native-technical-context.test.py",
+          "line": 20,
+          "testTitleOrCase": "TechnicalEntityContextTests: standalone stdlib review of product grammar, real contacts, ambiguity and unsupported roles"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/field-semantics.ts",
@@ -682,7 +702,7 @@
           "testTitleOrCase": "R12 template literals obey the native segment limit with explicit partial mapping"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/field-semantics.ts",
@@ -715,7 +735,7 @@
           "testTitleOrCase": "id: \"distinct_occurrences\""
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Unit Unicode conversion and separate pinned native conformance cover observed mixed-script, overlap and split-edge offsets; only contained edge fragments from different overlapping windows consolidate. This is not multilingual accuracy evidence.",
       "implementationPaths": [
         "worker/src/workflow/field-semantics.ts",
@@ -741,9 +761,19 @@
           "path": "worker/test/d5-item-proofs.test.mjs",
           "line": 223,
           "testTitleOrCase": "N07 detector classes survive mapped-field aliases without contaminating siblings"
+        },
+        {
+          "path": "worker/test/d2-field-semantics.test.mjs",
+          "line": 239,
+          "testTitleOrCase": "reviewed note product disposition stays separate from real PII and unsupported content"
+        },
+        {
+          "path": "worker/test/native-technical-context.test.py",
+          "line": 20,
+          "testTitleOrCase": "TechnicalEntityContextTests: standalone stdlib review of product grammar, real contacts, ambiguity and unsupported roles"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/field-semantics.ts",
@@ -766,7 +796,7 @@
           "testTitleOrCase": "L01 first item alias serialization keeps whole origin scope without claiming all items"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/semantic-contract.ts",
@@ -785,7 +815,7 @@
           "testTitleOrCase": "L02 sensitive whole object keeps independent extent; projection is not whole origin"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/semantic-contract.ts",
@@ -804,7 +834,7 @@
           "testTitleOrCase": "L03 serialization getter has concrete log effect; unknown replacer retains a gap"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/semantic-contract.ts",
@@ -853,7 +883,7 @@
           "testTitleOrCase": "C06 unsupported dynamic accessor and recursive helper expose gaps"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/semantic-contract.ts",
@@ -877,7 +907,7 @@
           "testTitleOrCase": "L05 cyclic heap and exhausted transfer budget retain earlier known sources"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/semantic-contract.ts",
@@ -901,7 +931,7 @@
           "testTitleOrCase": "F01 validating first cannot certify current item"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/item-proofs.ts",
@@ -919,7 +949,7 @@
           "testTitleOrCase": "F01/F02 first/current/all/index identities never share numeric proof"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/item-proofs.ts",
@@ -942,7 +972,7 @@
           "testTitleOrCase": "F03 reordered, filtered and newly created Code items"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Reviewed straight paired paths resolve; reordered/filter/new-item/custom pairedItem Code paths retain known origins and explicit lineage uncertainty, without borrowed Guards.",
       "implementationPaths": [
         "worker/src/workflow/item-proofs.ts",
@@ -965,7 +995,7 @@
           "testTitleOrCase": "F04/F05 bypass append loses universal proof; chosen checked input retains it"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/item-proofs.ts",
@@ -983,7 +1013,7 @@
           "testTitleOrCase": "F04/F05 bypass append loses universal proof; chosen checked input retains it"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/item-proofs.ts",
@@ -1016,7 +1046,7 @@
           "testTitleOrCase": "F06 all combinations retains known sources; SQL mode never reuses SQL DB semantics"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/item-proofs.ts",
@@ -1044,7 +1074,7 @@
           "testTitleOrCase": "F07 unmatched enrichment keeps both source alternatives and cannot infer row authority"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/item-proofs.ts",
@@ -1062,7 +1092,7 @@
           "testTitleOrCase": "F08/F14 execution and future node versions retain origins with no proof"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/item-proofs.ts",
@@ -1095,7 +1125,7 @@
           "testTitleOrCase": "R01 parent projections resolve exact child-created return origins without importing guards"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/item-proofs.ts",
@@ -1133,7 +1163,7 @@
           "testTitleOrCase": "R81 removed mapped credentials are absent from whole-object child provenance, including overflow"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/item-proofs.ts",
@@ -1161,7 +1191,7 @@
           "testTitleOrCase": "F09/F11 public assessment connects child log effects and emits masked versioned summaries"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/item-proofs.ts",
@@ -1209,7 +1239,7 @@
           "testTitleOrCase": "R97 disabled child terminal retains upstream credential for "
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/item-proofs.ts",
@@ -1232,7 +1262,7 @@
           "testTitleOrCase": "F13 stable node IDs"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/item-proofs.ts",
@@ -1250,7 +1280,7 @@
           "testTitleOrCase": "F08/F14 execution and future node versions retain origins with no proof"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/item-proofs.ts",
@@ -1268,7 +1298,7 @@
           "testTitleOrCase": "A01/A02 model generated destination differs from fixed read; schemas are not security proofs"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/execution-effects.ts",
@@ -1286,7 +1316,7 @@
           "testTitleOrCase": "A01/A02 model generated destination differs from fixed read; schemas are not security proofs"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/execution-effects.ts",
@@ -1309,7 +1339,7 @@
           "testTitleOrCase": "A03/A06 general Wait, error-continuing HITL and direct alternate path cannot borrow approval"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/execution-effects.ts",
@@ -1362,7 +1392,7 @@
           "testTitleOrCase": "A04 evidence1.2 strict bounded"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Evidence1.2 compares declared opaque bindings and attempts against the static route/hash/context, validity and reuse policy. Coherent declarations never establish actual approval, argument equality, subject, freshness, revocation or use count. Verified operational collectors remain deferred.",
       "implementationPaths": [
         "worker/src/workflow/execution-effects.ts",
@@ -1381,7 +1411,7 @@
           "testTitleOrCase": "A03/A04/A05 only reviewed HITL binds this original argument route; other tools/direct bypass remain separate"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/execution-effects.ts",
@@ -1399,7 +1429,7 @@
           "testTitleOrCase": "A03/A06 general Wait, error-continuing HITL and direct alternate path cannot borrow approval"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/execution-effects.ts",
@@ -1422,7 +1452,7 @@
           "testTitleOrCase": "A04 evidence1.2 strict bounded"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Evidence1.2 compares declared opaque bindings and attempts against the static route/hash/context, validity and reuse policy. Coherent declarations never establish actual approval, argument equality, subject, freshness, revocation or use count. Verified operational collectors remain deferred.",
       "implementationPaths": [
         "worker/src/workflow/execution-effects.ts",
@@ -1511,7 +1541,7 @@
           "testTitleOrCase": "R97 actual static assessment retains returned child credential at parent logs with public negative controls"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Fixed provided Workflow Tool definitions connect per static tool callsite. Agent return is possible influence with unknown serialized shape; shared-agent contexts and unsupported versions remain explicit gaps. No child fetching or workflow execution.",
       "implementationPaths": [
         "worker/src/workflow/execution-effects.ts",
@@ -1531,7 +1561,7 @@
           "testTitleOrCase": "A09 remote description cannot provide approval or granted permissions"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/execution-effects.ts",
@@ -1554,7 +1584,7 @@
           "testTitleOrCase": "R13 public structured errors are not whole input; real whole origins and sensitive projections survive"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/execution-effects.ts",
@@ -1572,7 +1602,7 @@
           "testTitleOrCase": "E02 provider error port records unknown shape without claiming original input copied"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/execution-effects.ts",
@@ -1590,7 +1620,7 @@
           "testTitleOrCase": "E03 retry write/GET/no retry/maxTries1 are distinct static possibilities"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/execution-effects.ts",
@@ -1608,7 +1638,7 @@
           "testTitleOrCase": "E04/E05 idempotency requires scoped server contract; changing and constant keys are separate candidates"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/execution-effects.ts",
@@ -1626,7 +1656,7 @@
           "testTitleOrCase": "E04/E05 idempotency requires scoped server contract; changing and constant keys are separate candidates"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/execution-effects.ts",
@@ -1659,7 +1689,7 @@
           "testTitleOrCase": "R83 a fresh every-attempt binding satisfies a reuse-permitting tool policy"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Evidence1.2 compares declared opaque bindings and attempts against the static route/hash/context, validity and reuse policy. Coherent declarations never establish actual approval, argument equality, subject, freshness, revocation or use count. Verified operational collectors remain deferred.",
       "implementationPaths": [
         "worker/src/workflow/execution-effects.ts",
@@ -1678,7 +1708,7 @@
           "testTitleOrCase": "E07 constant memory key is candidate, declared shared workspace is only a configuration observation"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/execution-effects.ts",
@@ -1696,7 +1726,7 @@
           "testTitleOrCase": "E08 effect cycle includes unknown bound; read-only cycle is not a duplicate-effect candidate"
         }
       ],
-      "unitSuiteResult": "s3_full_worker_verify_966_passed_0_skipped",
+      "unitSuiteResult": "s5_full_worker_verify_974_passed_0_skipped",
       "interpretation": "Requirement groups are not independent accuracy samples. Native and corpus results are recorded separately; unsupported subsets must retain a gap.",
       "implementationPaths": [
         "worker/src/workflow/execution-effects.ts",
@@ -1705,5 +1735,90 @@
       ]
     }
   ],
-  "lastFrozenSourceManifestSha256": "2d089755abb0edaf03432ac9cdc7ad512f4ccb09c9862d273cf62b68669c62fc"
+  "lastFrozenSourceManifestSha256": "2d089755abb0edaf03432ac9cdc7ad512f4ccb09c9862d273cf62b68669c62fc",
+  "historicalValidation": [
+    {
+      "stage": "S3",
+      "sourceManifestSha256": "86d14bda92a0729a79edc32ac1de84beddcb5437764922759e2f1ce35e5ab5e2",
+      "unitVerificationLogSha256": "f12e8d911a302eadc52aa7509dbe1e9406d81aca43490a9d9eed44df29686359",
+      "workerTestsPassed": 966,
+      "fixed29": {
+        "TP": 10,
+        "miss_with_abstention": 1,
+        "FP": 2,
+        "TN": 10,
+        "U_retained": 6
+      }
+    }
+  ],
+  "engineVersion": "0.11.1",
+  "currentValidation": {
+    "workerPassed": 974,
+    "workerFailed": 0,
+    "workerSkipped": 0,
+    "backendFullPassed": 482,
+    "finalLambdaArtifactAcceptancePassed": 1,
+    "localRicInvocationsPassed": 6,
+    "nativeDevelopmentInputsAllModesCompleted": 43,
+    "fixed29Legacy": {
+      "TP": 10,
+      "miss_with_abstention": 1,
+      "FP": 0,
+      "TN": 12,
+      "U_retained": 6
+    },
+    "fixed29SupplementalTqMapping": {
+      "TP": 11,
+      "miss_with_abstention": 0,
+      "FP": 0,
+      "TN": 12,
+      "U_retained": 6
+    },
+    "standalonePythonContextTestsPassed": 4,
+    "performance": "completed_with_recorded_limits",
+    "holdout": "completed_once_with_ambiguous_lineage_and_recorded_misses",
+    "llm": "deferred_no_model_calls",
+    "performanceDetails": {
+      "attempts": 258,
+      "attemptsPerVariant": 129,
+      "candidateParityPassed": true,
+      "candidateAllToolsCompleted": true,
+      "overallParityPassed": false,
+      "baselineFailureRetained": "A3/original25-10476 Gitleaks tool_failed",
+      "p95RegressionResolved": false,
+      "wallP95IncreasePercent": 77.47120232155633,
+      "nodePeakRssIncreasePercent": 27.89373297002724
+    },
+    "holdoutDetails": {
+      "reserved": 12,
+      "analyzedOnce": 12,
+      "failed": 0,
+      "sourceChangesAfterUnblinding": 0,
+      "reruns": 0,
+      "independentQualityEligibleWorkflows": 0,
+      "descriptiveFrozenPropositions": {
+        "TP": 2,
+        "FN": 3,
+        "FP": 0,
+        "TN": 2,
+        "U_retained": 6,
+        "unscorable": 0
+      }
+    }
+  },
+  "supplementalRegressionTests": [
+    {
+      "path": "worker/test/value-flow-performance.test.mjs",
+      "line": 24,
+      "purpose": "join baseline bytes/order/limits and mutation equivalence"
+    },
+    {
+      "path": "worker/test/value-flow-performance.test.mjs",
+      "line": 114,
+      "purpose": "long cloned origin/path metadata, exact ordering/escaping/fallback and transform input equivalence"
+    }
+  ],
+  "finalSummary": "final-static-summary.json",
+  "holdoutAdjudicationSha256": "f970297a3682a96e39c0fb659c452256d3951ee187491683b5457d4228e07841",
+  "performanceSummarySha256": "34a0ce14a4019a0e163f48c09d7af6a3a45839af18ce593811c9d14312083bf1"
 }

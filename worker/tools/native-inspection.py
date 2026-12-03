@@ -41,6 +41,28 @@ def text_chunks(text):
         start = end - overlap
 
 
+def technical_context(text, start, end, field):
+    if field.get("role") != "instruction_prose":
+        return False
+    if re.fullmatch(r"(?:Pinecone|Gemini|JSON|Gmail|PostgreSQL|n8n|HTTP|HTTPS|API|OAuth2?|JavaScript|TypeScript|Slack)", text[start:end], re.I) is None:
+        return False
+    left = max(text.rfind("\n", 0, start), text.rfind(". ", 0, start)) + 1
+    stops = [value for value in (text.find("\n", end), text.find(". ", end)) if value >= 0]
+    sentence = text[left:min(stops) if stops else len(text)]
+    if re.search(r"\b(?:Dr|Mr|Mrs|Ms|Professor|manager|person|customer|patient|recipient|lives|resides|address|contact|shipping|born|named|employee)\b", sentence, re.I):
+        return False
+    # Product role must be adjacent: "Gemini configured the API" may
+    # describe a person despite the setup word elsewhere in the sentence.
+    before, after = text[left:start], text[end:min(stops) if stops else len(text)]
+    # Explicit retrieval/embedding grammar resolves a product mention; the
+    # token alone, a distant setup word, or an unreviewed payload never does.
+    return (re.search(r"\b(?:configure|install|set up)\s+(?:the\s+)?$", before, re.I) is not None
+            or re.match(r"\s+(?:API|model|provider|integration|vector\s+database|database|credentials?|account|node)\b", after, re.I) is not None
+            or re.match(r"\s+embedding\s+model\b", after, re.I) is not None
+            or re.match(r"-powered\s+retrieval\s+QA\s+chain\b", after, re.I) is not None
+            or re.search(r"\b(?:embedded|embeddings?|vectors?)\b.{0,160}\b(?:stored|indexed|upserted)\s+in\s+$", before, re.I) is not None)
+
+
 def run(mode, fields):
     result = {"mode": mode, "status": "completed", "findings": [], "diagnostics": [], "versions": dict(VERSIONS)}
     finding_chunks = []
@@ -146,22 +168,6 @@ def run(mode, fields):
             return {"recognizerId": recognizer, "score": float(match.score), "role": field["role"], "disposition": disposition,
                     "reasonCode": "reviewed_product_setup_context" if disposition == "technical_context" else "recognizer_candidate",
                     "spanScope": scope, "offsetEncoding": "unicode_code_points"}
-
-        def technical_context(text, start, end, field):
-            if field.get("role") != "instruction_prose":
-                return False
-            if re.fullmatch(r"(?:Pinecone|Gemini|JSON|Gmail|PostgreSQL|n8n|HTTP|HTTPS|API|OAuth2?|JavaScript|TypeScript|Slack)", text[start:end], re.I) is None:
-                return False
-            left = max(text.rfind("\n", 0, start), text.rfind(". ", 0, start)) + 1
-            stops = [value for value in (text.find("\n", end), text.find(". ", end)) if value >= 0]
-            sentence = text[left:min(stops) if stops else len(text)]
-            if re.search(r"\b(?:Dr|Mr|Mrs|Ms|Professor|manager|person|customer|patient|recipient|lives|resides|address|contact|shipping|born|named|employee)\b", sentence, re.I):
-                return False
-            # Product role must be adjacent: "Gemini configured the API" may
-            # describe a person despite the setup word elsewhere in the sentence.
-            before, after = text[left:start], text[end:min(stops) if stops else len(text)]
-            return (re.search(r"\b(?:configure|install|set up)\s+(?:the\s+)?$", before, re.I) is not None
-                    or re.match(r"\s+(?:API|model|provider|integration|vector\s+database|database|credentials?|account|node)\b", after, re.I) is not None)
 
         diagnostic("nlp_english_model_profile")
         chars = 0

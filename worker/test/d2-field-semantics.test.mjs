@@ -236,3 +236,30 @@ test("N07: exact Set literal candidate reaches downstream projection; note does 
     0,
   );
 });
+test("reviewed note product disposition stays separate from real PII and unsupported content", () => {
+  for (const version of [1, 999]) {
+    const c = ctx("stickyNote", version);
+    const f = field(c, "/parameters/content");
+    const technical = result(f, {
+      ...candidate,
+      role: version === 1 ? "instruction_prose" : "unknown",
+      disposition: "technical_context",
+      reasonCode: "reviewed_product_setup_context",
+    });
+    const evaluated = analyzeNativeInspection(c, technical)[0];
+    if (version === 1) {
+      assert.equal(evaluated.findings.length, 0);
+      assert.ok(
+        evaluated.diagnostics.some(
+          (d) => d.code === "nlp_technical_entity_filtered",
+        ),
+      );
+      const person = result(f, { ...candidate, role: "instruction_prose" });
+      assert.equal(analyzeNativeInspection(c, person)[0].findings.length, 1);
+    } else {
+      assert.ok(
+        evaluated.diagnostics.some((d) => d.code === "native_invalid_report"),
+      );
+    }
+  }
+});

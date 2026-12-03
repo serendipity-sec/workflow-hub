@@ -1,5 +1,5 @@
 # Build the pinned native inspection runtime with Dockerfile.assessment-runtime first.
-ARG RUNTIME_IMAGE=workflow-worker-assessment-runtime:0.11.0
+ARG RUNTIME_IMAGE=workflow-worker-assessment-runtime:0.11.1
 ARG RIC_IMAGE=ric_builder
 FROM ${RUNTIME_IMAGE} AS ric_builder
 USER root

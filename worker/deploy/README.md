@@ -9,8 +9,8 @@
 ```powershell
 npm --prefix worker ci
 npm --prefix worker run verify
-docker build --platform linux/amd64 --provenance=false -f worker/Dockerfile.assessment-runtime -t workflow-worker-assessment-runtime:0.11.0 worker
-docker build --platform linux/amd64 --provenance=false -f worker/Dockerfile.lambda -t workflow-worker-lambda:0.11.0 worker
+docker build --platform linux/amd64 --provenance=false -f worker/Dockerfile.assessment-runtime -t workflow-worker-assessment-runtime:0.11.1 worker
+docker build --platform linux/amd64 --provenance=false -f worker/Dockerfile.lambda -t workflow-worker-lambda:0.11.1 worker
 ```
 
 `Dockerfile.lambda`는 lock 파일의 공식 `aws-lambda-ric` 3.3.0을 설치하고 `dist/lambda/handler.handler`를 시작한다. 분석은 별도 Node 프로세스(힙 256 MiB, 최대 180초)에서 수행하며 native Gitleaks·Presidio·Python AST를 순차 실행한다. 읽기 전용 root와 `/tmp` 쓰기를 전제로 한다. Docker 데몬이나 소켓이 필요하지 않다.
@@ -35,7 +35,7 @@ docker build --platform linux/amd64 --provenance=false -f worker/Dockerfile.lamb
 
 배포 주체는 secret 동적 참조와 ECR/IAM/CloudFormation 작업 권한이 필요하다. 워커 실행 역할에는 DB·S3·OpenRouter 권한을 주지 않는다. 파일은 할당된 내부 API에서 받고 결과도 그 API에 제출한다. Lambda 자격 증명은 분석 자식 환경에 전달하지 않지만 프로세스 분리를 독립된 보안 샌드박스로 표현하지 않는다. 배포 경계는 VPC·IAM과 함께 검증해야 한다.
 
-백엔드에서 현재 검사 버전 표시를 활성화할 때는 이 이미지의 실제 출력에 맞춰 `SCAN_CURRENT_ENGINE_VERSION=0.11.0`, `SCAN_CURRENT_RULES_VERSION=0.2.0`을 설정한다. 이는 결과의 `freshness` 표시 기준이며 기존 결과를 새 버전으로 재해석하지 않는다.
+백엔드에서 현재 검사 버전 표시를 활성화할 때는 이 이미지의 실제 출력에 맞춰 `SCAN_CURRENT_ENGINE_VERSION=0.11.1`, `SCAN_CURRENT_RULES_VERSION=0.2.0`을 설정한다. 이는 결과의 `freshness` 표시 기준이며 기존 결과를 새 버전으로 재해석하지 않는다.
 
 ## 활성화 순서
 
@@ -46,5 +46,9 @@ docker build --platform linux/amd64 --provenance=false -f worker/Dockerfile.lamb
 5. 문제가 생기면 event source mapping을 먼저 비활성화하고 이전 이미지 digest로 되돌린다. 백엔드 lease recovery가 만료 시도를 회수하는지 확인한다.
 
 ## 근거와 한계
+
+최종 로컬 검증 이미지는 `workflow-worker-lambda:static-s5-20261203`이며 로컬 image ID는 `sha256:faf3141a339660513d566f53cf018782cc92a789552d789d18c8a17aaa09bfe1`이다. ECR에 올린 뒤 조회한 실제 registry digest를 `ImageUri`에 사용한다. 로컬 ID를 registry digest로 간주하지 않는다. 엔진 출력은 `0.11.1`, 규칙 출력은 `0.2.0`이다.
+
+최종 반복 측정에서 개선 버전은 129건 모두 고정 결과와 일치했고 탐지 도구가 완료됐다. 로컬 wall p95 8.660초, 최대 14.884초, cgroup 최대 255.586 MiB였으나 원래 엔진 대비 p95·Node RSS 증가는 남아 있다. 전체 비용 증가를 해소했다고 표현하지 않으며, 실제 AWS 부하·cold start·동시성은 배포 후 합성 입력으로 확인한다. 예약 입력 12개의 블라인드 평가에서 확인한 바이너리 전달·Calendar 효과·pagination 추적 한계도 [최종 검증 기록](../validation/security-improvement-20261203/README.md)에 남겼다.
 
 [Lambda 이미지 요구사항](https://docs.aws.amazon.com/lambda/latest/dg/images-create.html), [SQS 구성과 visibility](https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-configure.html), [부분 배치 실패](https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-errorhandling.html)를 기준으로 준비했다. 로컬 Runtime API/RIC 시험은 실제 AWS IAM·VPC·SQS 오케스트레이션이나 Lambda 성능의 증거가 아니다. 코드 계약은 [어댑터](../docs/lambda-adapter.md), 현재 실행 결과는 [정적 검증 기록](../validation/security-improvement-20261203/README.md)을 따른다.
