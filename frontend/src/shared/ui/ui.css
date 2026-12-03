@@ -125,6 +125,22 @@
 .page-header .muted {
   margin: 10px 0 0;
 }
+.page-header-text {
+  min-width: 0;
+}
+/* A long title must not squeeze the action buttons. */
+.page-header-actions {
+  flex-shrink: 0;
+}
+/* A long title shows two lines at most, then an ellipsis. */
+.page-title-clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
 .page-eyebrow {
   margin: 0 0 10px;
   font-size: 0.8rem;

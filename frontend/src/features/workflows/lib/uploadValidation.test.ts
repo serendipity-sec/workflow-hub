@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   MAX_TITLE_LENGTH,
   MAX_UPLOAD_BYTES,
+  defaultTitleFromFileName,
   validateTitle,
   validateUploadFile,
 } from './uploadValidation';
@@ -38,7 +39,7 @@ describe('validateUploadFile', () => {
 });
 
 describe('validateTitle', () => {
-  it('allows an empty title because the server falls back to the JSON name', () => {
+  it('allows an empty title because the file name is used instead', () => {
     expect(validateTitle('')).toBeNull();
   });
 
@@ -50,5 +51,26 @@ describe('validateTitle', () => {
   it('counts code points like the server, so emoji count once', () => {
     expect(validateTitle('😀'.repeat(MAX_TITLE_LENGTH))).toBeNull();
     expect(validateTitle('😀'.repeat(MAX_TITLE_LENGTH + 1))).toMatch(/200/);
+  });
+});
+
+describe('defaultTitleFromFileName', () => {
+  it('drops the .json extension', () => {
+    expect(defaultTitleFromFileName('daily-report.json')).toBe('daily-report');
+    expect(defaultTitleFromFileName('Daily Report.JSON')).toBe('Daily Report');
+  });
+
+  it('keeps dots that are part of the name', () => {
+    expect(defaultTitleFromFileName('report.v2.json')).toBe('report.v2');
+  });
+
+  it('cuts a long name to the maximum length by code points', () => {
+    const long = defaultTitleFromFileName(`${'😀'.repeat(300)}.json`);
+    expect(Array.from(long)).toHaveLength(MAX_TITLE_LENGTH);
+    expect(validateTitle(long)).toBeNull();
+  });
+
+  it('is empty when only the extension is left', () => {
+    expect(defaultTitleFromFileName('.json')).toBe('');
   });
 });

@@ -110,6 +110,7 @@ function WorkflowDetail({ workflowId }: { workflowId: string }) {
       <PageHeader
         eyebrow="워크플로"
         title={workflow.title}
+        clampTitle
         description={`등록일 ${formatDateTime(workflow.createdAt)}`}
         actions={
           <Button
