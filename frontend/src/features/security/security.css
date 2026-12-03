@@ -98,8 +98,135 @@
   border-color: var(--danger);
   color: var(--danger);
 }
+.scan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Detailed report dialog. It sits directly under <body> (a portal). */
+.scan-report-dialog {
+  width: min(760px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: inherit;
+}
+.scan-report-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.scan-report-dialog::backdrop {
+  background: rgb(0 0 0 / 0.45);
+}
+.scan-report-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.scan-report-header h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+.scan-report-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.scan-report-body {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+  overflow: auto;
+}
+.report-document {
+  display: grid;
+  gap: 18px;
+}
+.report-document p {
+  margin: 0;
+}
+.report-document h3 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+.report-document h4 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+.report-document ul {
+  display: grid;
+  gap: 8px;
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.report-meta {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+.report-meta div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.report-meta dt {
+  color: var(--muted);
+}
+.report-meta dd {
+  margin: 0;
+}
+.report-verdict {
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border-radius: var(--r-sm);
+  font-weight: 600;
+}
+.report-group {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+
 @media (max-width: 480px) {
   .scan-counts {
     grid-template-columns: 1fr;
+  }
+}
+
+/* "PDF 저장" prints the page: show only the report. */
+@media print {
+  /* Only while a report is open; otherwise the page prints as usual. */
+  body.scan-report-open > #root {
+    display: none;
+  }
+  .scan-report-dialog,
+  .scan-report-dialog[open] {
+    position: absolute;
+    inset: 0 auto auto 0;
+    display: block;
+    width: 100%;
+    max-height: none;
+    border: 0;
+    overflow: visible;
+  }
+  .scan-report-actions {
+    display: none;
+  }
+  .scan-report-body {
+    overflow: visible;
+  }
+  .report-group {
+    break-inside: avoid;
   }
 }

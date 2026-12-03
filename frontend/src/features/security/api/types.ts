@@ -92,6 +92,8 @@ export type ReportLocation = {
 export type FindingCard = {
   id: string;
   location: ReportLocation;
+  /** Check area such as `sql` or `output`; the report groups findings by it. Reports of older engine versions may lack it. */
+  category?: string;
   severity: 'info' | 'low' | 'medium' | 'high';
   claim: 'configuration' | 'candidate' | 'supported_path';
   title: string;
@@ -126,10 +128,19 @@ type Counts = {
   scopeNotes: number;
 };
 
+/** What a file of the workflow is made of, from its active nodes (`service-report.md`). */
+export type ReportFunction = {
+  /** Known feature groups such as "웹 요청으로 시작". */
+  declaredCapabilities: string[];
+  explanation: string;
+};
+
 export type ServiceReport = {
   headline: string;
   explanation: string;
   analysisStatus: 'complete' | 'review_required' | 'failed';
+  /** Reports of older engine versions may lack it. */
+  functions?: ReportFunction[];
   findings: FindingCard[];
   observations: FindingCard[];
   analysisGaps: DiagnosticCard[];
@@ -151,7 +162,7 @@ export type ScanReport = {
   serviceReport: ServiceReport;
 };
 
-/** The four scan calls this screen needs (implemented in ./scanApi.ts). */
+/** The scan calls this screen needs (implemented in ./scanApi.ts). */
 export type ScanApi = {
   requestScan(
     workflowId: string,
@@ -170,4 +181,10 @@ export type ScanApi = {
     versionId: string,
     scanRunId: string,
   ): Promise<ScanReport>;
+  /** Cancels a queued or running scan and returns it as the server now has it. */
+  cancelScan(
+    workflowId: string,
+    versionId: string,
+    scanRunId: string,
+  ): Promise<ScanRun>;
 };

@@ -1,0 +1,603 @@
+{
+  "serviceReportVersion": "1.1.0",
+  "inputSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "engineVersion": "0.10.0",
+  "assessmentStatus": "partial",
+  "executionStatus": "completed",
+  "analysisStatus": "review_required",
+  "staticCoverageStatus": "gaps_present",
+  "workflowExecution": "not_run",
+  "decision": "inconclusive",
+  "publication": "requires_service_authorization",
+  "vulnerabilityCount": "not_established",
+  "serviceScope": {
+    "profile": "initial_static_v1",
+    "environmentInput": "not_requested",
+    "environmentNotices": "usage_precautions",
+    "piiScope": "existing_detectors_context_completeness_excluded",
+    "workflowExecution": "not_run",
+    "usageNoticeCount": 3,
+    "excludedScopeNoticeCount": 3,
+    "highRiskFindingCount": 2,
+    "sinkReachableGapCount": 2,
+    "isolatedGapCount": 0,
+    "securityReviewRequired": true
+  },
+  "headline": "검사 결과와 분석하지 못한 위치를 확인하세요",
+  "explanation": "발견한 위험 후보, 확인한 기능, 분석하지 못한 위치와 사용 전 확인할 조건을 나누어 제공합니다. 워크플로는 실행하지 않았습니다.",
+  "functions": [
+    {
+      "analysisKey": "0101010101010101010101010101010101010101010101010101010101010101",
+      "inputSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "depth": 0,
+      "summaryAvailable": true,
+      "nodeCount": 2,
+      "activeNodeCount": 2,
+      "declaredCapabilities": ["웹 요청으로 시작", "DB 조회·변경 기능"],
+      "explanation": "활성 노드 2개에서 선언된 기능: 웹 요청으로 시작, DB 조회·변경 기능. 실제 업무 목적과 실행 순서는 별도 확인 대상입니다.",
+      "businessPurpose": "not_verified",
+      "policyDecision": "inconclusive",
+      "publicationStatus": "hold"
+    }
+  ],
+  "findings": [
+    {
+      "id": "0202020202020202020202020202020202020202020202020202020202020202",
+      "reference": {
+        "analysisKey": "0101010101010101010101010101010101010101010101010101010101010101",
+        "inputSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "kind": "finding",
+        "id": "0303030303030303030303030303030303030303030303030303030303030303"
+      },
+      "location": {
+        "nodeKey": "0404040404040404040404040404040404040404040404040404040404040404",
+        "pointer": "/nodes/0/parameters"
+      },
+      "category": "request_auth",
+      "severity": "medium",
+      "claim": "configuration",
+      "title": "요청자 검증 검토",
+      "explanation": "요청자 검증에서 검토가 필요한 설정을 확인했습니다. 실제 운영의 영향은 사용 조건과 함께 확인해야 합니다.",
+      "action": "요청자를 확인하는 인증과 권한 검사를 구성하고 허용·거부 사례를 확인하세요.",
+      "evidence": [
+        {
+          "location": {
+            "nodeKey": "0404040404040404040404040404040404040404040404040404040404040404",
+            "pointer": "/nodes/0/parameters"
+          },
+          "explanation": "Webhook 인증이 생략되어 기본 인증 없음 설정을 사용합니다."
+        }
+      ],
+      "omittedEvidence": 0,
+      "remediation": [
+        {
+          "id": "0505050505050505050505050505050505050505050505050505050505050505",
+          "automatic": false,
+          "label": "요청 인증 구성",
+          "conditions": [
+            "계획에 기록된 원본 파일 해시와 현재 파일이 일치해야 합니다.",
+            "사람이 실제 사용 조건을 확인한 뒤 수정해야 합니다.",
+            "수정본을 새 파일로 재검사하고 정상 업무 기능은 별도로 확인해야 합니다."
+          ],
+          "requiresRecheck": true,
+          "behaviorPreserved": "not_verified"
+        }
+      ],
+      "omittedRemediation": 0
+    },
+    {
+      "id": "0606060606060606060606060606060606060606060606060606060606060606",
+      "reference": {
+        "analysisKey": "0101010101010101010101010101010101010101010101010101010101010101",
+        "inputSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "kind": "finding",
+        "id": "0707070707070707070707070707070707070707070707070707070707070707"
+      },
+      "location": {
+        "nodeKey": "0808080808080808080808080808080808080808080808080808080808080808",
+        "pointer": "/nodes/1/parameters/query"
+      },
+      "category": "sql",
+      "severity": "high",
+      "claim": "supported_path",
+      "title": "SQL 입력 검토",
+      "explanation": "SQL 입력에 영향을 주는 입력 경로를 지원하는 정적 분석 범위에서 확인했습니다. 실제 실행·악용 여부는 검증하지 않았습니다.",
+      "action": "SQL 구조와 식별자를 고정하고 외부 입력은 값 매개변수로 바인딩하세요.",
+      "evidence": [
+        {
+          "location": {
+            "nodeKey": "0808080808080808080808080808080808080808080808080808080808080808",
+            "pointer": "/nodes/1/parameters/query"
+          },
+          "explanation": "SQL 문자열에 동적인 값이 포함되어 있습니다."
+        },
+        {
+          "location": {
+            "nodeKey": "0404040404040404040404040404040404040404040404040404040404040404",
+            "pointer": "/nodes/0"
+          },
+          "explanation": "SQL 입력 검사기가 이 위치를 근거로 기록했습니다. 원본 결과의 근거 식별자로 세부 코드를 확인할 수 있습니다."
+        },
+        {
+          "location": {
+            "nodeKey": "0808080808080808080808080808080808080808080808080808080808080808",
+            "pointer": "/nodes/1"
+          },
+          "explanation": "SQL 입력 검사기가 이 위치를 근거로 기록했습니다. 원본 결과의 근거 식별자로 세부 코드를 확인할 수 있습니다."
+        }
+      ],
+      "omittedEvidence": 0,
+      "remediation": [
+        {
+          "id": "0909090909090909090909090909090909090909090909090909090909090909",
+          "automatic": true,
+          "label": "Postgres 조회 값을 매개변수로 바인딩하기",
+          "conditions": [
+            "계획에 기록된 원본 파일 해시와 현재 파일이 일치해야 합니다.",
+            "해당 노드의 버전·설정·표현식이 수정기가 지원하는 조건을 만족해야 합니다. 적용 시 다시 검증합니다.",
+            "수정본을 새 파일로 재검사하고 정상 업무 기능은 별도로 확인해야 합니다."
+          ],
+          "requiresRecheck": true,
+          "behaviorPreserved": "not_verified"
+        }
+      ],
+      "omittedRemediation": 0
+    },
+    {
+      "id": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+      "reference": {
+        "analysisKey": "0101010101010101010101010101010101010101010101010101010101010101",
+        "inputSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "kind": "finding",
+        "id": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"
+      },
+      "location": {
+        "nodeKey": "0404040404040404040404040404040404040404040404040404040404040404",
+        "pointer": "/nodes/0/parameters"
+      },
+      "category": "output",
+      "severity": "medium",
+      "claim": "configuration",
+      "title": "응답·로그 검토",
+      "explanation": "응답·로그에서 검토가 필요한 설정을 확인했습니다. 실제 운영의 영향은 사용 조건과 함께 확인해야 합니다.",
+      "action": "응답·메시지·로그에는 필요한 필드만 포함하고 열람 대상과 보존 기간을 확인하세요.",
+      "evidence": [
+        {
+          "location": {
+            "nodeKey": "0404040404040404040404040404040404040404040404040404040404040404",
+            "pointer": "/nodes/0/parameters"
+          },
+          "explanation": "응답·로그 검사기가 이 위치를 근거로 기록했습니다. 원본 결과의 근거 식별자로 세부 코드를 확인할 수 있습니다."
+        }
+      ],
+      "omittedEvidence": 0,
+      "remediation": [
+        {
+          "id": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+          "automatic": false,
+          "label": "응답·로그 데이터 최소화",
+          "conditions": [
+            "계획에 기록된 원본 파일 해시와 현재 파일이 일치해야 합니다.",
+            "사람이 실제 사용 조건을 확인한 뒤 수정해야 합니다.",
+            "수정본을 새 파일로 재검사하고 정상 업무 기능은 별도로 확인해야 합니다."
+          ],
+          "requiresRecheck": true,
+          "behaviorPreserved": "not_verified"
+        }
+      ],
+      "omittedRemediation": 0
+    },
+    {
+      "id": "0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d",
+      "reference": {
+        "analysisKey": "0101010101010101010101010101010101010101010101010101010101010101",
+        "inputSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "kind": "finding",
+        "id": "0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e0e"
+      },
+      "location": {
+        "nodeKey": "0404040404040404040404040404040404040404040404040404040404040404",
+        "pointer": "/nodes/0/parameters/responseData"
+      },
+      "category": "output",
+      "severity": "medium",
+      "claim": "supported_path",
+      "title": "응답·로그 검토",
+      "explanation": "응답·로그에 영향을 주는 입력 경로를 지원하는 정적 분석 범위에서 확인했습니다. 실제 실행·악용 여부는 검증하지 않았습니다.",
+      "action": "응답·메시지·로그에는 필요한 필드만 포함하고 열람 대상과 보존 기간을 확인하세요.",
+      "evidence": [
+        {
+          "location": {
+            "nodeKey": "0404040404040404040404040404040404040404040404040404040404040404",
+            "pointer": "/nodes/0/parameters/responseData"
+          },
+          "explanation": "선택한 필드만이 아니라 객체 전체를 전송·출력하는 경로입니다."
+        },
+        {
+          "location": {
+            "nodeKey": "0808080808080808080808080808080808080808080808080808080808080808",
+            "pointer": "/nodes/1/parameters"
+          },
+          "explanation": "응답·로그 검사기가 이 위치를 근거로 기록했습니다. 원본 결과의 근거 식별자로 세부 코드를 확인할 수 있습니다."
+        }
+      ],
+      "omittedEvidence": 0,
+      "remediation": [
+        {
+          "id": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+          "automatic": false,
+          "label": "응답·로그 데이터 최소화",
+          "conditions": [
+            "계획에 기록된 원본 파일 해시와 현재 파일이 일치해야 합니다.",
+            "사람이 실제 사용 조건을 확인한 뒤 수정해야 합니다.",
+            "수정본을 새 파일로 재검사하고 정상 업무 기능은 별도로 확인해야 합니다."
+          ],
+          "requiresRecheck": true,
+          "behaviorPreserved": "not_verified"
+        }
+      ],
+      "omittedRemediation": 0
+    },
+    {
+      "id": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+      "reference": {
+        "analysisKey": "0101010101010101010101010101010101010101010101010101010101010101",
+        "inputSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "kind": "finding",
+        "id": "1010101010101010101010101010101010101010101010101010101010101010"
+      },
+      "location": {
+        "nodeKey": "0404040404040404040404040404040404040404040404040404040404040404",
+        "pointer": "/nodes/0/parameters/responseData"
+      },
+      "category": "output",
+      "severity": "medium",
+      "claim": "supported_path",
+      "title": "응답·로그 검토",
+      "explanation": "응답·로그에 영향을 주는 입력 경로를 지원하는 정적 분석 범위에서 확인했습니다. 실제 실행·악용 여부는 검증하지 않았습니다.",
+      "action": "응답·메시지·로그에는 필요한 필드만 포함하고 열람 대상과 보존 기간을 확인하세요.",
+      "evidence": [
+        {
+          "location": {
+            "nodeKey": "0404040404040404040404040404040404040404040404040404040404040404",
+            "pointer": "/nodes/0/parameters/responseData"
+          },
+          "explanation": "응답·로그 검사기가 이 위치를 근거로 기록했습니다. 원본 결과의 근거 식별자로 세부 코드를 확인할 수 있습니다."
+        },
+        {
+          "location": {
+            "nodeKey": "0808080808080808080808080808080808080808080808080808080808080808",
+            "pointer": "/nodes/1/parameters"
+          },
+          "explanation": "응답·로그 검사기가 이 위치를 근거로 기록했습니다. 원본 결과의 근거 식별자로 세부 코드를 확인할 수 있습니다."
+        }
+      ],
+      "omittedEvidence": 0,
+      "remediation": [
+        {
+          "id": "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c",
+          "automatic": false,
+          "label": "응답·로그 데이터 최소화",
+          "conditions": [
+            "계획에 기록된 원본 파일 해시와 현재 파일이 일치해야 합니다.",
+            "사람이 실제 사용 조건을 확인한 뒤 수정해야 합니다.",
+            "수정본을 새 파일로 재검사하고 정상 업무 기능은 별도로 확인해야 합니다."
+          ],
+          "requiresRecheck": true,
+          "behaviorPreserved": "not_verified"
+        }
+      ],
+      "omittedRemediation": 0
+    },
+    {
+      "id": "1111111111111111111111111111111111111111111111111111111111111111",
+      "reference": {
+        "analysisKey": "0101010101010101010101010101010101010101010101010101010101010101",
+        "inputSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "kind": "finding",
+        "id": "1212121212121212121212121212121212121212121212121212121212121212"
+      },
+      "location": {
+        "nodeKey": "0808080808080808080808080808080808080808080808080808080808080808",
+        "pointer": "/nodes/1/parameters"
+      },
+      "category": "sql",
+      "severity": "high",
+      "claim": "supported_path",
+      "title": "SQL 입력 검토",
+      "explanation": "SQL 입력에 영향을 주는 입력 경로를 지원하는 정적 분석 범위에서 확인했습니다. 실제 실행·악용 여부는 검증하지 않았습니다.",
+      "action": "SQL 구조와 식별자를 고정하고 외부 입력은 값 매개변수로 바인딩하세요.",
+      "evidence": [
+        {
+          "location": {
+            "nodeKey": "0808080808080808080808080808080808080808080808080808080808080808",
+            "pointer": "/nodes/1/parameters"
+          },
+          "explanation": "SQL 입력 검사기가 이 위치를 근거로 기록했습니다. 원본 결과의 근거 식별자로 세부 코드를 확인할 수 있습니다."
+        },
+        {
+          "location": {
+            "nodeKey": "0404040404040404040404040404040404040404040404040404040404040404",
+            "pointer": "/nodes/0"
+          },
+          "explanation": "SQL 입력 검사기가 이 위치를 근거로 기록했습니다. 원본 결과의 근거 식별자로 세부 코드를 확인할 수 있습니다."
+        }
+      ],
+      "omittedEvidence": 0,
+      "remediation": [
+        {
+          "id": "0909090909090909090909090909090909090909090909090909090909090909",
+          "automatic": true,
+          "label": "Postgres 조회 값을 매개변수로 바인딩하기",
+          "conditions": [
+            "계획에 기록된 원본 파일 해시와 현재 파일이 일치해야 합니다.",
+            "해당 노드의 버전·설정·표현식이 수정기가 지원하는 조건을 만족해야 합니다. 적용 시 다시 검증합니다.",
+            "수정본을 새 파일로 재검사하고 정상 업무 기능은 별도로 확인해야 합니다."
+          ],
+          "requiresRecheck": true,
+          "behaviorPreserved": "not_verified"
+        }
+      ],
+      "omittedRemediation": 0
+    }
+  ],
+  "observations": [
+    {
+      "id": "1313131313131313131313131313131313131313131313131313131313131313",
+      "reference": {
+        "analysisKey": "0101010101010101010101010101010101010101010101010101010101010101",
+        "inputSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "kind": "finding",
+        "id": "1414141414141414141414141414141414141414141414141414141414141414"
+      },
+      "location": {
+        "nodeKey": "0404040404040404040404040404040404040404040404040404040404040404",
+        "pointer": "/nodes/0/type"
+      },
+      "category": "dependencies",
+      "severity": "info",
+      "claim": "configuration",
+      "title": "의존성과 권한 관찰",
+      "explanation": "의존성과 권한 관련 설정·기능을 관찰했습니다. 이 기록 자체는 취약점 판정이 아닙니다.",
+      "action": "업무에 필요한 기능인지 확인하고 관련 위험 후보와 사용 조건을 함께 확인하세요.",
+      "evidence": [
+        {
+          "location": {
+            "nodeKey": "0404040404040404040404040404040404040404040404040404040404040404",
+            "pointer": "/nodes/0/type"
+          },
+          "explanation": "의존성과 권한 검사기가 이 위치를 근거로 기록했습니다. 원본 결과의 근거 식별자로 세부 코드를 확인할 수 있습니다."
+        }
+      ],
+      "omittedEvidence": 0,
+      "remediation": [],
+      "omittedRemediation": 0
+    },
+    {
+      "id": "1515151515151515151515151515151515151515151515151515151515151515",
+      "reference": {
+        "analysisKey": "0101010101010101010101010101010101010101010101010101010101010101",
+        "inputSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "kind": "finding",
+        "id": "1616161616161616161616161616161616161616161616161616161616161616"
+      },
+      "location": {
+        "nodeKey": "0808080808080808080808080808080808080808080808080808080808080808",
+        "pointer": "/nodes/1/type"
+      },
+      "category": "dependencies",
+      "severity": "info",
+      "claim": "configuration",
+      "title": "의존성과 권한 관찰",
+      "explanation": "의존성과 권한 관련 설정·기능을 관찰했습니다. 이 기록 자체는 취약점 판정이 아닙니다.",
+      "action": "업무에 필요한 기능인지 확인하고 관련 위험 후보와 사용 조건을 함께 확인하세요.",
+      "evidence": [
+        {
+          "location": {
+            "nodeKey": "0808080808080808080808080808080808080808080808080808080808080808",
+            "pointer": "/nodes/1/type"
+          },
+          "explanation": "의존성과 권한 검사기가 이 위치를 근거로 기록했습니다. 원본 결과의 근거 식별자로 세부 코드를 확인할 수 있습니다."
+        }
+      ],
+      "omittedEvidence": 0,
+      "remediation": [],
+      "omittedRemediation": 0
+    },
+    {
+      "id": "1717171717171717171717171717171717171717171717171717171717171717",
+      "reference": {
+        "analysisKey": "0101010101010101010101010101010101010101010101010101010101010101",
+        "inputSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "kind": "finding",
+        "id": "1818181818181818181818181818181818181818181818181818181818181818"
+      },
+      "location": {
+        "nodeKey": "0808080808080808080808080808080808080808080808080808080808080808",
+        "pointer": "/nodes/1/parameters"
+      },
+      "category": "sql",
+      "severity": "info",
+      "claim": "configuration",
+      "title": "SQL 입력 관찰",
+      "explanation": "SQL 입력 관련 설정·기능을 관찰했습니다. 이 기록 자체는 취약점 판정이 아닙니다.",
+      "action": "업무에 필요한 기능인지 확인하고 관련 위험 후보와 사용 조건을 함께 확인하세요.",
+      "evidence": [
+        {
+          "location": {
+            "nodeKey": "0808080808080808080808080808080808080808080808080808080808080808",
+            "pointer": "/nodes/1/parameters"
+          },
+          "explanation": "SQL 입력 검사기가 이 위치를 근거로 기록했습니다. 원본 결과의 근거 식별자로 세부 코드를 확인할 수 있습니다."
+        },
+        {
+          "location": {
+            "nodeKey": "0808080808080808080808080808080808080808080808080808080808080808",
+            "pointer": "/nodes/1/parameters"
+          },
+          "explanation": "SQL 입력 검사기가 이 위치를 근거로 기록했습니다. 원본 결과의 근거 식별자로 세부 코드를 확인할 수 있습니다."
+        }
+      ],
+      "omittedEvidence": 0,
+      "remediation": [],
+      "omittedRemediation": 0
+    }
+  ],
+  "analysisGaps": [
+    {
+      "id": "1919191919191919191919191919191919191919191919191919191919191919",
+      "reference": {
+        "analysisKey": "0101010101010101010101010101010101010101010101010101010101010101",
+        "inputSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "kind": "diagnostic",
+        "id": "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a"
+      },
+      "location": {
+        "nodeKey": "0404040404040404040404040404040404040404040404040404040404040404",
+        "pointer": "/nodes/0/parameters"
+      },
+      "code": "response_data_sensitivity_unverified",
+      "title": "실제 입력·응답 데이터 확인",
+      "explanation": "앞선 변환의 미지원과 실제 입력 구조 부족이 모두 가능한 미확정 값입니다. 이 진단 코드만으로 원인을 단정할 수 없습니다.",
+      "action": "같은 노드와 상위 경로의 근거를 함께 확인하세요. 먼저 변환 해석을 보완하고 남는 실제 구조·데이터 분류만 확인하세요."
+    },
+    {
+      "id": "1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b",
+      "reference": {
+        "analysisKey": "0101010101010101010101010101010101010101010101010101010101010101",
+        "inputSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "kind": "diagnostic",
+        "id": "1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c"
+      },
+      "location": {
+        "nodeKey": "0404040404040404040404040404040404040404040404040404040404040404",
+        "pointer": "/nodes/0/parameters"
+      },
+      "code": "transferred_data_sensitivity_unverified",
+      "title": "실제 입력·응답 데이터 확인",
+      "explanation": "앞선 변환의 미지원과 실제 입력 구조 부족이 모두 가능한 미확정 값입니다. 이 진단 코드만으로 원인을 단정할 수 없습니다.",
+      "action": "같은 노드와 상위 경로의 근거를 함께 확인하세요. 먼저 변환 해석을 보완하고 남는 실제 구조·데이터 분류만 확인하세요."
+    }
+  ],
+  "environmentChecks": [
+    {
+      "id": "1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d",
+      "reference": {
+        "analysisKey": "0101010101010101010101010101010101010101010101010101010101010101",
+        "inputSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "kind": "diagnostic",
+        "id": "1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e"
+      },
+      "location": {
+        "nodeKey": "0404040404040404040404040404040404040404040404040404040404040404",
+        "pointer": "/nodes/0/parameters"
+      },
+      "code": "transfer_policy_not_configured",
+      "title": "사용 전 확인할 운영 조건",
+      "explanation": "실제 데이터의 수신·공유·보존을 허용하는 업무 정책이 확인되지 않았습니다.",
+      "action": "수신 대상, 데이터 종류, 외부 AI 사용과 보존 범위를 운영 정책에 맞춰 확인하세요."
+    },
+    {
+      "id": "1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f",
+      "reference": {
+        "analysisKey": "0101010101010101010101010101010101010101010101010101010101010101",
+        "inputSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "kind": "diagnostic",
+        "id": "2020202020202020202020202020202020202020202020202020202020202020"
+      },
+      "location": {
+        "nodeKey": "0404040404040404040404040404040404040404040404040404040404040404",
+        "pointer": "/nodes/0/parameters"
+      },
+      "code": "response_recipient_authorization_unverified",
+      "title": "사용 전 확인할 운영 조건",
+      "explanation": "실제 데이터의 수신·공유·보존을 허용하는 업무 정책이 확인되지 않았습니다.",
+      "action": "수신 대상, 데이터 종류, 외부 AI 사용과 보존 범위를 운영 정책에 맞춰 확인하세요."
+    },
+    {
+      "id": "2121212121212121212121212121212121212121212121212121212121212121",
+      "reference": {
+        "analysisKey": "0101010101010101010101010101010101010101010101010101010101010101",
+        "inputSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "kind": "diagnostic",
+        "id": "2222222222222222222222222222222222222222222222222222222222222222"
+      },
+      "location": {
+        "nodeKey": null,
+        "pointer": ""
+      },
+      "code": "runtime_evidence_missing",
+      "title": "사용 전 확인할 운영 조건",
+      "explanation": "실제 실행 계정·파일·DB·SSH·AI 도구의 권한과 승인 근거가 필요합니다.",
+      "action": "사용 전에 실행 계정의 최소 권한과 승인 절차를 확인하세요. 서비스가 비밀키나 환경 자료 입력을 요구하는 항목은 아닙니다."
+    }
+  ],
+  "scopeNotes": [
+    {
+      "id": "2323232323232323232323232323232323232323232323232323232323232323",
+      "reference": {
+        "analysisKey": "0101010101010101010101010101010101010101010101010101010101010101",
+        "inputSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "kind": "diagnostic",
+        "id": "2424242424242424242424242424242424242424242424242424242424242424"
+      },
+      "location": {
+        "nodeKey": null,
+        "pointer": ""
+      },
+      "code": "nlp_english_model_profile",
+      "title": "초기 서비스 검사 범위 안내",
+      "explanation": "지원하는 언어·텍스트·정적 해석 범위를 알리는 진단입니다. 이것만으로 구현 오류나 취약점이라는 뜻은 아닙니다.",
+      "action": "지원 범위를 결과와 함께 표시하세요. 한국어 문맥 탐지와 실제 실행 보증은 이 결과에서 제공하지 않습니다."
+    },
+    {
+      "id": "2525252525252525252525252525252525252525252525252525252525252525",
+      "reference": {
+        "analysisKey": "0101010101010101010101010101010101010101010101010101010101010101",
+        "inputSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "kind": "diagnostic",
+        "id": "2626262626262626262626262626262626262626262626262626262626262626"
+      },
+      "location": {
+        "nodeKey": null,
+        "pointer": ""
+      },
+      "code": "nlp_metadata_formats_only",
+      "title": "초기 서비스 검사 범위 안내",
+      "explanation": "지원하는 언어·텍스트·정적 해석 범위를 알리는 진단입니다. 이것만으로 구현 오류나 취약점이라는 뜻은 아닙니다.",
+      "action": "지원 범위를 결과와 함께 표시하세요. 한국어 문맥 탐지와 실제 실행 보증은 이 결과에서 제공하지 않습니다."
+    },
+    {
+      "id": "2727272727272727272727272727272727272727272727272727272727272727",
+      "reference": {
+        "analysisKey": "0101010101010101010101010101010101010101010101010101010101010101",
+        "inputSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "kind": "diagnostic",
+        "id": "2828282828282828282828282828282828282828282828282828282828282828"
+      },
+      "location": {
+        "nodeKey": null,
+        "pointer": ""
+      },
+      "code": "nlp_program_formats_only",
+      "title": "초기 서비스 검사 범위 안내",
+      "explanation": "지원하는 언어·텍스트·정적 해석 범위를 알리는 진단입니다. 이것만으로 구현 오류나 취약점이라는 뜻은 아닙니다.",
+      "action": "지원 범위를 결과와 함께 표시하세요. 한국어 문맥 탐지와 실제 실행 보증은 이 결과에서 제공하지 않습니다."
+    }
+  ],
+  "counts": {
+    "findings": 6,
+    "observations": 3,
+    "analysisGaps": 2,
+    "environmentChecks": 3,
+    "scopeNotes": 3
+  },
+  "omitted": {
+    "findings": 0,
+    "observations": 0,
+    "analysisGaps": 0,
+    "environmentChecks": 0,
+    "scopeNotes": 0
+  },
+  "truncated": false
+}

@@ -3,14 +3,8 @@ import { useRequest } from '../../../shared/api/useRequest';
 import { ErrorState, LoadingState } from '../../../shared/ui/PageStates';
 import { scanApi } from '../api/scanApi';
 import type { DiagnosticCard, FindingCard, ServiceReport } from '../api/types';
+import { SEVERITY_LABEL } from '../lib/reportDocument';
 import { describeScanError } from '../lib/scanErrors';
-
-const SEVERITY_LABEL: Record<FindingCard['severity'], string> = {
-  high: '높음',
-  medium: '보통',
-  low: '낮음',
-  info: '참고',
-};
 
 function Where({ pointer }: { pointer: string }) {
   return pointer ? (
