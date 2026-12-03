@@ -22,6 +22,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.MigrationInfo;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -510,17 +511,21 @@ class FlywayRoleSeparationTests {
     migratorJdbc.sql("GRANT USAGE ON SCHEMA workflow_hub TO " + observer).update();
     migratorJdbc.sql("GRANT SELECT ON workflow_hub.workflows TO " + observer).update();
 
-    Flyway v12 =
+    Flyway current =
         Flyway.configure()
             .dataSource(jdbcUrl(db), migrator, migratorPw)
             .defaultSchema("workflow_hub")
             .schemas("workflow_hub")
             .placeholders(Map.of("runtime.role", runtime))
             .load();
-    assertThat(v12.migrate().migrationsExecuted).isEqualTo(1);
-    assertThat(v12.info().current().getScript())
-        .isEqualTo("V12__grant_runtime_role_privileges.sql");
-    assertThat(v12.migrate().migrationsExecuted).isZero();
+    var pending = current.info().pending();
+    assertThat(pending)
+        .extracting(MigrationInfo::getScript)
+        .contains(
+            "V12__grant_runtime_role_privileges.sql",
+            "V13__create_workflow_version_publications.sql");
+    assertThat(current.migrate().migrationsExecuted).isEqualTo(pending.length);
+    assertThat(current.migrate().migrationsExecuted).isZero();
 
     // 기존 데이터와 기존 역할(observer)의 권한이 그대로 유지된다.
     JdbcClient observerJdbc = jdbcFor(db, observer, observerPw);
@@ -534,6 +539,16 @@ class FlywayRoleSeparationTests {
 
     // 런타임 계정도 기존 데이터를 읽고 쓸 수 있으며 DDL·TRUNCATE·이력 테이블 접근은 거부된다.
     JdbcClient runtimeJdbc = jdbcFor(db, runtime, runtimePw);
+    assertThat(
+            runtimeJdbc
+                .sql(
+                    """
+                    SELECT bool_and(has_table_privilege('workflow_hub.workflow_version_publications', privilege))
+                    FROM unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']) AS grants(privilege)
+                    """)
+                .query(Boolean.class)
+                .single())
+        .isTrue();
     assertThat(
             runtimeJdbc
                 .sql(

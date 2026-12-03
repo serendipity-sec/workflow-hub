@@ -31,6 +31,10 @@ class ApiDocsTests {
       "$.paths['/api/workflows/{workflowId}/versions/{versionId}/comparisons'].post";
   private static final String DOWNLOAD =
       "$.paths['/api/workflows/{workflowId}/versions/{versionId}/download'].get";
+  private static final String PUBLISH =
+      "$.paths['/api/workflows/{workflowId}/versions/{versionId}/publish'].post";
+  private static final String WITHDRAW =
+      "$.paths['/api/workflows/{workflowId}/versions/{versionId}/withdraw'].post";
   private static final String AVAILABILITY =
       "$.paths['/api/workflows/{workflowId}/versions/{versionId}/download-availability'].patch";
   private static final String DELETE_VERSION =
@@ -87,6 +91,37 @@ class ApiDocsTests {
         mvc.perform(get("/v3/api-docs"))
             .andExpect(jsonPath(POST + ".responses['" + code + "']").exists());
       }
+    }
+
+    @Test
+    void documentsPublicationInputAndErrorBodies() throws Exception {
+      var docs = mvc.perform(get("/v3/api-docs")).andExpect(status().isOk());
+      for (String code : new String[] {"400", "401", "404", "409", "422"}) {
+        docs.andExpect(
+            jsonPath(
+                    PUBLISH
+                        + ".responses['"
+                        + code
+                        + "'].content['application/json'].schema['$ref']")
+                .value(schemaRef("ApiError")));
+      }
+      for (String code : new String[] {"401", "404"}) {
+        docs.andExpect(
+            jsonPath(
+                    WITHDRAW
+                        + ".responses['"
+                        + code
+                        + "'].content['application/json'].schema['$ref']")
+                .value(schemaRef("ApiError")));
+      }
+      docs.andExpect(jsonPath(PUBLISH + ".requestBody.required").value(true))
+          .andExpect(
+              jsonPath(SCHEMAS + "PublishRequest.properties.sensitiveDataReview['$ref']")
+                  .value(schemaRef("SensitiveDataReview")))
+          .andExpect(jsonPath(SCHEMAS + "SensitiveDataReview.required.length()").value(5))
+          .andExpect(
+              jsonPath(SCHEMAS + "SensitiveDataReview.properties.noPersonalData.type")
+                  .value("boolean"));
     }
 
     @Test
