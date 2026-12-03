@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { isIP } from "node:net";
 import { z } from "zod";
 import { versions } from "../contracts/contract.js";
 import { staticVersions } from "../contracts/static-contract.js";
@@ -14,7 +13,7 @@ export const defaultVersions = {
   contractVersion: "1.0.0",
   inspectionVersion: "1.1.0",
   assessmentVersion: "1.1.0",
-  engineVersion: "0.11.1",
+  engineVersion: "0.11.2",
   rulesVersion: staticVersions.rules,
   adapterVersion: versions.adapter,
 };
@@ -52,7 +51,6 @@ export type SqsEvent = { Records: { messageId: string; body: string }[] };
 export type LambdaContext = { getRemainingTimeInMillis(): number };
 export type AdapterOptions = {
   baseUrl: string;
-  allowPrivateHttp?: boolean;
   token: string;
   analyze(input: AnalysisInput, signal: AbortSignal): Promise<AnalysisOutput>;
   fetch?: typeof fetch;
@@ -108,15 +106,7 @@ async function bounded(
 export function createSqsHandler(options: AdapterOptions) {
   const base = new URL(options.baseUrl);
   if (
-    !(
-      base.protocol === "https:" ||
-      (options.allowPrivateHttp &&
-        base.protocol === "http:" &&
-        isIP(base.hostname) === 4 &&
-        /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2[0-9]|3[01])\.)/.test(
-          base.hostname,
-        ))
-    ) ||
+    base.protocol !== "https:" ||
     base.username ||
     base.password ||
     base.search ||
@@ -293,6 +283,7 @@ export function createSqsHandler(options: AdapterOptions) {
         try {
           output = await options.analyze(input, analysisSignal);
         } catch (error) {
+          controller.signal.throwIfAborted();
           if (analysisSignal.aborted && !controller.signal.aborted)
             throw new WorkFailure("assessment_timeout");
           throw error;

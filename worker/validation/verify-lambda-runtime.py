@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import queue
 import shutil
+import ssl
 import subprocess
 import sys
 import threading
@@ -30,9 +31,35 @@ def serve(directory):
         with lock:
             temporary = root / "state.tmp"
             temporary.write_text(json.dumps(state), encoding="utf-8")
-            temporary.replace(root / "state.json")
+            # Windows bind mounts can briefly deny replacement while the host
+            # reads the previous snapshot. Keep atomic publication and fail on
+            # persistent permission errors, including a wrong output owner.
+            for attempt in range(100):
+                try:
+                    temporary.replace(root / "state.json")
+                    break
+                except PermissionError:
+                    if attempt == 99:
+                        raise
+                    time.sleep(0.01)
     class Server(http.server.ThreadingHTTPServer):
         daemon_threads = True
+    # The Runtime API is local HTTP, but no backend Bearer request may use it.
+    # Generate an ephemeral synthetic CA/certificate for one fixed local hostname.
+    certificate_dir = Path("/tmp/mock-tls")
+    certificate_dir.mkdir(mode=0o700)
+    def openssl(*arguments):
+        subprocess.run(["openssl", *arguments], check=True, capture_output=True)
+    ca_key, ca_cert = certificate_dir / "ca.key", root / "mock-ca.pem"
+    key, request, cert = (certificate_dir / name for name in ("server.key", "server.csr", "server.pem"))
+    openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-sha256", "-days", "2", "-subj", "/CN=Synthetic local runtime CA", "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign,cRLSign", "-keyout", str(ca_key), "-out", str(ca_cert))
+    openssl("req", "-newkey", "rsa:2048", "-nodes", "-sha256", "-subj", "/CN=mock-backend.test", "-keyout", str(key), "-out", str(request))
+    extensions = certificate_dir / "extensions.cnf"
+    extensions.write_text("subjectAltName=DNS:mock-backend.test\nbasicConstraints=CA:FALSE\nkeyUsage=digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\n", encoding="ascii")
+    openssl("x509", "-req", "-in", str(request), "-CA", str(ca_cert), "-CAkey", str(ca_key), "-CAserial", str(certificate_dir / "serial"), "-CAcreateserial", "-out", str(cert), "-days", "2", "-sha256", "-extfile", str(extensions))
+    ca_cert.chmod(0o644)
+    tls_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    tls_context.load_cert_chain(str(cert), str(key))
     class Handler(http.server.BaseHTTPRequestHandler):
         def log_message(self, *_args):
             pass
@@ -84,6 +111,11 @@ def serve(directory):
         def do_PUT(self):
             return self.worker("PUT")
         def worker(self, method):
+            if not isinstance(self.connection, ssl.SSLSocket):
+                # Never accept or persist the token from a plaintext backend call.
+                state["errors"].append("plaintext_backend_request_rejected")
+                save()
+                return self.reply(426)
             if self.headers.get("Authorization") != "Bearer " + TOKEN:
                 state["errors"].append("invalid_worker_auth")
                 save()
@@ -126,6 +158,9 @@ def serve(directory):
                     save()
                 return self.reply(201)
             return self.reply(404)
+    backend = Server(("0.0.0.0", 8443), Handler)
+    backend.socket = tls_context.wrap_socket(backend.socket, server_side=True)
+    threading.Thread(target=backend.serve_forever, daemon=True).start()
     save()
     Server(("0.0.0.0", 8080), Handler).serve_forever()
 
@@ -195,12 +230,26 @@ def main():
     try:
         evidence["imageId"] = docker("image", "inspect", args.image, "--format", "{{.Id}}")
         docker("network", "create", "--internal", "--subnet", args.subnet, network)
-        shared = ["--network", network, "--read-only", "--tmpfs", "/tmp:rw,noexec,nosuid,size=64m,uid=65532,gid=65532", "--memory", "1g", "--cpus", "1", "--pids-limit", "96", "--user", "65532:65532", "--cap-drop", "ALL", "--security-opt", "no-new-privileges"]
-        docker("run", "-d", "--name", mock, *shared, "--mount", f"type=bind,source={output},target=/evidence", "--entrypoint", "/opt/nlp/bin/python", args.image, "/evidence/synthetic-runtime-server.py", "--output", "/evidence", "--serve", "/evidence")
+        shared = ["--network", network, "--read-only", "--memory", "1g", "--cpus", "1", "--pids-limit", "96", "--cap-drop", "ALL", "--security-opt", "no-new-privileges"]
+        # Linux output is owned by the host caller (typically mode 0755). Only
+        # the synthetic mock uses that uid/gid; the actual worker stays 65532.
+        mock_uid = output.stat().st_uid if os.name == "posix" else 65532
+        mock_gid = output.stat().st_gid if os.name == "posix" else 65532
+        mock_limits = ["--user", f"{mock_uid}:{mock_gid}", "--tmpfs", f"/tmp:rw,noexec,nosuid,size=64m,uid={mock_uid},gid={mock_gid},mode=0700"]
+        worker_limits = ["--user", "65532:65532", "--tmpfs", "/tmp:rw,noexec,nosuid,size=64m,uid=65532,gid=65532,mode=0700"]
+        evidence["mockOwner"] = {"uid": mock_uid, "gid": mock_gid, "hostOutputMode": oct(output.stat().st_mode & 0o777)}
+        docker("run", "-d", "--name", mock, *shared, *mock_limits, "--network-alias", "mock-backend.test", "--mount", f"type=bind,source={output},target=/evidence", "--entrypoint", "/opt/nlp/bin/python", args.image, "/evidence/synthetic-runtime-server.py", "--output", "/evidence", "--serve", "/evidence")
         wait(lambda s: "results" in s, 30)
         ip = docker("inspect", mock, "--format", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}")
         assert ip.startswith(("10.", "172.", "192.168.")), "internal Docker address must be private"
-        docker("run", "-d", "--name", worker, *shared, "-e", "AWS_LAMBDA_RUNTIME_API=" + ip + ":8080", "-e", "WORKER_API_BASE_URL=http://" + ip + ":8080", "-e", "WORKER_ALLOW_PRIVATE_HTTP=true", "-e", "WORKER_API_TOKEN=" + TOKEN, "-e", "WORKER_SQS_QUEUE_ARN=" + ARN, args.image)
+        # Without the synthetic CA, a real Node TLS handshake must fail.
+        tls_probe = "const assert = await import('node:assert/strict'); await assert.rejects(fetch('https://mock-backend.test:8443/health'), e => ['UNABLE_TO_VERIFY_LEAF_SIGNATURE','SELF_SIGNED_CERT_IN_CHAIN','UNABLE_TO_GET_ISSUER_CERT_LOCALLY'].includes(e.cause?.code)); console.log('untrusted synthetic CA rejected');"
+        docker("run", "--rm", *shared, *worker_limits, "--entrypoint", "node", args.image, "--input-type=module", "-e", tls_probe)
+        ca_mount = ["--mount", f"type=bind,source={output / 'mock-ca.pem'},target=/test-ca/mock-ca.pem,readonly", "-e", "NODE_EXTRA_CA_CERTS=/test-ca/mock-ca.pem"]
+        hostname_probe = "const assert = await import('node:assert/strict'); await assert.rejects(fetch('https://" + ip + ":8443/health'), e => e.cause?.code === 'ERR_TLS_CERT_ALTNAME_INVALID'); console.log('incorrect certificate hostname rejected');"
+        docker("run", "--rm", *shared, *worker_limits, *ca_mount, "--entrypoint", "node", args.image, "--input-type=module", "-e", hostname_probe)
+        evidence["backendTls"] = {"origin": "https://mock-backend.test:8443", "certificateVerification": "enabled", "untrustedCaRejected": True, "incorrectHostnameRejected": True, "caSha256": digest((output / "mock-ca.pem").read_bytes()), "runtimeApiTransport": "local HTTP without backend Bearer"}
+        docker("run", "-d", "--name", worker, *shared, *worker_limits, "--mount", f"type=bind,source={output / 'mock-ca.pem'},target=/test-ca/mock-ca.pem,readonly", "-e", "NODE_EXTRA_CA_CERTS=/test-ca/mock-ca.pem", "-e", "AWS_LAMBDA_RUNTIME_API=" + ip + ":8080", "-e", "WORKER_API_BASE_URL=https://mock-backend.test:8443", "-e", "WORKER_API_TOKEN=" + TOKEN, "-e", "WORKER_SQS_QUEUE_ARN=" + ARN, args.image)
         workflow = {"nodes": [{"id": "synthetic-python", "name": "Synthetic Python", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [0, 0], "parameters": {"language": "python", "pythonCode": "value = 'synthetic'\nreturn [{'json': {'value': value}}]"}}], "connections": {}}
         raw = (json.dumps(workflow, separators=(",", ":")) + "\n").encode()
         scans = []

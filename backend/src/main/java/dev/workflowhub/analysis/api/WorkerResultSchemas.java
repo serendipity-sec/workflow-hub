@@ -74,7 +74,7 @@ public final class WorkerResultSchemas {
   @Schema(
       name = "WorkerResultVersions",
       description =
-          "contractVersion은 최상위 contractVersion과 같아야 한다. 현재 워커는 assessmentVersion=1.1.0, engineVersion=0.11.1, rulesVersion=0.2.0을 출력한다. 아래 1.0.0/0.10.0 예시는 유지한 이전 계약이며 현재 버전으로 재해석하지 않는다. 서버는 버전 메타데이터의 일치와 입력 해시를 검사하고 원문을 보존한다",
+          "contractVersion은 최상위 contractVersion과 같아야 한다. 현재 워커는 assessmentVersion=1.1.0, engineVersion=0.11.2, rulesVersion=0.2.0을 출력한다. 아래 1.0.0/0.10.0 예시는 유지한 이전 계약이며 현재 버전으로 재해석하지 않는다. 서버는 버전 메타데이터의 일치와 입력 해시를 검사하고 원문을 보존한다",
       requiredProperties = {
         "contractVersion",
         "inspectionVersion",
@@ -122,7 +122,7 @@ public final class WorkerResultSchemas {
   @Schema(
       name = "WorkerAssessment",
       description =
-          "assessmentVersion·engineVersion은 versions의 같은 값과 같아야 한다. 현재 1.1.0/0.11.1과 이전 예시 1.0.0/0.10.0의 버전 표기를 보존하며 원문은 비공개 S3에 저장한다. 현재 확장 규칙에는 GOOGLE_VISUALIZATION_QUERY, N8N_TOOL_EFFECT_ARGUMENTS, N8N_EXECUTION_EFFECT_PATHS가 포함된다. 비교 검증기는 이 규칙 ID를 허용하고 버전 차이를 안전성 개선으로 승격하지 않는다",
+          "assessmentVersion·engineVersion은 versions의 같은 값과 같아야 한다. 현재 1.1.0/0.11.2과 이전 예시 1.0.0/0.10.0의 버전 표기를 보존하며 원문은 비공개 S3에 저장한다. 현재 확장 규칙에는 GOOGLE_VISUALIZATION_QUERY, N8N_TOOL_EFFECT_ARGUMENTS, N8N_EXECUTION_EFFECT_PATHS가 포함된다. 비교 검증기는 이 규칙 ID를 허용하고 버전 차이를 안전성 개선으로 승격하지 않는다",
       requiredProperties = {
         "assessmentVersion",
         "engineVersion",

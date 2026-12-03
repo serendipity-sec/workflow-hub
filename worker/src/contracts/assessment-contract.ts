@@ -242,6 +242,7 @@ const header = {
     "0.10.0",
     "0.11.0",
     "0.11.1",
+    "0.11.2",
   ]),
   inputSha256: hash,
   execution: z.literal("not_run"),
@@ -283,7 +284,7 @@ export const assessmentReportSchema = z
     )
       return false;
     if (
-      ["0.11.0", "0.11.1"].includes(report.engineVersion) !==
+      ["0.11.0", "0.11.1", "0.11.2"].includes(report.engineVersion) !==
       (report.assessmentVersion === "1.1.0")
     )
       return false;
@@ -394,7 +395,7 @@ export function assessmentError(
 ): AssessmentReport {
   return {
     assessmentVersion: "1.1.0",
-    engineVersion: "0.11.1",
+    engineVersion: "0.11.2",
     inputSha256,
     execution: "not_run",
     boundary,

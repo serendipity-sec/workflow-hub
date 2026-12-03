@@ -8,15 +8,14 @@ or execute uploaded workflow nodes, Code, expressions or SQL.
 ## Configuration
 
 - `WORKER_API_BASE_URL`: fixed HTTPS origin, without path, credentials, query or
-  fragment. No URL is accepted in a queue message. Redirects are rejected.
+  fragment. HTTP origins, including private IP addresses, are rejected before any
+  authenticated request. No URL is accepted in a queue message. Redirects are rejected.
+  TLS certificate-chain and hostname validation stay enabled.
 - `WORKER_API_TOKEN`: service Bearer token matching backend `WORKER_API_TOKENS`.
   Authentication is Bearer, not an HMAC protocol. The result `Idempotency-Key`
   is the SHA-256 of the exact submitted JSON bytes.
 - `WORKER_SQS_QUEUE_ARN`: required SQS source ARN. Production entry rejects
   messages from another event source or queue.
-- `WORKER_ALLOW_PRIVATE_HTTP=true`: explicit allowance for an RFC1918 IPv4
-  literal HTTP origin, for the documented private backend route. The operator
-  must keep that route private. Public HTTP and redirects remain rejected.
 
 Configure the Lambda event source mapping with `ReportBatchItemFailures` and
 batch size 1. The adapter supports partial batch failures; larger batches execute
@@ -61,3 +60,12 @@ analysis timeout, comparison dispatch, failed assessments, stream limits and
 origin restrictions. These are local contract tests. No AWS resource, live queue,
 backend token, real workflow or external AI API is used; deployment and an actual
 private-network integration test remain separate operator work.
+
+The local RIC harness keeps the local AWS Runtime API on HTTP but sends backend
+Bearer requests only over a separate HTTPS mock endpoint. It generates a synthetic
+ephemeral CA and fixed-hostname certificate inside the mock tmpfs; only that test
+worker trusts its CA via `NODE_EXTRA_CA_CERTS`. It first proves an untrusted CA and
+wrong hostname are rejected. No TLS verification bypass is used. On POSIX the mock
+alone uses the output-directory owner's uid/gid; the actual worker and analyzer
+still run as uid 65532 with read-only root and dropped capabilities. These are local
+test credentials and certificates, not a production trust configuration.

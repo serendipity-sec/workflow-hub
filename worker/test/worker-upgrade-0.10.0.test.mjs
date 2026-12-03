@@ -337,7 +337,7 @@ test("0.10.0 service report separates sink-reachable vs isolated gaps while pres
     },
   };
   const report = await assess(workflow);
-  assert.equal(report.engineVersion, "0.11.1");
+  assert.equal(report.engineVersion, "0.11.2");
   const service = buildServiceReport(report);
   assert.ok(serviceReportSchema.safeParse(service).success);
   assert.ok(service.serviceScope.sinkReachableGapCount > 0);

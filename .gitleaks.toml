@@ -302,3 +302,16 @@ regexes = [
   '''^\s*"filePairKey": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",?\s*$''',
   '''^\s*"key": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",?\s*$''',
 ]
+
+# Exact identifiers reproduced from the synthetic Lambda workflow by
+# planSubworkflows() / createContext(); see lambda-provenance.md.
+# Match the field and digest only, keeping every other value on this compact
+# single-line fixture covered. This also covers its preserved commit history.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^backend/src/test/resources/analysis/lambda-inspection\.json$''']
+regexTarget = "match"
+regexes = [
+  '''^analysisKey":"66ecf304b9324a84335b3708a30e6c3c5bedbfae1b50d45af5b2bdacef3ae128"$''',
+  '''^nodeKey":"ddc974a6e80aaee5c42bde32a0295019cedf889a877960d96cd26ce6e3160c46"$''',
+]

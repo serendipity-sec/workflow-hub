@@ -299,24 +299,31 @@ function effectProfile(
     ["n8n-nodes-base.postgres", "n8n-nodes-base.postgresTool"].includes(type)
   ) {
     const query = typeof p.query === "string" ? p.query : "";
-    const operation = inspectSqlOperation(query.replace(/^=/, ""));
+    const selectedOperation = p.operation ?? "insert";
+    const operation =
+      selectedOperation === "executeQuery"
+        ? inspectSqlOperation(query.replace(/^=/, ""))
+        : undefined;
     const kind =
-      p.operation === "select"
+      selectedOperation === "select"
         ? "read"
         : ["insert", "update", "upsert", "deleteTable"].includes(
-              typeof p.operation === "string" ? p.operation : "",
+              typeof selectedOperation === "string" ? selectedOperation : "",
             )
           ? "write"
-          : operation.status === "parsed" &&
+          : operation?.status === "parsed" &&
               operation.operations.every((o) => o === "select")
             ? "read"
-            : operation.status === "parsed"
+            : operation?.status === "parsed"
               ? "write"
               : "unknown";
     return {
       kind,
       operation: "sql",
-      paths: /\/(?:query|queryReplacement)$/,
+      paths:
+        selectedOperation === "executeQuery" || kind === "unknown"
+          ? /\/(?:query|queryReplacement)$/
+          : /^$/,
       gaps: [
         ...([2, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8].includes(
           node.typeVersion,

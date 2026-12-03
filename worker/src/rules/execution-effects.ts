@@ -365,7 +365,12 @@ export function analyzeExecutionEffects(
           tries > 5
         )
           scope.diagnostic("retry_settings_unresolved");
-        if (tries !== 1) {
+        // 고정 n8n 실행기는 retryOnFail=true에서 최소 두 번을 허용한다.
+        const effectiveTries =
+          typeof tries === "number" && Number.isFinite(tries)
+            ? Math.min(5, Math.max(2, tries || 3))
+            : undefined;
+        if (effectiveTries === undefined || effectiveTries > 1) {
           scope.finding(
             "retry_non_idempotent_effect_candidate",
             "/parameters",

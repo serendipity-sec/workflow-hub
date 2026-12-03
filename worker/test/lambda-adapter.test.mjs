@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createSqsHandler } from "../dist/lambda/adapter.js";
+import { runIsolatedAnalysis } from "../dist/lambda/subprocess.js";
 const id = "11111111-2222-4333-8444-555555555555";
 const bytes = Buffer.from('{ "nodes": [], "connections": {} }\n');
 const hash = createHash("sha256").update(bytes).digest("hex");
@@ -122,7 +123,7 @@ test("heartbeat cancellation aborts analyzer and does not submit stale result", 
           "abort",
           () => {
             aborted = true;
-            reject(signal.reason);
+            reject(new Error("analysis_cancelled"));
           },
           { once: true },
         ),
@@ -140,6 +141,43 @@ test("heartbeat cancellation aborts analyzer and does not submit stale result", 
   assert.deepEqual(await handler(event(), context), { batchItemFailures: [] });
   assert.equal(aborted, true);
   assert.equal(puts, 0);
+});
+
+test("PR71: actual analysis subprocess preserves terminal heartbeat errors and retries auth failures", async () => {
+  for (const [status, code, expected] of [
+    [409, "TASK_CANCELLED", []],
+    [410, "ATTEMPT_EXPIRED", []],
+    [401, "UNAUTHORIZED", [{ itemIdentifier: "record-1" }]],
+    [409, "UNKNOWN_CONFLICT", [{ itemIdentifier: "record-1" }]],
+  ]) {
+    let analyzed = false;
+    let stopped = false;
+    const calls = [];
+    const handler = createSqsHandler({
+      ...options,
+      heartbeatMs: 1,
+      analyze: async (input, signal) => {
+        analyzed = true;
+        try {
+          return await runIsolatedAnalysis(input, signal);
+        } finally {
+          stopped = true;
+        }
+      },
+      fetch: async (url, init) => {
+        calls.push(init.method + " " + url.split("/").at(-1));
+        if (url.endsWith("/file")) return file();
+        assert.ok(url.endsWith("/heartbeat"));
+        return new Response(JSON.stringify({ code }), { status });
+      },
+    });
+    assert.deepEqual(await handler(event(), context), {
+      batchItemFailures: expected,
+    });
+    assert.equal(analyzed, true);
+    assert.equal(stopped, true);
+    assert.deepEqual(calls, ["GET file", "POST heartbeat"]);
+  }
 });
 test("authentication failure is retained for queue retry", async () => {
   const handler = createSqsHandler({
@@ -277,29 +315,53 @@ test("stream size limit stops analyzer even without content-length", async () =>
   assert.equal(analyzed, false);
   assert.equal(submitted.error.code, "file_too_large");
 });
-test("private HTTP requires explicit opt-in and private IPv4 literal", () => {
-  assert.doesNotThrow(() =>
-    createSqsHandler({
-      ...options,
-      baseUrl: "http://10.0.1.2:8080",
-      allowPrivateHttp: true,
-    }),
-  );
-  assert.throws(() =>
-    createSqsHandler({
-      ...options,
-      baseUrl: "http://example.test",
-      allowPrivateHttp: true,
-    }),
-  );
-  assert.throws(() =>
-    createSqsHandler({
-      ...options,
-      baseUrl: "http://8.8.8.8",
-      allowPrivateHttp: true,
-    }),
-  );
+test("all plaintext backend origins are rejected before a Bearer request", () => {
+  for (const baseUrl of [
+    "http://10.0.1.2:8080",
+    "http://172.16.0.1",
+    "http://192.168.1.1",
+    "http://example.test",
+    "http://8.8.8.8",
+  ]) {
+    let requests = 0;
+    assert.throws(
+      () =>
+        createSqsHandler({
+          ...options,
+          baseUrl,
+          fetch: async () => {
+            requests++;
+            throw Error();
+          },
+        }),
+      /HTTPS origin/,
+    );
+    assert.equal(requests, 0);
+  }
 });
+
+test("TLS certificate validation failures remain retryable queue failures", async () => {
+  let analysis = false;
+  const handler = createSqsHandler({
+    ...options,
+    analyze: async () => {
+      analysis = true;
+      throw Error();
+    },
+    fetch: async () => {
+      throw new TypeError("fetch failed", {
+        cause: Object.assign(new Error("untrusted synthetic CA"), {
+          code: "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+        }),
+      });
+    },
+  });
+  assert.deepEqual(await handler(event(), context), {
+    batchItemFailures: [{ itemIdentifier: "record-1" }],
+  });
+  assert.equal(analysis, false);
+});
+
 test("production entry rejects wrong queue and non-SQS invocations before HTTP", async () => {
   const { handler } = await import("../dist/lambda/handler.js");
   const old = process.env.WORKER_SQS_QUEUE_ARN;
@@ -329,21 +391,5 @@ test("production entry rejects wrong queue and non-SQS invocations before HTTP",
   } finally {
     if (old === undefined) delete process.env.WORKER_SQS_QUEUE_ARN;
     else process.env.WORKER_SQS_QUEUE_ARN = old;
-  }
-});
-
-test("private HTTP rejects DNS names that begin with RFC1918 prefixes", () => {
-  for (const host of [
-    "10.attacker.example",
-    "192.168.attacker.example",
-    "172.16.attacker.example",
-  ]) {
-    assert.throws(() =>
-      createSqsHandler({
-        ...options,
-        baseUrl: `http://${host}`,
-        allowPrivateHttp: true,
-      }),
-    );
   }
 });

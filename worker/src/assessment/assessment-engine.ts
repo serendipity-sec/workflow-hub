@@ -204,13 +204,6 @@ export async function assessBytes(
       const tools = nativeByInput.get(input.analysisKey)!;
       const localEvidence = evidenceForInput(input, evidence);
       const flow = flowGraph.getFlow(input);
-      // Materialize each provided call even when its return is unused, so the
-      // child receives this call's arguments and its independent effects remain.
-      for (const link of links.filter(
-        (entry) => entry.parentAnalysisKey === input.analysisKey,
-      ))
-        if (link.caller.nodeKey && link.status === "definition_analyzed")
-          flow.output(link.caller.nodeKey, "");
       // A terminal Code node can leak or execute data even when nobody reads
       // its return value. Analyze every active JS body before consumers spend
       // the shared budget; the bounded interpreter never executes the source.
@@ -277,11 +270,20 @@ export async function assessBytes(
         ...analyzeAiFlow(input.context, flow, localEvidence),
         ...analyzeNativeInspection(input.context, tools.native),
         ...assessEnvironment(input.context, localEvidence),
+      ];
+      // 일반 sink 판정 이후에 사용하지 않는 호출을 materialize한다. 호출
+      // 매퍼가 별도 분기의 Code/전송 근거를 선점하지 않으면서 자식 효과는 남긴다.
+      for (const link of links.filter(
+        (entry) => entry.parentAnalysisKey === input.analysisKey,
+      ))
+        if (link.caller.nodeKey && link.status === "definition_analyzed")
+          flow.output(link.caller.nodeKey, "");
+      extensionRules.push(
         subworkflowCoverage(
           links.filter((link) => link.parentAnalysisKey === input.analysisKey),
         ),
         flowCoverage(input.context, flow),
-      ];
+      );
       const findings = [
         ...(base.status === "error" ? [] : base.rules),
         ...extensionRules,
@@ -338,7 +340,7 @@ export async function assessBytes(
         );
     const report = {
       assessmentVersion: "1.1.0",
-      engineVersion: "0.11.1",
+      engineVersion: "0.11.2",
       inputSha256,
       execution: "not_run",
       boundary: { kind: "caller_managed", isolationVerified: false },

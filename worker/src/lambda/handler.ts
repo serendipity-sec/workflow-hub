@@ -27,7 +27,6 @@ export async function handler(event: SqsEvent, context: LambdaContext) {
   return createSqsHandler({
     baseUrl: process.env.WORKER_API_BASE_URL ?? "",
     token: process.env.WORKER_API_TOKEN ?? "",
-    allowPrivateHttp: process.env.WORKER_ALLOW_PRIVATE_HTTP === "true",
     analyze: runIsolatedAnalysis,
   })(event, context);
 }

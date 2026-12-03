@@ -16,8 +16,8 @@
     },
     "BackendOrigin": {
       "Type": "String",
-      "AllowedPattern": "https?://[^/]+",
-      "Description": "Fixed private backend origin; HTTP requires explicit opt-in and RFC1918 literal IPv4"
+      "AllowedPattern": "https://[^/]+",
+      "Description": "Fixed HTTPS backend origin; certificate and hostname verification required"
     },
     "WorkerTokenSecretArn": {
       "Type": "String",
@@ -38,11 +38,6 @@
       "Type": "String",
       "Default": "false",
       "AllowedValues": ["true", "false"]
-    },
-    "AllowPrivateHttp": {
-      "AllowedValues": ["true", "false"],
-      "Type": "String",
-      "Default": "false"
     }
   },
   "Conditions": {
@@ -186,9 +181,6 @@
             },
             "WORKER_API_TOKEN": {
               "Fn::Sub": "{{resolve:secretsmanager:${WorkerTokenSecretArn}:SecretString:token}}"
-            },
-            "WORKER_ALLOW_PRIVATE_HTTP": {
-              "Ref": "AllowPrivateHttp"
             },
             "WORKER_SQS_QUEUE_ARN": {
               "Ref": "QueueArn"

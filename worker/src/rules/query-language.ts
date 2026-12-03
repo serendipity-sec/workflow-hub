@@ -3,7 +3,10 @@ import { isObject } from "../workflow/static-context.js";
 import type { ValueFlow } from "../workflow/value-flow.js";
 import { buildValueFlow } from "../workflow/value-flow.js";
 import { reviewedHttpVersions } from "../workflow/field-semantics.js";
-import { parameterTemplate } from "../workflow/parameter-template.js";
+import {
+  parameterTemplate,
+  type ParameterTemplate,
+} from "../workflow/parameter-template.js";
 import { parseExpressionAt } from "acorn";
 import {
   locationFor,
@@ -15,8 +18,11 @@ import {
  * Tests/conditions may depend on input, but every returned branch is a literal.
  * Dates are supported only when an exact global Date normalization emits ISO
  * YYYY-MM-DD inside a Visualization date literal; arbitrary formatters are gaps. */
-function boundedQueryValues(text: string): boolean {
-  const p = parameterTemplate(text);
+function boundedQueryValues(
+  text: string,
+  template?: ParameterTemplate,
+): boolean {
+  const p = template ?? parameterTemplate(text);
   if (p.malformed || !p.holes.length || p.holes.length > 128) return false;
   return p.holes.every((h) => {
     try {
@@ -81,7 +87,12 @@ export function analyzeQueryLanguage(
     } catch {
       /* Dynamic endpoint remains unresolved. */
     }
-    const fields: { pointer: string; value: string }[] = [];
+    const fields: {
+      pointer: string;
+      value: string;
+      template?: ParameterTemplate;
+      original?: string;
+    }[] = [];
     // Pinned HTTP V3 execute() defaults sendQuery=false and specifyQuery=keypair.
     // Saved inactive collections do not become transmitted query parameters.
     const sendValue =
@@ -104,10 +115,11 @@ export function analyzeQueryLanguage(
     const modeKnown = modeValue === "keypair" || modeValue === "json";
     const dynamicJson =
       sendValue !== false &&
-      modeValue === "json" &&
+      (modeValue === "json" || !modeKnown) &&
       typeof p.jsonQuery === "string" &&
       p.jsonQuery.startsWith("=") &&
       typeof flow.resolve(node.key, p.jsonQuery).constant !== "string";
+    let queryNameUnresolved = false;
     if (
       sendValue !== false &&
       (modeValue === "keypair" || !modeKnown) &&
@@ -115,35 +127,93 @@ export function analyzeQueryLanguage(
       Array.isArray(p.queryParameters.parameters)
     ) {
       p.queryParameters.parameters.forEach((entry, index) => {
-        if (
-          isObject(entry) &&
-          entry.name === "tq" &&
-          typeof entry.value === "string"
-        )
+        if (!isObject(entry) || typeof entry.name !== "string") return;
+        const name = entry.name.startsWith("=")
+          ? flow.resolve(node.key, entry.name).constant
+          : entry.name;
+        if (name === undefined) queryNameUnresolved = true;
+        if (name === "tq" && typeof entry.value === "string")
           fields.push({
             pointer: `/parameters/queryParameters/parameters/${index}/value`,
             value: entry.value,
           });
       });
     }
-    // Isolate the raw URL parameter before one decoding pass; never decode twice.
-    const rawQuery = /(?:\?|&)tq=([^&#]*)/.exec(urlTemplate.text)?.[1];
-    if (rawQuery !== undefined) {
+    // 구분자는 원래 template의 literal 부분에서만 읽는다. URL decoding으로
+    // 새로 나타난 {{ }}를 n8n 표현식으로 만들거나 코드의 +를 바꾸지 않는다.
+    let queryView = urlTemplate.text;
+    for (const hole of [...urlTemplate.holes].reverse())
+      queryView =
+        queryView.slice(0, hole.offset) +
+        "_".repeat(hole.end - hole.offset) +
+        queryView.slice(hole.end);
+    const queryStart = queryView.indexOf("?");
+    const fragment = queryView.indexOf("#");
+    let urlQueryUnresolved = false;
+    const decode = (value: string) =>
+      decodeURIComponent(value.replace(/\+/g, " "));
+    for (const match of queryView
+      .slice(0, fragment < 0 ? undefined : fragment)
+      .matchAll(/[?&]([^=&#]+)=([^&#]*)/g)) {
+      if (queryStart < 0 || match.index < queryStart) continue;
+      let name: string;
       try {
+        const nameStart = match.index + 1;
+        const nameEnd = nameStart + match[1]!.length;
+        const dynamicName = urlTemplate.holes.some(
+          (hole) => hole.offset < nameEnd && hole.end > nameStart,
+        );
+        const rawName = dynamicName
+          ? flow.resolve(
+              node.key,
+              "=" + urlTemplate.text.slice(nameStart, nameEnd),
+            ).constant
+          : match[1]!;
+        if (typeof rawName !== "string") {
+          queryNameUnresolved = true;
+          continue;
+        }
+        name = decode(rawName);
+      } catch {
+        urlQueryUnresolved = true;
+        continue;
+      }
+      if (name !== "tq") continue;
+      const start = match.index + match[0].length - match[2]!.length;
+      const end = start + match[2]!.length;
+      const holes: ParameterTemplate["holes"] = [];
+      let decoded = "",
+        cursor = start;
+      try {
+        for (const hole of urlTemplate.holes.filter(
+          (h) => h.offset >= start && h.end <= end,
+        )) {
+          decoded += decode(urlTemplate.text.slice(cursor, hole.offset));
+          const offset = decoded.length;
+          decoded += hole.expression;
+          holes.push({ ...hole, offset, end: decoded.length });
+          cursor = hole.end;
+        }
+        decoded += decode(urlTemplate.text.slice(cursor, end));
         fields.push({
           pointer: "/parameters/url",
-          value:
+          value: (url.startsWith("=") ? "=" : "") + decoded,
+          template: { text: decoded, holes, malformed: urlTemplate.malformed },
+          original:
             (url.startsWith("=") ? "=" : "") +
-            decodeURIComponent(rawQuery.replace(/\+/g, " ")),
+            urlTemplate.text.slice(start, end),
         });
       } catch {
-        fields.push({
-          pointer: "/parameters/url",
-          value: "={{ malformed_tq_encoding }}",
-        });
+        urlQueryUnresolved = true;
       }
     }
-    if (!fields.length && !dynamicJson) continue;
+    if (
+      !fields.length &&
+      !dynamicJson &&
+      !urlQueryUnresolved &&
+      !queryNameUnresolved
+    )
+      continue;
     const diagnosticIds: string[] = [];
     const findingIds: string[] = [];
     const diag = (code: string) => {
@@ -162,14 +232,16 @@ export function analyzeQueryLanguage(
     if (!sendKnown || (sendValue !== false && !modeKnown))
       diag("query_language_query_activation_unresolved");
     if (dynamicJson) diag("query_language_json_mapping_unresolved");
+    if (urlQueryUnresolved) diag("query_language_context_unresolved");
+    if (queryNameUnresolved) diag("query_language_parameter_name_unresolved");
     if (!reviewedHttpVersions.includes(node.typeVersion))
       diag("query_language_node_version_unresolved");
     if (!fixedEndpoint) {
       diag("query_language_endpoint_unresolved");
     } else
       for (const field of fields.slice(0, 128)) {
-        const parsed = parameterTemplate(field.value);
-        const value = flow.resolve(node.key, field.value);
+        const parsed = field.template ?? parameterTemplate(field.value);
+        const value = flow.resolve(node.key, field.original ?? field.value);
         if (parsed.malformed) diag("query_language_context_unresolved");
         if (value.status !== "resolved")
           diag("query_language_provenance_unresolved");
@@ -177,8 +249,8 @@ export function analyzeQueryLanguage(
         // structurally influenced by runtime input. No generic SQL guard applies.
         if (typeof value.constant === "string" && value.status === "resolved")
           continue;
-        if (boundedQueryValues(field.value)) continue;
-        if (!parsed.holes.length && !field.value.startsWith("=")) continue;
+        if (boundedQueryValues(field.value, field.template)) continue;
+        if (!parsed.holes.length) continue;
         const location = locationFor(node, field.pointer);
         const code = "query_language_input_candidate";
         const id = stableId(result.ruleId, location, code);

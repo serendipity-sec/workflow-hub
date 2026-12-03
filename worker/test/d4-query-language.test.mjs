@@ -5,6 +5,99 @@ import { createContext } from "../dist/workflow/static-context.js";
 import { analyzeQueryLanguage } from "../dist/rules/query-language.js";
 import { ruleResultSchema } from "../dist/contracts/static-contract.js";
 const fixed = "https://docs.google.com/spreadsheets/d/synthetic/gviz/tq";
+test("PR71: expression-valued query names resolve constants and retain unknown mapping gaps", () => {
+  for (const [name, found, gap] of [
+    ["={{ 'tq' }}", true, false],
+    ["={{ 'lang' }}", false, false],
+    ["={{ $json.name }}", false, true],
+  ]) {
+    for (const sendQuery of [true, false]) {
+      const c = createContext(
+        Buffer.from(
+          JSON.stringify({
+            nodes: [
+              {
+                id: "q",
+                name: "Query",
+                type: "n8n-nodes-base.httpRequest",
+                typeVersion: 4.2,
+                parameters: {
+                  url: fixed,
+                  sendQuery,
+                  queryParameters: {
+                    parameters: [{ name, value: "={{ $json.body.query }}" }],
+                  },
+                },
+              },
+            ],
+            connections: {},
+          }),
+        ),
+      );
+      const result = ruleResultSchema.parse(analyzeQueryLanguage(c)[0]);
+      assert.equal(result.findings.length > 0, sendQuery && found);
+      assert.equal(
+        result.diagnostics.some(
+          (d) => d.code === "query_language_parameter_name_unresolved",
+        ),
+        sendQuery && gap,
+      );
+      if (sendQuery && gap)
+        assert.ok(result.coverage.some((c) => c.status === "partial"));
+    }
+  }
+  assert.equal(
+    inspect("unused", "=" + fixed + "?{{ 'tq' }}={{ $json.body.query }}")
+      .findings.length,
+    1,
+  );
+  const unknown = inspect(
+    "unused",
+    "=" + fixed + "?{{ $json.key }}={{ $json.body.query }}",
+  );
+  assert.ok(
+    unknown.diagnostics.some(
+      (d) => d.code === "query_language_parameter_name_unresolved",
+    ),
+  );
+});
+test("PR71: a possible dynamic JSON query mode remains partial", () => {
+  for (const sendQuery of [true, "={{ $json.enabled }}", false]) {
+    const context = createContext(
+      Buffer.from(
+        JSON.stringify({
+          nodes: [
+            {
+              id: "q",
+              name: "Query",
+              type: "n8n-nodes-base.httpRequest",
+              typeVersion: 4.2,
+              parameters: {
+                url: fixed,
+                sendQuery,
+                specifyQuery: "={{ $json.mode }}",
+                jsonQuery: "={{ $json.queryObject }}",
+              },
+            },
+          ],
+          connections: {},
+        }),
+      ),
+    );
+    const result = ruleResultSchema.parse(analyzeQueryLanguage(context)[0]);
+    const codes = result.diagnostics.map((d) => d.code);
+    assert.equal(
+      codes.includes("query_language_json_mapping_unresolved"),
+      sendQuery !== false,
+    );
+    assert.equal(
+      codes.includes("query_language_query_activation_unresolved"),
+      sendQuery !== false,
+    );
+    if (sendQuery !== false)
+      assert.ok(result.coverage.some((c) => c.status === "partial"));
+  }
+});
 test("tq candidate overflow preserves findings and a valid partial rule across nodes", () => {
   const nodes = Array.from({ length: 3 }, (_, i) => ({
     id: `Query${i}`,
@@ -161,4 +254,93 @@ test("S14: tq label alone is not proof of Google language; unsupported versions 
     inspect("={{ $json.body.query ", fixed).coverage[0].status,
     "partial",
   );
+});
+
+test("PR71: URL names decode once and only original template holes carry provenance", () => {
+  const query = "{{ $json.body.query }}";
+  for (const key of ["tq", "%74q", "t%71", "%74%71"])
+    assert.equal(
+      inspect("unused", "=" + fixed + "?" + key + "=" + query).findings.length,
+      1,
+      key,
+    );
+  assert.equal(
+    inspect("unused", "=" + fixed + "?%2574q=" + query).findings.length,
+    0,
+  );
+  const literal = "%7B%7B%20%24json.body.query%20%7D%7D";
+  for (const suffix of [
+    "",
+    "&other={{ 'fixed' }}",
+    "&other={{ $json.body.other }}",
+  ])
+    assert.equal(
+      inspect("unused", "=" + fixed + "?tq=" + literal + suffix).findings
+        .length,
+      0,
+    );
+  assert.equal(
+    inspect("unused", "=" + fixed + "?tq=" + literal + "{{ $json.body.query }}")
+      .findings.length,
+    1,
+  );
+  assert.equal(
+    inspect("unused", "=" + fixed + "?tq={{ $json.body.query + '&tail' }}")
+      .findings.length,
+    1,
+  );
+  assert.equal(
+    inspect("unused", "=" + fixed + "?tq=%257B%257B%20literal%257D%257D")
+      .findings.length,
+    0,
+  );
+});
+
+test("PR71: URL query provenance excludes unrelated dynamic parameters", () => {
+  for (const query of ["{{ $json.query }}", "{{ $json.body.query }}"])
+    for (const extra of ["", "&other={{ $json.other }}"])
+      for (const literal of ["select%20A", "%7B%7B%20literal%20%7D%7D"])
+        for (const key of ["tq", "%74q"]) {
+          const context = createContext(
+            Buffer.from(
+              JSON.stringify({
+                nodes: [
+                  {
+                    id: "set",
+                    name: "Fixed query",
+                    type: "n8n-nodes-base.set",
+                    typeVersion: 3.4,
+                    parameters: {
+                      assignments: {
+                        assignments: [
+                          { name: "query", type: "string", value: "select A" },
+                        ],
+                      },
+                      includeOtherFields: true,
+                    },
+                  },
+                  {
+                    id: "query",
+                    name: "Query",
+                    type: "n8n-nodes-base.httpRequest",
+                    typeVersion: 4.2,
+                    parameters: {
+                      url:
+                        "=" + fixed + "?" + key + "=" + literal + query + extra,
+                    },
+                  },
+                ],
+                connections: {
+                  "Fixed query": {
+                    main: [[{ node: "Query", type: "main", index: 0 }]],
+                  },
+                },
+              }),
+            ),
+          );
+          const result = ruleResultSchema.parse(
+            analyzeQueryLanguage(context)[0],
+          );
+          assert.equal(result.findings.length, query.includes("body") ? 1 : 0);
+        }
 });

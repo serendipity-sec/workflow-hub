@@ -47,6 +47,90 @@ const inspect = (c, e) =>
   ruleResultSchema.parse(analyzeToolEffects(c, buildValueFlow(c), e)[0]);
 const effects = (c, e) =>
   ruleResultSchema.parse(analyzeExecutionEffects(c, buildValueFlow(c), e)[0]);
+
+test("PR71: n8n minimum retry count includes maxTries one and keeps disabled retries excluded", () => {
+  for (const maxTries of [1, 0, 2, 5, -1, 99, "={{ $json.tries }}"]) {
+    const target = node(
+      "Write",
+      "n8n-nodes-base.httpRequest",
+      { url: "https://example.test", method: "POST" },
+      { retryOnFail: true, maxTries },
+    );
+    assert.ok(
+      codes(effects(make([target]))).includes(
+        "retry_non_idempotent_effect_candidate",
+      ),
+    );
+    target.retryOnFail = false;
+    assert.equal(
+      codes(effects(make([target]))).includes(
+        "retry_non_idempotent_effect_candidate",
+      ),
+      false,
+    );
+  }
+});
+
+test("PR71: only active executeQuery SQL determines Postgres query effects", () => {
+  for (const [operation, query, expected] of [
+    [undefined, "SELECT id FROM items", "write"],
+    ["insert", "SELECT id FROM items", "write"],
+    ["select", "DELETE FROM items", "read"],
+    ["executeQuery", "SELECT id FROM items", "read"],
+    ["executeQuery", "SELECT id INTO audit_copy FROM items", "write"],
+    ["futureOperation", "SELECT id FROM items", "unknown"],
+    ["={{ $json.operation }}", "SELECT id FROM items", "unknown"],
+  ]) {
+    const c = make([
+      node(
+        "DB",
+        "n8n-nodes-base.postgres",
+        { operation, query },
+        { typeVersion: 2.8, retryOnFail: true, maxTries: 1 },
+      ),
+    ]);
+    assert.equal(
+      buildExecutionEffectGraph(c, buildValueFlow(c)).effects[0].kind,
+      expected,
+    );
+    assert.equal(
+      codes(effects(c)).includes("retry_non_idempotent_effect_candidate"),
+      expected === "write",
+    );
+  }
+});
+
+test("PR71: inactive SQL on Postgres tools cannot become a generated query effect", () => {
+  for (const operation of [
+    "insert",
+    "select",
+    undefined,
+    "executeQuery",
+    "={{ $json.operation }}",
+  ]) {
+    const c = make(
+      [
+        node(
+          "DB",
+          "n8n-nodes-base.postgresTool",
+          { operation, query: "={{ $fromAI('stale') }}" },
+          { typeVersion: 2.8 },
+        ),
+        node(
+          "Agent",
+          "@n8n/n8n-nodes-langchain.agent",
+          {},
+          { typeVersion: 3.1 },
+        ),
+      ],
+      { DB: { ai_tool: [[edge("Agent", "ai_tool")]] } },
+    );
+    assert.equal(
+      codes(inspect(c)).includes("ai_generated_query_effect"),
+      operation === "executeQuery" || operation === "={{ $json.operation }}",
+    );
+  }
+});
 const tool = (p = {}) =>
   node("Tool", "n8n-nodes-base.httpRequestTool", {
     url: "https://example.test",
@@ -344,12 +428,12 @@ test("E02 provider error port records unknown shape without claiming original in
     false,
   );
 });
-test("E03 retry write/GET/no retry/maxTries1 are distinct static possibilities", () => {
+test("E03 retry writes include the pinned minimum of two attempts", () => {
   for (const [method, extra, risky] of [
     ["POST", { retryOnFail: true }, true],
     ["GET", { retryOnFail: true }, false],
     ["POST", {}, false],
-    ["POST", { retryOnFail: true, maxTries: 1 }, false],
+    ["POST", { retryOnFail: true, maxTries: 1 }, true],
   ]) {
     const c = make([
       node(

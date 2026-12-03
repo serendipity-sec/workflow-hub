@@ -85,6 +85,8 @@ sequenceDiagram
 | 사용자 API (`/api/workflows/**`)         | Supabase 사용자 Access Token (`Authorization: Bearer <jwt>`)     | 백엔드가 비대칭 JWKS·issuer·audience·만료 검증 후 `sub`로 소유권 확인. 미인증은 `401`, 타인 소유·없는 ID·잘못된 UUID·삭제된 워크플로/버전은 모두 동일한 `404` 반환                                                                                                                                                                                                               |
 | 워커 내부 API (`/internal/worker/v1/**`) | 서비스 전용 Bearer 토큰 (`Authorization: Bearer <worker-token>`) | 사용자 Supabase JWT와 완전히 분리된 자격 증명. 키 회전을 위해 복수 활성 토큰을 허용한다. 인증 스킴(`Bearer`)은 대소문자를 구분하지 않고 스킴 뒤 공백은 하나 이상 허용한다. 토큰에 공백·제어 문자가 있는 설정은 기동 시 거부한다. 토큰 누락·형식 오류·미일치는 `401`, 권한 없는 주체는 `403`. 외부 인터넷에서는 Security Group·리버스 프록시/WAF로 `/internal/**` 접근을 차단한다 |
 
+Lambda 워커가 서비스 Bearer 토큰을 보내는 백엔드 origin은 HTTPS여야 하며 인증서·호스트 이름 검증을 유지한다. 사설 IPv4 주소에도 평문 HTTP 예외를 두지 않는다. 기존에 내부 HTTP만 제공하던 환경은 TLS를 제공하는 사설 endpoint를 준비한 뒤 큐를 활성화한다. 로컬 Runtime API의 HTTP는 서비스 토큰을 보내는 백엔드 API와 분리한다. 전송 보호의 기준은 [RFC 6750 5.2절](https://www.rfc-editor.org/rfc/rfc6750#section-5.2)이다.
+
 ### 2.3 공통 오류 응답 형식
 
 모든 오류 응답은 기존 백엔드 [ApiError](../backend/src/main/java/dev/workflowhub/common/api/ApiError.java) 형식(`code`, `message`, `requestId`)과 `X-Request-Id` 응답 헤더를 따른다. 추가 문맥이 필요한 충돌 응답(예: `409 SCAN_ALREADY_IN_PROGRESS`)은 기존 백엔드 충돌 응답 관례에 따라 `details` 필드를 확장해 반환한다.

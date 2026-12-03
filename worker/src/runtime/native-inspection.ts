@@ -482,6 +482,7 @@ function validateModeResult(
     result.mode !== mode ||
     result.findings.some(
       (item) =>
+        (mode === "nlp" && item.analysis === undefined) ||
         !indices.has(item.fieldIndex) ||
         (item.end !== null &&
           item.end > Array.from(indices.get(item.fieldIndex)!.value).length) ||

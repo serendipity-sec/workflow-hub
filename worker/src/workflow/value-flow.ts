@@ -3931,9 +3931,22 @@ class ValueFlowAnalyzer implements ValueFlow {
               path.length === 1 &&
               !original.fullObject &&
               options.includeUnpaired !== true
-            )
-              selected = original;
-            else if (original.presence !== "absent")
+            ) {
+              if (
+                clash.overrideEmpty !== true ||
+                (original.constant !== undefined &&
+                  original.constant !== null &&
+                  original.constant !== "")
+              )
+                selected = original;
+              else if (original.constant !== null && original.constant !== "")
+                selected = join(
+                  [selected, original],
+                  node.key,
+                  undefined,
+                  true,
+                );
+            } else if (original.presence !== "absent")
               selected = join([selected, original], node.key, undefined, true);
           }
           return preserveValueShape(

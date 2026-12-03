@@ -82,6 +82,38 @@ function inspect(
   );
 }
 const secret = (value) => value.sensitivityClasses.includes("secret_candidate");
+
+test("PR71: position suffix collisions honor empty-value preservation", () => {
+  const parameters = {
+    mode: "combine",
+    combineBy: "combineByPosition",
+    options: {
+      clashHandling: {
+        values: {
+          resolveClash: "addSuffix",
+          mergeMode: "shallowMerge",
+          overrideEmpty: true,
+        },
+      },
+    },
+  };
+  const value = (right) =>
+    inspect(
+      parameters,
+      "value_1",
+      "$json.body.password",
+      right,
+      "value",
+      "value_1",
+    );
+  for (const empty of ["", "={{ null }}", "={{ undefined }}"])
+    assert.equal(secret(value(empty)), true, empty);
+  for (const nonempty of ["public", "={{ 0 }}", "={{ false }}"])
+    assert.equal(secret(value(nonempty)), false, nonempty);
+  assert.equal(secret(value("$json.publicValue")), true);
+  parameters.options.clashHandling.values.overrideEmpty = false;
+  assert.equal(secret(value("")), false);
+});
 test("F06 position shallow clash selects final field origin, not both stale fields", () => {
   const base = {
     mode: "combine",

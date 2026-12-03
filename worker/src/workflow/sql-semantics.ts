@@ -93,6 +93,16 @@ export function inspectSqlOperation(
       }
       if (!isObject(value)) continue;
       if (++count > 4096) return unavailable("sql_ast_limit");
+      // 일반 SELECT의 into 기본값은 {position:null}이며 생성 절이 아니다.
+      if (
+        dialect === "Postgresql" &&
+        isObject(value.into) &&
+        value.into.type === "into" &&
+        value.into.expr !== undefined &&
+        value.into.expr !== null &&
+        !operations.includes("create")
+      )
+        operations.push("create");
       if (
         typeof value.type === "string" &&
         operationNames.has(value.type) &&

@@ -70,6 +70,7 @@ interface Value {
   // not property values (and cannot make an existing value undefined).
   keyData?: AbstractValue;
   completeProperties?: boolean;
+  descriptorsUnresolved?: true;
   heapIds?: number[];
   heapRevision?: number;
   nonHeapAlternatives?: Value[];
@@ -285,6 +286,18 @@ export function analyzeCodeLogs(
     constructor(readonly completions: AbruptCompletion[]) {}
   }
   const optionalShortCircuit = Symbol("optional-chain-short-circuit");
+  const optionalChainPaths: Env[][] = [];
+  const optionalChainCheck = (value: Value, env: Env): void => {
+    if (definitelyNullish(value)) throw optionalShortCircuit;
+    const skipped = optionalChainPaths.at(-1);
+    if (skipped && propertyReadMayThrow(value)) {
+      if (skipped.length < 64) skipped.push(clone(env));
+      else {
+        merge(skipped[63]!, [skipped[63]!, env]);
+        note("code_log_exception_state_limit");
+      }
+    }
+  };
   const observeFailure = (value: Value, env: Env): void => {
     if (definitelyNullish(value))
       throw new StaticAbrupt([captureCompletion(unknown(), env, "throw")]);
@@ -682,9 +695,13 @@ export function analyzeCodeLogs(
         : undefined,
       completeProperties: true,
       heapIds: [heapIdentity++],
-      properties: new Map(
-        tracked.map((value, index) => [String(index), value]),
-      ),
+      properties: new Map<string, Value>([
+        ...tracked.map((value, index): [string, Value] => [
+          String(index),
+          value,
+        ]),
+        ["length", literal(elements.length)],
+      ]),
     };
   };
   // Iteration consumes the current scalar values, not the source allocation.
@@ -733,17 +750,19 @@ export function analyzeCodeLogs(
         ...(value.properties?.keys() ?? []),
         ...(value.accessors?.keys() ?? []),
       ]),
-    ].sort((a, b) => {
-      const index = (key: string): boolean =>
-        /^(?:0|[1-9]\d*)$/.test(key) && Number(key) < 4294967295;
-      return index(a) && index(b)
-        ? Number(a) - Number(b)
-        : index(a)
-          ? -1
-          : index(b)
-            ? 1
-            : 0;
-    });
+    ]
+      .filter((key) => !value.elements || key !== "length")
+      .sort((a, b) => {
+        const index = (key: string): boolean =>
+          /^(?:0|[1-9]\d*)$/.test(key) && Number(key) < 4294967295;
+        return index(a) && index(b)
+          ? Number(a) - Number(b)
+          : index(a)
+            ? -1
+            : index(b)
+              ? 1
+              : 0;
+      });
   const ordinaryWritePossible = (value: Value, key: string): boolean =>
     !value.accessors?.has(key) ||
     value.properties?.has(key) === true ||
@@ -798,6 +817,7 @@ export function analyzeCodeLogs(
         value.unresolvedCallable,
         value.possibleNoncallable,
         value.completeProperties,
+        value.descriptorsUnresolved,
         value.arrayExtentUncertain,
         value.argumentTail,
         value.argumentMaybe,
@@ -918,6 +938,9 @@ export function analyzeCodeLogs(
           ? true
           : undefined,
       completeProperties: values.every((v) => v.completeProperties),
+      descriptorsUnresolved: values.some((v) => v.descriptorsUnresolved)
+        ? true
+        : undefined,
       excludedUnknownKeys: new Set(
         [...(first.excludedUnknownKeys ?? [])].filter((key) =>
           values.every((v) => v.excludedUnknownKeys?.has(key)),
@@ -1132,7 +1155,11 @@ export function analyzeCodeLogs(
       ? joinValue([...matches, ...(value.nonHeapAlternatives ?? [])])
       : value;
   };
-  const currentHeap = (value: Value, env: Env): Value => {
+  const currentHeap = (
+    value: Value,
+    env: Env,
+    onIncomplete?: () => void,
+  ): Value => {
     const memo = new Map<Value, Value>();
     let work = 0;
     let overflow: Value | undefined;
@@ -1167,6 +1194,7 @@ export function analyzeCodeLogs(
       const cached = memo.get(input);
       if (cached) return cached;
       if (++work > 512 || depth > 32) {
+        onIncomplete?.();
         note("code_log_heap_refresh_limit");
         note("code_log_candidate_metadata_widened");
         // Summarize the whole requested graph once, resolving allocations as
@@ -1179,6 +1207,7 @@ export function analyzeCodeLogs(
       }
       const current = currentRoot(input, env);
       if (current.candidateInputs) {
+        onIncomplete?.();
         const summary = summarize(current.candidateInputs);
         summary.definedness = definedness(current);
         summary.truthiness = truthiness(current);
@@ -1234,26 +1263,118 @@ export function analyzeCodeLogs(
     const returned = saved.pop()!.get("return")!;
     return { kind, value: returned, env: saved };
   };
+  // 한 allocation의 확정 변경만 강하게 반영한다. 여러 대상 중 하나를
+  // 바꿀 수 있으면 이전 상태를 보존하고, alias는 환경의 최신 heap을 읽는다.
+  let unknownDescriptorTraversal = false;
+  const uncertainDescriptors = (value: Value): boolean =>
+    unknownDescriptorTraversal || value.descriptorsUnresolved === true;
+  const mutateOwnProperties = (
+    receiver: Value,
+    env: Env,
+    update: (value: Value) => void,
+  ): Value => {
+    const before = currentHeap(receiver, env);
+    const after: Value = {
+      ...before,
+      properties: before.properties && new Map(before.properties),
+      accessors: before.accessors && new Map(before.accessors),
+      elements: before.elements && [...before.elements],
+      propertyOrder: before.propertyOrder && [...before.propertyOrder],
+      heapRevision: (before.heapRevision ?? 0) + 1,
+    };
+    update(after);
+    const definite =
+      before.heapIds?.length === 1 &&
+      !before.nonHeapAlternatives?.length &&
+      !uncertainDescriptors(before);
+    if (!definite) note("code_log_alias_mutation_unresolved");
+    const next = definite ? after : joinValue([before, after]);
+    markHeapWrite(next, env);
+    return next;
+  };
   const unknownCallEffects = (
     receiver: Value | undefined,
     args: Value[],
     env: Env,
   ): void => {
     const targets = [...(receiver ? [receiver] : []), ...args];
+    const directIds = new Set(targets.flatMap((value) => value.heapIds ?? []));
+    // Snapshot argument provenance once, without keeping root graph edges.
+    const indirectWrites = args.length ? [unknown(args, env)] : [];
     const visited = new Set<number>();
-    for (const target of targets) {
+    const seen = new Set<Value>();
+    while (targets.length && seen.size < 512) {
+      const target = targets.pop()!;
+      if (seen.has(target)) continue;
+      seen.add(target);
+      if (
+        target.heapIds?.length &&
+        target.heapIds.every((id) => visited.has(id))
+      )
+        continue;
+      const reachable = currentHeap(target, env, () => {
+        unknownDescriptorTraversal = true;
+      });
+      targets.push(
+        ...(reachable.properties?.values() ?? []),
+        ...(reachable.elements ?? []),
+        ...(reachable.unknownWrites ?? []).map((write) => write.value),
+        ...(reachable.candidateInputs ?? []),
+        ...(reachable.nonHeapAlternatives ?? []),
+      );
       if (
         !target.heapIds?.length ||
         target.heapIds.every((id) => visited.has(id))
       )
         continue;
-      const mutated = currentHeap(target, env);
+      const mutated = reachable;
       if (!mutated.properties && !mutated.elements) continue;
       for (const id of target.heapIds) visited.add(id);
-      addUnknownWrites(mutated, args);
+      // An unresolved call may alter descriptors as well as values. Unique
+      // allocation identity alone does not prove a later delete can succeed.
+      mutated.descriptorsUnresolved = true;
+      // Descendants must not receive copies of the root argument graph.
+      // Arrays still need unknown length/position facts after a possible
+      // mutation; use a flat candidate summary rather than new cyclic edges.
+      const direct = target.heapIds.some((id) => directIds.has(id));
+      if (mutated.elements) {
+        // Scalar elements are snapshots; object elements retain only allocation
+        // IDs so later writes refresh without retaining the container graph.
+        const movedElements: Value | undefined = direct
+          ? undefined
+          : {
+              ...unknown(),
+              candidateInputs: mutated.elements.map((element) => {
+                const current = currentRoot(element, env);
+                return current.heapIds?.length
+                  ? {
+                      data: metadata(materialize(current)),
+                      heapIds: [...current.heapIds],
+                    }
+                  : { data: metadata(materialize(current)) };
+              }),
+            };
+        addUnknownWrites(
+          mutated,
+          direct
+            ? [...args, ...mutated.elements]
+            : [
+                ...indirectWrites,
+                ...(mutated.elements.length && movedElements
+                  ? [movedElements]
+                  : []),
+              ],
+        );
+        mutated.properties?.set("length", unknown());
+        mutated.arrayExtentUncertain = true;
+      } else addUnknownWrites(mutated, direct ? args : indirectWrites);
       mutated.heapRevision = (mutated.heapRevision ?? 0) + 1;
       markHeapWrite(mutated, env);
       note("code_log_alias_mutation_unresolved");
+    }
+    if (targets.length) {
+      unknownDescriptorTraversal = true;
+      note("code_log_alias_set_limit");
     }
   };
   const generatorCandidates = (inputs: Value[], env: Env): Value[] =>
@@ -2174,6 +2295,90 @@ export function analyzeCodeLogs(
       expr(ast.argument, env, depth + 1);
       return literal(undefined);
     }
+    if (ast.type === "UnaryExpression" && ast.operator === "delete") {
+      const target = ast.argument;
+      if (object(target) && target.type === "ChainExpression") {
+        const skipped: Env[] = [];
+        optionalChainPaths.push(skipped);
+        try {
+          const value = expr(
+            { ...ast, argument: target.expression },
+            env,
+            depth + 1,
+          );
+          if (skipped.length) merge(env, [...skipped, clone(env)]);
+          return value;
+        } catch (failure) {
+          if (failure === optionalShortCircuit) {
+            if (skipped.length) merge(env, [...skipped, clone(env)]);
+            return literal(true);
+          }
+          if (failure instanceof StaticAbrupt && skipped.length) {
+            retainAbrupt(failure);
+            merge(env, skipped);
+            return literal(true);
+          }
+          throw failure;
+        } finally {
+          optionalChainPaths.pop();
+        }
+      }
+      if (!object(target) || target.type !== "MemberExpression") {
+        if (object(target) && target.type === "Identifier")
+          return literal(!lookup(env, String(target.name)));
+        expr(target, env, depth + 1);
+        return literal(true);
+      }
+      const receiver = expr(target.object, env, depth + 1);
+      if (target.optional === true) optionalChainCheck(receiver, env);
+      const computed = target.computed
+        ? expr(target.property, env, depth + 1).data.constant
+        : undefined;
+      const key =
+        keyOf(target) ??
+        (typeof computed === "string" || typeof computed === "number"
+          ? String(computed)
+          : undefined);
+      const current = currentHeap(receiver, env);
+      if (propertyReadMayThrow(current)) observeFailure(current, env);
+      if (
+        key === undefined ||
+        !current.properties ||
+        !current.heapIds?.length
+      ) {
+        note("code_log_delete_target_unresolved");
+        recordExceptionSnapshot(env);
+        return unknown();
+      }
+      if (current.elements && key === "length") {
+        note("code_log_delete_target_unresolved");
+        recordExceptionSnapshot(env, true);
+        return unknown();
+      }
+      if (uncertainDescriptors(current)) {
+        note("code_log_delete_target_unresolved");
+        recordExceptionSnapshot(env, true);
+      }
+      mutateOwnProperties(current, env, (value) => {
+        value.properties!.delete(key);
+        value.accessors?.delete(key);
+        value.propertyOrder = value.propertyOrder?.filter(
+          (name) => name !== key,
+        );
+        value.excludedUnknownKeys = new Set([
+          ...(value.excludedUnknownKeys ?? []),
+          key,
+        ]);
+        if (
+          value.elements &&
+          /^(?:0|[1-9]\d*)$/.test(key) &&
+          Number(key) < value.elements.length
+        )
+          value.elements[Number(key)] = literal(undefined);
+      });
+      recordExceptionSnapshot(env);
+      return uncertainDescriptors(current) ? unknown() : literal(true);
+    }
     if (ast.type === "ThisExpression") return lookup(env, "this") ?? unknown();
     if (ast.type === "AwaitExpression") {
       const awaited = currentHeap(expr(ast.argument, env, depth + 1), env);
@@ -2225,7 +2430,10 @@ export function analyzeCodeLogs(
       const array = arrayValue(
         elements.map((value) => currentHeap(value, env)),
       );
-      if (unknownExtent) array.arrayExtentUncertain = true;
+      if (unknownExtent) {
+        array.arrayExtentUncertain = true;
+        array.properties!.set("length", unknown());
+      }
       if (uncertain.length)
         array.unknownWrites = [
           ...(array.unknownWrites ?? []),
@@ -2264,11 +2472,26 @@ export function analyzeCodeLogs(
         functions: [{ fn: ast, closure: [...env] }],
       };
     if (ast.type === "ChainExpression") {
+      const skipped: Env[] = [];
+      optionalChainPaths.push(skipped);
       try {
-        return expr(ast.expression, env, depth + 1);
+        const value = expr(ast.expression, env, depth + 1);
+        if (!skipped.length) return value;
+        merge(env, [...skipped, clone(env)]);
+        return joinValue([value, literal(undefined)]);
       } catch (failure) {
-        if (failure === optionalShortCircuit) return literal(undefined);
+        if (failure === optionalShortCircuit) {
+          if (skipped.length) merge(env, [...skipped, clone(env)]);
+          return literal(undefined);
+        }
+        if (failure instanceof StaticAbrupt && skipped.length) {
+          retainAbrupt(failure);
+          merge(env, skipped);
+          return literal(undefined);
+        }
         throw failure;
+      } finally {
+        optionalChainPaths.pop();
       }
     }
     if (ast.type === "MemberExpression" && object(ast.object)) {
@@ -2302,8 +2525,7 @@ export function analyzeCodeLogs(
         return { data: host.evaluate(ast) };
       }
       let receiver = expr(ast.object, env, depth + 1);
-      if (ast.optional === true && definitelyNullish(receiver))
-        throw optionalShortCircuit;
+      if (ast.optional === true) optionalChainCheck(receiver, env);
       const key = keyOf(ast);
       const property =
         ast.computed && key === undefined
@@ -2652,6 +2874,7 @@ export function analyzeCodeLogs(
             materialize(currentHeap(value, env)),
           ]),
         };
+      const assignmentResult = value;
       if (ast.left.type === "ArrayPattern" || ast.left.type === "ObjectPattern")
         assignPattern(ast.left, value, env);
       else if (
@@ -2660,6 +2883,51 @@ export function analyzeCodeLogs(
       )
         assign(ast.left.name, value, env);
       else {
+        if (receiver?.elements && key === "length") {
+          if (uncertainDescriptors(receiver))
+            recordExceptionSnapshot(env, true);
+          const primitive =
+            !value.heapIds?.length &&
+            !value.properties &&
+            !value.elements &&
+            !value.functions?.length &&
+            !value.console &&
+            (value.data.constant !== undefined ||
+              value.definedness === "undefined");
+          const length = primitive ? Number(value.data.constant) : undefined;
+          if (length !== undefined) {
+            if (!Number.isInteger(length) || length < 0 || length > 4294967295)
+              throw new StaticAbrupt([
+                captureCompletion(unknown(), env, "throw"),
+              ]);
+            value = literal(length);
+            receiver = mutateOwnProperties(receiver, env, (array) => {
+              for (const name of array.properties!.keys())
+                if (
+                  /^(?:0|[1-9]\d*)$/.test(name) &&
+                  Number(name) < 4294967295 &&
+                  Number(name) >= length
+                )
+                  array.properties!.delete(name);
+              array.propertyOrder = array.propertyOrder?.filter(
+                (name) =>
+                  !/^(?:0|[1-9]\d*)$/.test(name) ||
+                  Number(name) >= 4294967295 ||
+                  Number(name) < length,
+              );
+              array.elements = array.elements!.slice(0, length);
+              while (array.elements.length < Math.min(length, 128))
+                array.elements.push(literal(undefined));
+              if (length > 128 || array.unknownWrites?.length) {
+                note("code_log_array_length_unresolved");
+                array.arrayExtentUncertain = true;
+              }
+            });
+          } else {
+            note("code_log_array_length_unresolved");
+            value = unknown([value]);
+          }
+        }
         const setter =
           key === undefined ? undefined : receiver?.accessors?.get(key)?.set;
         if (setter?.length && receiver)
@@ -2679,12 +2947,37 @@ export function analyzeCodeLogs(
           key !== undefined &&
           ordinaryWritePossible(receiver, key)
         ) {
+          const growLength = (array: Value, weak: boolean): void => {
+            if (
+              !array.elements ||
+              !array.properties ||
+              !/^(?:0|[1-9]\d*)$/.test(key) ||
+              Number(key) >= 4294967295
+            )
+              return;
+            const prior = array.properties.get("length") ?? unknown();
+            const next =
+              typeof prior.data.constant === "number"
+                ? literal(Math.max(prior.data.constant, Number(key) + 1))
+                : { ...unknown([prior]), truthiness: true };
+            array.properties.set(
+              "length",
+              weak || uncertainDescriptors(array)
+                ? joinValue([prior, next])
+                : next,
+            );
+          };
+          growLength(receiver, (receiver.heapIds?.length ?? 0) > 1);
           const previous = receiver.properties.get(key);
           receiver.heapRevision = (receiver.heapRevision ?? 0) + 1;
           markHeapWrite(receiver, env);
           receiver.properties.set(
             key,
-            (receiver.heapIds?.length ?? 0) > 1 && previous
+            ((receiver.heapIds?.length ?? 0) > 1 ||
+              (key === "length" &&
+                receiver.elements &&
+                uncertainDescriptors(receiver))) &&
+              previous
               ? joinValue([previous, value])
               : value,
           );
@@ -2724,13 +3017,20 @@ export function analyzeCodeLogs(
               alias.heapIds?.some((id) => receiver!.heapIds?.includes(id)) &&
               ordinaryWritePossible(alias, key)
             ) {
+              growLength(
+                alias,
+                alias.heapIds?.length !== 1 || receiver.heapIds?.length !== 1,
+              );
               const prior = alias.properties?.get(key);
               if (alias.properties)
                 alias.properties.set(
                   key,
                   prior &&
                     (alias.heapIds?.length !== 1 ||
-                      receiver.heapIds?.length !== 1)
+                      receiver.heapIds?.length !== 1 ||
+                      (key === "length" &&
+                        alias.elements &&
+                        uncertainDescriptors(alias)))
                     ? joinValue([prior, value])
                     : value,
                 );
@@ -2787,6 +3087,8 @@ export function analyzeCodeLogs(
               keyData,
             ]);
           addUnknownWrites(receiver, writes);
+          if (key === undefined && receiver.elements)
+            receiver.properties?.set("length", unknown());
           const pending = env.flatMap((scope) => [...scope.values()]),
             seen = new Set<Value>();
           while (pending.length && seen.size < 512) {
@@ -2822,7 +3124,7 @@ export function analyzeCodeLogs(
         }
       }
       recordExceptionSnapshot(env);
-      return value;
+      return assignmentResult;
     }
     if (
       (ast.type === "CallExpression" || ast.type === "NewExpression") &&
@@ -2847,8 +3149,7 @@ export function analyzeCodeLogs(
           note("code_log_prototype_effect_unresolved");
       }
       const callee = expr(ast.callee, env, depth + 1);
-      if (ast.optional === true && definitelyNullish(callee))
-        throw optionalShortCircuit;
+      if (ast.optional === true) optionalChainCheck(callee, env);
       const args: Value[] = [];
       let unknownStart: number | undefined;
       const uncertain: Value[] = [];
@@ -3548,7 +3849,7 @@ export function analyzeCodeLogs(
           item.type === "SwitchStatement" &&
           Array.isArray(item.cases)
         ) {
-          expr(item.discriminant, env);
+          const discriminant = expr(item.discriminant, env);
           const local = new Map<string, Value>();
           const cases = item.cases.filter(object);
           declarations(
@@ -3560,31 +3861,85 @@ export function analyzeCodeLogs(
             [...env, local],
           );
           env.push(local);
-          const paths = [clone(env)];
-          for (let start = 0; start < cases.length && steps <= 4096; start++) {
-            const path = clone(env);
-            for (const branch of cases.slice(start)) {
-              expr(branch.test, path);
-              if (Array.isArray(branch.consequent)) {
-                const branchCompletions: AbruptCompletion[] = [];
-                const stop = walk(
-                  branch.consequent,
-                  path,
-                  depth + 1,
-                  branchCompletions,
-                );
-                for (const completion of branchCompletions) {
-                  completion.env.splice(env.length);
-                  if (completion.kind === "break") paths.push(completion.env);
-                  else appendCompletion(returns, completion);
-                }
-                if (stop) break;
+          // Selection carries test effects along the unmatched path. Once
+          // selected, fallthrough executes bodies without evaluating tests.
+          const selected: { start: number; env: Env }[] = [];
+          const paths: Env[] = [];
+          const stops: Exclude<ReturnType<typeof walk>, undefined>[] = [];
+          const comparable = (value: Value): boolean =>
+            !value.heapIds?.length &&
+            !value.functions?.length &&
+            !value.console &&
+            !value.properties &&
+            !value.elements &&
+            (value.data.constant !== undefined ||
+              value.definedness === "undefined");
+          let unmatched: Env | undefined = clone(env);
+          let defaultIndex = -1;
+          for (let index = 0; index < cases.length && unmatched; index++) {
+            const branch = cases[index]!;
+            if (!object(branch.test)) {
+              defaultIndex = index;
+              continue;
+            }
+            if (!budget()) break;
+            const tested = attemptValue(() => expr(branch.test, unmatched!));
+            if ("abrupt" in tested) {
+              stops.push("throw");
+              for (const completion of tested.abrupt.completions) {
+                completion.env.splice(env.length - 1);
+                appendCompletion(returns, completion);
+                stops.push(completion.kind);
+              }
+              unmatched = undefined;
+              break;
+            }
+            const equal =
+              comparable(discriminant) && comparable(tested.value)
+                ? discriminant.data.constant === tested.value.data.constant
+                : undefined;
+            if (equal !== false)
+              selected.push({ start: index, env: clone(unmatched) });
+            if (equal === true) unmatched = undefined;
+          }
+          if (unmatched) {
+            if (defaultIndex >= 0)
+              selected.push({ start: defaultIndex, env: unmatched });
+            else paths.push(unmatched);
+          }
+          for (const selection of selected) {
+            const path = selection.env;
+            let stopped = false;
+            for (const branch of cases.slice(selection.start)) {
+              if (!Array.isArray(branch.consequent)) continue;
+              const branchCompletions: AbruptCompletion[] = [];
+              const stop = walk(
+                branch.consequent,
+                path,
+                depth + 1,
+                branchCompletions,
+              );
+              for (const completion of branchCompletions) {
+                completion.env.splice(env.length - 1);
+                if (completion.kind === "break") paths.push(completion.env);
+                else appendCompletion(returns, completion);
+              }
+              if (stop) {
+                stopped = true;
+                stops.push(stop);
+                break;
               }
             }
-            paths.push(path);
+            if (!stopped) paths.push(path);
           }
-          merge(env, paths);
+          if (paths.length) merge(env, paths);
           env.pop();
+          if (!paths.length && stops.length)
+            return stops.every((stop) => stop === stops[0])
+              ? stops[0] === "break"
+                ? undefined
+                : stops[0]
+              : "abrupt";
           note("code_log_call_unresolved");
         } else if (
           item.type === "BreakStatement" ||
