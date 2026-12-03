@@ -68,6 +68,7 @@ class HttpFailure extends Error {
     readonly status: number,
     readonly code?: string,
     readonly retryAfterMs = 0,
+    readonly attemptTerminal = false,
   ) {
     super("Worker API rejected request");
   }
@@ -93,6 +94,7 @@ function terminalAttemptFailure(error: unknown): boolean {
   return (
     error instanceof HttpFailure &&
     [404, 409, 410].includes(error.status) &&
+    (error.code !== "TASK_NOT_RUNNABLE" || error.attemptTerminal) &&
     [
       "TASK_ATTEMPT_NOT_FOUND",
       "TASK_CANCELLED",
@@ -199,6 +201,7 @@ export function createSqsHandler(options: AdapterOptions) {
           response.status,
           code,
           retryAfterMs(response.headers.get("Retry-After")),
+          response.headers.get("X-Attempt-Terminal") === "true",
         );
       }
       return response;

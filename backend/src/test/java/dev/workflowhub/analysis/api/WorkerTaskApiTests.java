@@ -133,6 +133,7 @@ class WorkerTaskApiTests {
     // 이미 running인 시도에 GET /file 재호출 -> 409 TASK_IN_PROGRESS
     mvc.perform(get(base + "/file").header("Authorization", "Bearer " + PRIMARY_TOKEN))
         .andExpect(status().isConflict())
+        .andExpect(header().doesNotExist("X-Attempt-Terminal"))
         .andExpect(jsonPath("$.code").value("TASK_IN_PROGRESS"));
 
     // POST /heartbeat -> 200 OK
@@ -199,6 +200,7 @@ class WorkerTaskApiTests {
 
     mvc.perform(get(base + "/file").header("Authorization", "Bearer " + PRIMARY_TOKEN))
         .andExpect(status().isConflict())
+        .andExpect(header().string("X-Attempt-Terminal", "true"))
         .andExpect(jsonPath("$.code").value("TASK_NOT_RUNNABLE"));
 
     // 동일 Idempotency-Key 재전송 -> 200 OK (멱등)

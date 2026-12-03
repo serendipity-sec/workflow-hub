@@ -274,9 +274,22 @@ test("a completed duplicate scan message is acknowledged", async () => {
   const handler = createSqsHandler({
     ...options,
     fetch: async () =>
-      Response.json({ code: "TASK_NOT_RUNNABLE" }, { status: 409 }),
+      Response.json(
+        { code: "TASK_NOT_RUNNABLE" },
+        { status: 409, headers: { "X-Attempt-Terminal": "true" } },
+      ),
   });
   assert.deepEqual(await handler(event(), context), { batchItemFailures: [] });
+});
+test("a legacy backend's ambiguous non-runnable response stays retryable", async () => {
+  const handler = createSqsHandler({
+    ...options,
+    fetch: async () =>
+      Response.json({ code: "TASK_NOT_RUNNABLE" }, { status: 409 }),
+  });
+  assert.deepEqual(await handler(event(), context), {
+    batchItemFailures: [{ itemIdentifier: "record-1" }],
+  });
 });
 test("analysis timeout submits timed_out while lease remains active", async () => {
   let result;
