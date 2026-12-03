@@ -119,10 +119,12 @@ function literalCredential(context: Context, field: ScalarField): boolean {
  * candidates are left as they are.
  */
 function trimEmailCandidate(value: string): string {
+  // "../assets/logo@2x.png." is a path, not prose around an address: validate
+  // it unchanged.
+  const atInValue = value.lastIndexOf("@");
+  if (atInValue < 0 || /[/\\]/.test(value.slice(0, atInValue))) return value;
   const trimmed = value.replace(/[.-]+$/, "");
   const at = trimmed.lastIndexOf("@");
-  // "../assets/logo@2x.png" is a path, not prose around an address.
-  if (at < 0 || /[/\\]/.test(trimmed.slice(0, at))) return trimmed;
   const local = trimmed
     .slice(0, at)
     .split(/\.{2,}/)

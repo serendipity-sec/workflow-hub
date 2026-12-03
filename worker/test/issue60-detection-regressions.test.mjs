@@ -38,7 +38,13 @@ const piiCodes = (text) => {
 };
 
 test("F4: relative asset paths with @ are not turned into emails", () => {
-  for (const text of ['src="../assets/logo@2x.png"', "./icons/menu@3x.png"]) {
+  for (const text of [
+    'src="../assets/logo@2x.png"',
+    "./icons/menu@3x.png",
+    // A trailing sentence dot must not turn a path into a valid address.
+    "assets/logo@2x.png.",
+    "See ../assets/logo@2x.png.",
+  ]) {
     assert.equal(piiCodes(text).includes("email_candidate"), false, text);
   }
 });
@@ -187,7 +193,14 @@ test("F6: ordinary module attribute calls still resolve", async () => {
 });
 
 test("F7: optional chaining on $env keeps the credential origin past the size limit", () => {
-  for (const access of ["?.API_KEY", '?.["API_KEY"]', ".API_KEY"]) {
+  for (const [access, path] of [
+    ["?.API_KEY", "/env/API_KEY"],
+    ['?.["API_KEY"]', "/env/API_KEY"],
+    [".API_KEY", "/env/API_KEY"],
+    // Reserved words are valid property names after `.` and `?.`.
+    ["?.default", "/env/default"],
+    [".default", "/env/default"],
+  ]) {
     // The long comment pushes the source past the size limit, so only the token
     // observer sees it.
     const jsCode = `return [{ json: { x: String($env${access}) } }];\n// ${"x".repeat(70 * 1024)}\n`;
@@ -199,8 +212,7 @@ test("F7: optional chaining on $env keeps the credential origin past the size li
     const value = buildValueFlow(ctx).output(key, "/x");
     assert.ok(
       value.origins.some(
-        (origin) =>
-          origin.kind === "credential" && origin.fieldPath === "/env/API_KEY",
+        (origin) => origin.kind === "credential" && origin.fieldPath === path,
       ),
       access,
     );
