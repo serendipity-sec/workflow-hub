@@ -9,6 +9,7 @@ import type {
 } from "../contracts/static-contract.js";
 import type { AbstractValue, ValueFlow } from "../workflow/value-flow.js";
 import { isExternalValue } from "../workflow/value-flow.js";
+import { localOrPrivateHost } from "./local-destination.js";
 
 const base = "n8n-nodes-base.";
 const external = isExternalValue;
@@ -350,12 +351,7 @@ function mappedHttp(context: Context, flow: ValueFlow): RuleResult {
       : match
         ? URL.parse(match[0])
         : null;
-    if (
-      url &&
-      /^(?:localhost|127(?:\.\d+){3}|10(?:\.\d+){3}|192\.168(?:\.\d+){2}|169\.254(?:\.\d+){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d+){2}|\[::1\])$/i.test(
-        url.hostname,
-      )
-    )
+    if (url && localOrPrivateHost(url.hostname))
       scope.finding(
         "http_local_or_private_destination_candidate",
         "/url",

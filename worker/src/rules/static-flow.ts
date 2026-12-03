@@ -11,6 +11,7 @@ import type {
 import { locationFor, stableId } from "../contracts/static-contract.js";
 import { inspectJavaScript } from "./static-settings.js";
 import { isStructuredPostgres } from "./definition-risks.js";
+import { localOrPrivateHost } from "./local-destination.js";
 import {
   buildValueFlow,
   isStaticIntervalWait,
@@ -938,34 +939,6 @@ function fixedDestination(value: string): URL | undefined {
   return match && URL.canParse(match[1]!) ? new URL(match[1]!) : undefined;
 }
 
-function nonpublicLiteral(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/\.$/, "");
-  if (host === "localhost" || host.endsWith(".localhost")) return true;
-  const v4 = (parts: number[]): boolean => {
-    const [a, b] = parts;
-    return (
-      a === 0 ||
-      a === 10 ||
-      a === 127 ||
-      (a === 100 && b! >= 64 && b! <= 127) ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b! >= 16 && b! <= 31) ||
-      (a === 192 && b === 168)
-    );
-  };
-  if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) return v4(host.split(".").map(Number));
-  if (host === "[::]" || host === "[::1]") return true;
-  if (/^\[f[cd][0-9a-f]{2}:/.test(host) || /^\[fe[89ab][0-9a-f]:/.test(host))
-    return true;
-  const mapped = /^\[::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})\]$/.exec(host);
-  if (mapped) {
-    const high = parseInt(mapped[1]!, 16),
-      low = parseInt(mapped[2]!, 16);
-    return v4([high >>> 8, high & 255, low >>> 8, low & 255]);
-  }
-  return false;
-}
-
 function outboundBody(result: RuleResult, node: NormalizedNode): void {
   const parameters = node.parameters;
   if (
@@ -1119,7 +1092,7 @@ function httpRules(
             outboundBody(result, node);
           } else if (
             (dynamic && !literalUrl) ||
-            (literalUrl && nonpublicLiteral(literalUrl.hostname))
+            (literalUrl && localOrPrivateHost(literalUrl.hostname))
           ) {
             const added = finding(
               result,

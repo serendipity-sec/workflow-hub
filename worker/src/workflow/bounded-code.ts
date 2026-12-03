@@ -272,13 +272,22 @@ export function observeInvalidCode(
       tokens[index + 1]?.type.label !== ":" &&
       ![".", "?."].includes(tokens[index - 1]?.type.label ?? "") &&
       ([".", "["].includes(tokens[index + 1]?.type.label ?? "") ||
+        (tokens[index + 1]?.type.label === "?." &&
+          ["name", "["].includes(tokens[index + 2]?.type.label ?? "")) ||
         ["=", "return", "=>"].includes(tokens[index - 1]?.type.label ?? ""))
     ) {
       let ast: Ast = { type: "Identifier", name: token.value };
       let cursor = index + 1;
       for (let depth = 0; depth < 32; depth++) {
+        // `?.` reads the same property as `.` when the object exists, which is
+        // the case these facts describe; `?.[` is an optional computed access.
         if (
-          tokens[cursor]?.type.label === "." &&
+          tokens[cursor]?.type.label === "?." &&
+          tokens[cursor + 1]?.type.label === "["
+        )
+          cursor++;
+        if (
+          [".", "?."].includes(tokens[cursor]?.type.label ?? "") &&
           tokens[cursor + 1]?.type.label === "name"
         ) {
           ast = {
