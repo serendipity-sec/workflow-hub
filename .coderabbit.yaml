@@ -4,8 +4,7 @@ language: ko-KR
 tone_instructions: '한국어로 간결하게 리뷰한다. 버그, 보안, 인가 누락, 계약 불일치를 우선하고 취향 차이는 지적하지 않는다.'
 reviews:
   profile: chill
-  auto_approvals:
-    enabled: true
+  request_changes_workflow: false
   high_level_summary: true
   poem: false
   review_status: true
