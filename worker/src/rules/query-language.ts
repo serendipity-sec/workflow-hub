@@ -81,6 +81,21 @@ function normalizeUrlLiterals(source: ParameterTemplate): ParameterTemplate {
   return { ...source, text, holes };
 }
 
+function isVisualizationEndpoint(raw: string): boolean {
+  try {
+    const endpoint = new URL(raw);
+    return (
+      endpoint.protocol === "https:" &&
+      endpoint.hostname === "docs.google.com" &&
+      /^\/(?:a\/[^/]+\/)?spreadsheets\/d\/[^/]+\/gviz\/tq\/?$/.test(
+        endpoint.pathname,
+      )
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** Google Visualization 0.7 is not SQL; URL encoding is transport, not a guard. */
 export function analyzeQueryLanguage(
   context: Context,
@@ -219,7 +234,12 @@ export function analyzeQueryLanguage(
         queryView.slice(hole.end);
     const queryStart = queryView.indexOf("?");
     const fragment = queryView.indexOf("#");
-    let urlQueryUnresolved = false;
+    const firstHole = urlTemplate.holes[0];
+    let urlQueryUnresolved =
+      firstHole !== undefined &&
+      (queryStart < 0 || firstHole.offset < queryStart) &&
+      (fragment < 0 || firstHole.offset < fragment) &&
+      isVisualizationEndpoint(urlTemplate.text.slice(0, firstHole.offset));
     const queryText = queryView.slice(
       queryStart < 0 ? queryView.length : queryStart,
       fragment < 0 ? undefined : fragment,
@@ -356,18 +376,7 @@ export function analyzeQueryLanguage(
         "N8N_DYNAMIC" +
         endpointText.slice(hole.end);
     }
-    let endpoint: URL | undefined;
-    try {
-      endpoint = new URL(endpointText);
-    } catch {
-      /* Dynamic endpoint remains unresolved. */
-    }
-    const fixedEndpoint =
-      endpoint?.protocol === "https:" &&
-      endpoint.hostname === "docs.google.com" &&
-      /^\/(?:a\/[^/]+\/)?spreadsheets\/d\/[^/]+\/gviz\/tq\/?$/.test(
-        endpoint.pathname,
-      );
+    const fixedEndpoint = isVisualizationEndpoint(endpointText);
     if (!sendKnown || (sendValue !== false && !modeKnown))
       diag("query_language_query_activation_unresolved");
     if (dynamicJson) diag("query_language_json_mapping_unresolved");

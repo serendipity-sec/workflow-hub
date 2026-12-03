@@ -5,6 +5,19 @@ import { createContext } from "../dist/workflow/static-context.js";
 import { analyzeQueryLanguage } from "../dist/rules/query-language.js";
 import { ruleResultSchema } from "../dist/contracts/static-contract.js";
 const fixed = "https://docs.google.com/spreadsheets/d/synthetic/gviz/tq";
+test("an unresolved Visualization URL suffix can introduce a query outside the fragment", () => {
+  const suffix = "{{ $json.suffix }}";
+  const result = inspect("unused", "=" + fixed + suffix, 4.2, []);
+  assert.deepEqual(result.findings, []);
+  assert.ok(result.coverage.some(({ status }) => status === "partial"));
+  assert.ok(
+    result.diagnostics.some(
+      ({ code }) => code === "query_language_context_unresolved",
+    ),
+  );
+  const fragment = inspect("unused", "=" + fixed + "#local" + suffix, 4.2, []);
+  assert.equal(fragment.coverage[0].status, "not_applicable");
+});
 test("a defined query delimiter differs from encoded data and unresolved expressions", () => {
   const url = (separator) =>
     "=" + fixed + "?tq" + separator + "{{ $json.body.query }}";

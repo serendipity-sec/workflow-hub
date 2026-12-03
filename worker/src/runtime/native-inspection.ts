@@ -72,7 +72,8 @@ export function nativeSourceAnnotations(
       if (!match || !isObject(group) || !Array.isArray(group.assignments))
         continue;
       const assignments = group.assignments;
-      const entry = assignments[Number(match[1])];
+      const assignmentIndex = Number(match[1]);
+      const entry = assignments[assignmentIndex];
       if (
         !isObject(entry) ||
         entry.type !== "string" ||
@@ -86,13 +87,18 @@ export function nativeSourceAnnotations(
       const path = setFieldPath(entry.name, dotNotation);
       if (!path) continue;
       const order = setAssignmentOrder(assignments);
-      const position = order?.indexOf(Number(match[1])) ?? -1;
+      const position = order?.indexOf(assignmentIndex) ?? -1;
       if (
         !order ||
         position < 0 ||
         order.slice(position + 1).some((index) => {
           const later = assignments[index];
           if (!isObject(later) || typeof later.name !== "string") return true;
+          if (
+            later.type === "binary" ||
+            node.parameters.includeOtherFields === true
+          )
+            return false;
           const next = setFieldPath(later.name, dotNotation);
           return !next || pathPrefix(path, next) || pathPrefix(next, path);
         })
@@ -101,7 +107,8 @@ export function nativeSourceAnnotations(
       const fieldPath = fieldPathPointer(path);
       if (
         !annotations.some(
-          (a) => a.nodeKey === node.key && a.fieldPath === fieldPath,
+          (a) =>
+            a.nodeKey === node.key && a.setAssignmentIndex === assignmentIndex,
         )
       )
         annotations.push({
@@ -109,6 +116,7 @@ export function nativeSourceAnnotations(
           fieldPath,
           sensitivity: "pii_candidate",
           provenance: "detector",
+          setAssignmentIndex: assignmentIndex,
         });
     }
   return annotations;

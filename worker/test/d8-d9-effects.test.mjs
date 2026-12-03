@@ -847,10 +847,13 @@ test("E04/E05 idempotency requires scoped server contract; changing and constant
   );
 });
 test("idempotency checks the effective legacy header and leaves a multi-value header unresolved", () => {
-  for (const [typeVersion, secondName, expected] of [
-    [4.2, "Idempotency-Key", true],
-    [4.2, "idempotency-key", false],
-    [4.3, "Idempotency-Key", false],
+  for (const [typeVersion, secondName, lowercaseHeaders, expected] of [
+    [4.2, "Idempotency-Key", undefined, true],
+    [4.2, "idempotency-key", undefined, true],
+    [4.2, "idempotency-key", true, true],
+    [4.2, "idempotency-key", false, false],
+    [4.2, "idempotency-key", "={{ $json.option }}", false],
+    [4.3, "Idempotency-Key", undefined, false],
   ]) {
     const c = make([
       node(
@@ -860,6 +863,7 @@ test("idempotency checks the effective legacy header and leaves a multi-value he
           url: "https://example.test",
           method: "POST",
           sendHeaders: true,
+          options: { lowercaseHeaders },
           headerParameters: {
             parameters: [
               { name: "Idempotency-Key", value: "shared-key" },

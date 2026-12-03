@@ -275,6 +275,8 @@ describe(
     "switch_options_unresolved",
     "subworkflow_argument_and_return_flow_unresolved",
     "subworkflow_binding_value_changed",
+    "set_literal_key_resolution_unverified",
+    "set_binary_json_assignment_unverified",
     "trigger_input_connection_unresolved",
     "service_output_port_unresolved",
   ],

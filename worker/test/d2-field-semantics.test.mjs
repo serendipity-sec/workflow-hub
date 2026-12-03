@@ -502,3 +502,115 @@ test("Set selected fields handle a dot inside bracket quotes and project string 
     }
   }
 });
+
+test("Set respects an inherited literal key and keeps its detector evidence when the target is ambiguous", () => {
+  const name = "profile[1e2]";
+  for (const shape of ["present", "absent", "unknown"]) {
+    const input =
+      shape === "unknown"
+        ? { type: "n8n-nodes-base.webhook", typeVersion: 2.1, parameters: {} }
+        : {
+            type: "n8n-nodes-base.set",
+            typeVersion: 3.4,
+            parameters: {
+              options: { dotNotation: false },
+              assignments: {
+                assignments:
+                  shape === "present"
+                    ? [{ name, value: "public", type: "string" }]
+                    : [],
+              },
+            },
+          };
+    const c = createContext(
+      Buffer.from(
+        JSON.stringify({
+          nodes: [
+            { id: "input", name: "Input", ...input },
+            {
+              id: "set",
+              name: "Set",
+              type: "n8n-nodes-base.set",
+              typeVersion: 3.4,
+              parameters: {
+                includeOtherFields: true,
+                assignments: {
+                  assignments: [{ name, value: "John Smith", type: "string" }],
+                },
+              },
+            },
+          ],
+          connections: {
+            Input: { main: [[{ node: "Set", type: "main", index: 0 }]] },
+          },
+        }),
+      ),
+    );
+    const key = c.nodeByName.get("Set").key;
+    const f = c.fields.find(
+      (entry) =>
+        entry.kind === "value" &&
+        entry.location.nodeKey === key &&
+        entry.pointer.endsWith("/assignments/0/value"),
+    );
+    const annotations = nativeSourceAnnotations(c, result(f, candidate));
+    const flow = buildValueFlow(c, { sourceAnnotations: annotations });
+    const literal = flow.output(key, "/" + name);
+    const nested = flow.output(key, "/profile/1e2");
+    assert.equal(
+      literal.sensitivityClasses.includes("pii_candidate"),
+      shape !== "absent",
+    );
+    assert.equal(
+      nested.sensitivityClasses.includes("pii_candidate"),
+      shape !== "present",
+    );
+    if (shape === "unknown") {
+      assert.equal(literal.status, "partial");
+      assert.ok(
+        nested.diagnosticCodes.includes(
+          "set_literal_key_resolution_unverified",
+        ),
+      );
+    }
+  }
+});
+
+test("an uncertain binary assignment retains the string detector candidate", () => {
+  const c = createContext(
+    Buffer.from(
+      JSON.stringify({
+        nodes: [
+          {
+            id: "n",
+            name: "Set",
+            type: "n8n-nodes-base.set",
+            typeVersion: 3.4,
+            parameters: {
+              assignments: {
+                assignments: [
+                  { name: "label", type: "string", value: "John Smith" },
+                  { name: "label", type: "binary", value: "attachment" },
+                ],
+              },
+            },
+          },
+        ],
+        connections: {},
+      }),
+    ),
+  );
+  const annotations = nativeSourceAnnotations(
+    c,
+    result(field(c, "/assignments/0/value"), candidate),
+  );
+  const value = buildValueFlow(c, { sourceAnnotations: annotations }).output(
+    c.nodes[0].key,
+    "/label",
+  );
+  assert.equal(value.status, "partial");
+  assert.ok(value.sensitivityClasses.includes("pii_candidate"));
+  assert.ok(
+    value.diagnosticCodes.includes("set_binary_json_assignment_unverified"),
+  );
+});

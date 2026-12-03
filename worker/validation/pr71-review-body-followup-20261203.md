@@ -99,3 +99,7 @@
 서비스 전역 자격 증명과 최초 배포에서 소비자가 멈췄을 때의 복구 한계는 기존 배포 계약에 해당한다. [배포 안내](../deploy/README.md)
 
 Codex 후속 리뷰에서 확인한 다섯 지적도 반영했다. 결과 제출의 429는 같은 본문과 키로 한 번 더 시도하며, 임대와 실행 시간 안에 들어오는 `Retry-After`만 적용한다. CloudFormation에 새 토큰 버전 ID를 전달해 Lambda의 동적 참조를 갱신할 수 있다. 일반 Postgres 템플릿 스캔은 닫는 구분자가 더 없으면 그 자리에서 종료한다. HTTP Request 4.2 이하의 중복 키는 마지막 값으로 판단하고 4.3 이상의 쿼리 값은 모두 고려한다. 여러 값이 가능한 멱등성 헤더는 부분으로 기록한다. [Lambda 배포 및 회전](../deploy/README.md) · [HTTP 키 처리 코드](https://github.com/n8n-io/n8n/blob/86dff76e10efba250a4d3e57760e4eb5d2bbea25/packages/nodes-base/nodes/HttpRequest/GenericFunctions.ts#L348-L361)
+
+## 후속 자동 리뷰 공개 커밋 b7f2f2c
+
+토큰 교체 시 이전 설정으로 시작한 호출이 종료될 때까지 두 토큰을 함께 유지한다. HTTP 헤더는 원래 이름별로 축약한 다음 소문자 옵션에 맞춰 적용 값을 판단한다. Google Visualization 경로 직후의 미해석 표현식이 쿼리를 열 수 있으면 부분 검증으로 표시한다. Set 분석은 원래 할당에 개인정보 후보를 연결한다. JSON을 덮어쓸 수 있는 바이너리 할당은 이전 문자열 후보를 유지한다. 기존 리터럴 키와 중첩 경로 중 어느 쪽에 쓸지 확인할 수 없으면 부분 분석으로 표시한다. [Lambda 갱신 중 실행 동작](https://docs.aws.amazon.com/lambda/latest/dg/functions-states.html) · [HTTP Request 헤더 적용](https://github.com/n8n-io/n8n/blob/86dff76e10efba250a4d3e57760e4eb5d2bbea25/packages/nodes-base/nodes/HttpRequest/V3/HttpRequestV3.node.ts#L485) · [Set 바이너리 할당](https://github.com/n8n-io/n8n/blob/86dff76e10efba250a4d3e57760e4eb5d2bbea25/packages/nodes-base/nodes/Set/v2/helpers/utils.ts#L269)

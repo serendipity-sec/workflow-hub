@@ -117,6 +117,7 @@ export interface SourceAnnotation {
   fieldPath: string;
   sensitivity: "secret_candidate" | "pii_candidate" | "public_literal";
   provenance: "operator" | "schema" | "detector";
+  setAssignmentIndex?: number;
 }
 export interface InputBindingState {
   revision(): number;
@@ -1409,7 +1410,10 @@ class ValueFlowAnalyzer implements ValueFlow {
     const annotations = (this.options.sourceAnnotations ?? [])
       .slice(0, valueFlowLimits.annotations)
       .filter(
-        (item) => item.nodeKey === node.key && safeParts(parts(item.fieldPath)),
+        (item) =>
+          item.nodeKey === node.key &&
+          item.setAssignmentIndex === undefined &&
+          safeParts(parts(item.fieldPath)),
       );
     const exactMatches = annotations.filter(
       (item) => pointer(parts(item.fieldPath)) === fieldPath,
@@ -3206,6 +3210,7 @@ class ValueFlowAnalyzer implements ValueFlow {
           (annotation) =>
             annotation.nodeKey === nodeKey &&
             annotation.provenance === "detector" &&
+            annotation.setAssignmentIndex === undefined &&
             annotation.sensitivity !== "public_literal" &&
             safeParts(parts(annotation.fieldPath)) &&
             (pointer(parts(annotation.fieldPath)) === fieldPath ||
@@ -3787,12 +3792,12 @@ class ValueFlowAnalyzer implements ValueFlow {
       return this.unknown(node.key, "set_include_unresolved");
     const nameParts = (name: string): string[] | undefined =>
       setFieldPath(name, options.dotNotation);
-    const inherited = (): AbstractValue => {
+    const inherited = (selection = path): AbstractValue => {
       if (include === "none")
-        return path.length
+        return selection.length
           ? empty(node.key, undefined, true)
           : this.literal(node.key, {});
-      if (include === "all") return this.input(node.key, path, depth + 1);
+      if (include === "all") return this.input(node.key, selection, depth + 1);
       const configured =
         include === "selected"
           ? parameters.includeFields
@@ -3825,19 +3830,19 @@ class ValueFlowAnalyzer implements ValueFlow {
           fields: Object.fromEntries(fields),
           fieldsComplete: true,
         };
-        return this.project(value, path, node.key, depth + 1);
+        return this.project(value, selection, node.key, depth + 1);
       }
-      if (!path.length)
+      if (!selection.length)
         return this.unknown(node.key, "set_exclusion_whole_object_partial", [
-          this.input(node.key, path, depth + 1),
+          this.input(node.key, selection, depth + 1),
         ]);
       const matched = listed.some(
         (entry) =>
-          pointer(path) === pointer(entry!) ||
-          pointer(path).startsWith(pointer(entry!) + "/"),
+          pointer(selection) === pointer(entry!) ||
+          pointer(selection).startsWith(pointer(entry!) + "/"),
       );
       return !matched
-        ? this.input(node.key, path, depth + 1)
+        ? this.input(node.key, selection, depth + 1)
         : empty(node.key, undefined, true);
     };
     if (node.typeVersion >= 3 && parameters.mode === "raw") {
@@ -3922,13 +3927,17 @@ class ValueFlowAnalyzer implements ValueFlow {
         ...this.unknown(node.key, "flow_field_limit", [inherited()]),
         presence: "unknown",
       };
-    const resolvedAssignments: { path: string; value: AbstractValue }[] = [];
-    for (const assignment of assignments) {
-      const target =
-        typeof assignment.name === "string"
-          ? nameParts(assignment.name)
-          : undefined;
-      if (!target || !safeParts(target))
+    const resolvedAssignments: {
+      name: string;
+      path: string;
+      binary: boolean;
+      value: AbstractValue;
+    }[] = [];
+    for (const [index, assignment] of assignments.entries()) {
+      const name =
+        typeof assignment.name === "string" ? assignment.name : undefined;
+      const target = name === undefined ? undefined : nameParts(name);
+      if (name === undefined || !target || !safeParts(target))
         return this.unknown(node.key, "set_dynamic_field_unresolved", [
           inherited(),
           this.input(node.key, [], depth + 1),
@@ -3955,12 +3964,30 @@ class ValueFlowAnalyzer implements ValueFlow {
         { fieldName: target.at(-1) },
         depth + 1,
       );
-      if (assignment.type === "binary")
-        value = this.unknown(
-          node.key,
-          "set_binary_json_assignment_unverified",
-          [value, this.input(node.key, [], depth + 1)],
-        );
+      if (
+        assignment.type === "string" &&
+        this.options.sourceAnnotations?.some(
+          (annotation) =>
+            annotation.nodeKey === node.key &&
+            annotation.setAssignmentIndex === index &&
+            annotation.provenance === "detector" &&
+            annotation.sensitivity === "pii_candidate",
+        )
+      ) {
+        const classes = unique<Sensitivity>([
+          ...value.sensitivityClasses,
+          "pii_candidate",
+        ]).sort((a, b) => severity(b) - severity(a));
+        value = {
+          ...value,
+          sensitivity: classes[0]!,
+          sensitivityClasses: classes,
+          sensitivityBasis: unique([
+            ...value.sensitivityBasis,
+            "detector_literal_candidate",
+          ]),
+        };
+      }
       if (
         assignment.type === "number" &&
         node.typeVersion >= 3 &&
@@ -3988,14 +4015,64 @@ class ValueFlowAnalyzer implements ValueFlow {
             ...inferred.basis,
           ]),
         };
-      resolvedAssignments.push({ path: pointer(target), value });
+      resolvedAssignments.push({
+        name,
+        path: pointer(target),
+        binary: assignment.type === "binary",
+        value,
+      });
     }
     const order =
       node.typeVersion >= 3.3 ? setAssignmentOrder(assignments) : undefined;
     const mapped = new Map<string, AbstractValue>();
-    for (const { path: target, value } of order
+    for (const assignment of order
       ? order.map((index) => resolvedAssignments[index]!)
       : resolvedAssignments) {
+      let { path: target, value } = assignment;
+      const literalTarget = pointer([assignment.name]);
+      if (target !== literalTarget) {
+        const literal =
+          mapped.get(literalTarget) ??
+          (include === "all" || include === "none"
+            ? inherited([assignment.name])
+            : undefined);
+        if (literal?.presence === "present") target = literalTarget;
+        else if (literal?.presence !== "absent") {
+          const requested = pointer(path);
+          if (
+            !path.length ||
+            [target, literalTarget].some(
+              (candidate) =>
+                candidate === requested ||
+                candidate.startsWith(requested + "/") ||
+                requested.startsWith(candidate + "/"),
+            )
+          )
+            return this.unknown(
+              node.key,
+              "set_literal_key_resolution_unverified",
+              [inherited(), ...resolvedAssignments.map((entry) => entry.value)],
+            );
+        }
+      }
+      if (assignment.binary) {
+        const replaced = [...mapped].filter(
+          ([key]) =>
+            key === target ||
+            key.startsWith(target + "/") ||
+            target.startsWith(key + "/"),
+        );
+        value = this.unknown(
+          node.key,
+          "set_binary_json_assignment_unverified",
+          [
+            value,
+            this.input(node.key, [], depth + 1),
+            inherited(parts(target)),
+            ...replaced.map(([, prior]) => prior),
+          ],
+        );
+      }
       mapped.delete(target);
       mapped.set(target, value);
     }

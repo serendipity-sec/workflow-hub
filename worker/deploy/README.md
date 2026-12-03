@@ -41,7 +41,9 @@ BackendOrigin은 private IP 여부와 관계없이 HTTPS만 허용한다. 백엔
 
 ### 워커 토큰 교체
 
-먼저 백엔드가 새 토큰과 기존 토큰을 모두 받도록 설정한다. 새 토큰을 Secrets Manager에 저장하고 새 버전 ID를 `WorkerTokenSecretVersionId`로 넘겨 스택을 갱신한다. Lambda에서 합성 검사와 비교가 모두 수락되는 것을 확인한 뒤 기존 토큰을 폐기한다. 스택 갱신 전에는 같은 ARN의 새 값이 워커 환경에 반영되지 않는다. [CloudFormation 동적 참조](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/dynamic-references-secretsmanager.html)
+먼저 백엔드가 새 토큰과 기존 토큰을 모두 받도록 설정한다. 새 토큰을 Secrets Manager에 저장하고 새 버전 ID를 `WorkerTokenSecretVersionId`로 넘겨 스택을 갱신한다. 스택 갱신 전에는 같은 ARN의 새 값이 워커 환경에 반영되지 않는다. [CloudFormation 동적 참조](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/dynamic-references-secretsmanager.html)
+
+Lambda에서 새 설정의 합성 검사와 비교가 모두 수락되는지 확인한다. `LastUpdateStatus`가 `Successful`이 된 뒤 이전 설정의 실행 제한 시간만큼 두 토큰을 계속 허용한다. 이 템플릿 한도는 210초다. 이전 설정으로 실행을 시작한 호출이 종료될 시간을 준 뒤 기존 토큰을 폐기한다. [Lambda 갱신 중 실행 동작](https://docs.aws.amazon.com/lambda/latest/dg/functions-states.html)
 
 ## 활성화 순서
 

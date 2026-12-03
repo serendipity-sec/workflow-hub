@@ -397,7 +397,22 @@ export function analyzeExecutionEffects(
           const keyName = (
             policy?.idempotency?.headerName ?? "idempotency-key"
           ).toLowerCase();
-          const matchingHeaders: { name: string; value: unknown }[] = [];
+          const matchingHeaders = new Map<string, unknown[]>();
+          const legacyHeaderReduction = [3, 4, 4.1, 4.2].includes(
+            node.typeVersion,
+          );
+          const options = node.parameters.options;
+          const lowercase = isObject(options)
+            ? options.lowercaseHeaders
+            : undefined;
+          const normalizeNames =
+            lowercase === undefined
+              ? options === undefined || isObject(options)
+                ? true
+                : undefined
+              : typeof lowercase === "string" && lowercase.startsWith("=")
+                ? flow.resolve(node.key, lowercase).constant
+                : lowercase;
           let unknownHeaderName = false;
           for (const header of headers) {
             if (!isObject(header) || typeof header.name !== "string") {
@@ -408,24 +423,28 @@ export function analyzeExecutionEffects(
               ? flow.resolve(node.key, header.name).constant
               : header.name;
             if (typeof name !== "string") unknownHeaderName = true;
-            else if (name.toLowerCase() === keyName)
-              matchingHeaders.push({ name, value: header.value });
+            else if (name.toLowerCase() === keyName) {
+              const previous = matchingHeaders.get(name);
+              if (legacyHeaderReduction || !previous)
+                matchingHeaders.set(name, [header.value]);
+              else previous.push(header.value);
+            }
           }
-          const legacyHeaderReduction =
-            [3, 4, 4.1, 4.2].includes(node.typeVersion) &&
-            matchingHeaders.every(
-              ({ name }) => name === matchingHeaders[0]?.name,
-            );
-          const header =
+          // n8n reduces each raw key first, then lowercases the object in
+          // insertion order. Updating an existing raw key does not move it.
+          const activeValues =
             !unknownHeaderName &&
-            (matchingHeaders.length === 1 || legacyHeaderReduction)
-              ? matchingHeaders.at(-1)
+            (normalizeNames === true ||
+              (normalizeNames === false && matchingHeaders.size === 1))
+              ? [...matchingHeaders.values()].at(-1)
               : undefined;
-          if (isObject(header) && typeof header.value === "string") {
-            const key = flow.resolve(node.key, header.value);
+          const header =
+            activeValues?.length === 1 ? activeValues[0] : undefined;
+          if (typeof header === "string") {
+            const key = flow.resolve(node.key, header);
             if (key.constant !== undefined)
               scope.finding("idempotency_constant_key_collision_candidate");
-            else if (attemptVaryingKey(header.value))
+            else if (attemptVaryingKey(header))
               scope.finding("retry_idempotency_key_may_change_candidate");
             else if (
               policy?.idempotency &&
