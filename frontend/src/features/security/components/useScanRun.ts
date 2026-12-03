@@ -25,6 +25,9 @@ export function useScanRun(workflowId: string, versionId: string) {
   const [requesting, setRequesting] = useState(false);
   const [requestError, setRequestError] = useState('');
   const keys = useRef(createRequestKeyHolder(() => crypto.randomUUID()));
+  // Raised when a cancel answers, so a poll that was already on its way (and
+  // would still show the scan as running) cannot overwrite the answer.
+  const answered = useRef(0);
 
   const load = useCallback(() => {
     setState({ phase: 'loading' });
@@ -55,12 +58,14 @@ export function useScanRun(workflowId: string, versionId: string) {
     const { scanRunId } = state.run;
     let cancelled = false;
     const timer = setTimeout(() => {
+      const startedAt = answered.current;
+      const current = () => !cancelled && startedAt === answered.current;
       scanApi.getScan(workflowId, versionId, scanRunId).then(
         (run) => {
-          if (!cancelled) setState({ phase: 'ready', run });
+          if (current()) setState({ phase: 'ready', run });
         },
         (error: unknown) => {
-          if (!cancelled) setState({ phase: 'error', error });
+          if (current()) setState({ phase: 'error', error });
         },
       );
     }, POLL_INTERVAL_MS);
@@ -97,5 +102,30 @@ export function useScanRun(workflowId: string, versionId: string) {
     }
   }, [workflowId, versionId, load]);
 
-  return { state, requesting, requestError, request, retry: load };
+  /** Cancels the scan that is queued or running and shows what the server answers. */
+  const cancel = useCallback(async () => {
+    if (state.phase !== 'ready' || !state.run) return;
+    setRequesting(true);
+    setRequestError('');
+    try {
+      const run = await scanApi.cancelScan(
+        workflowId,
+        versionId,
+        state.run.scanRunId,
+      );
+      answered.current += 1;
+      setState({ phase: 'ready', run });
+    } catch (error) {
+      // It may have ended meanwhile: read the scan again so the screen is true.
+      if (error instanceof ApiError && error.code === 'SCAN_NOT_CANCELLABLE') {
+        answered.current += 1;
+        load();
+      }
+      setRequestError(describeScanError(error));
+    } finally {
+      setRequesting(false);
+    }
+  }, [state, workflowId, versionId, load]);
+
+  return { state, requesting, requestError, request, cancel, retry: load };
 }

@@ -10,6 +10,7 @@ const REQUEST_MESSAGES: Record<string, string> = {
     '이 버전은 파일 해시가 기록되지 않아 검사할 수 없습니다. 새 버전으로 다시 등록해 주세요.',
   SCAN_FILE_TOO_LARGE: '파일이 검사 한도(256 KiB)를 넘어 검사할 수 없습니다.',
   SCAN_ALREADY_IN_PROGRESS: '이미 진행 중인 검사가 있습니다.',
+  SCAN_NOT_CANCELLABLE: '이미 끝난 검사라 취소할 수 없습니다.',
   SCAN_DISPATCH_UNAVAILABLE:
     '검사 요청을 큐에 넣지 못했습니다. 잠시 후 다시 시도해 주세요.',
   SCAN_REPORT_NOT_AVAILABLE: '상세 리포트가 아직 없습니다.',

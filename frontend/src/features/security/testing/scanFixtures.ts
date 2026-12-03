@@ -46,6 +46,7 @@ const environmentCheck = {
 const finding = {
   id: 'c'.repeat(64),
   location,
+  category: 'sql',
   severity: 'high' as const,
   claim: 'supported_path' as const,
   title: '외부 입력이 SQL 문자열에 직접 들어갑니다',
@@ -83,6 +84,7 @@ const baseReport: ServiceReport = {
   headline: '지원 범위의 검사 결과와 사용 조건을 확인하세요',
   explanation: '정적 검사 결과이며 워크플로는 실행하지 않았습니다.',
   analysisStatus: 'complete',
+  functions: [],
   findings: [],
   observations: [],
   analysisGaps: [],

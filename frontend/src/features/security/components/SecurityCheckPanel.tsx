@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useLocation, useNavigate } from 'react-router';
 import { formatDateTime } from '../../../shared/format';
 import { Button } from '../../../shared/ui/Button';
 import { Card } from '../../../shared/ui/Card';
@@ -17,8 +18,10 @@ import {
   canRequestScan,
   classifyScan,
   compareFileHash,
+  shouldPoll,
 } from '../lib/scanView';
 import { ScanReportDetail } from './ScanReportDetail';
+import { ScanReportDialog } from './ScanReportDialog';
 import { useScanRun } from './useScanRun';
 import '../security.css';
 
@@ -60,14 +63,18 @@ function ScanPanel({
   workflowId: string;
   version: VersionMetadata;
 }) {
-  const { state, requesting, requestError, request, retry } = useScanRun(
-    workflowId,
-    version.versionId,
-  );
+  const { state, requesting, requestError, request, cancel, retry } =
+    useScanRun(workflowId, version.versionId);
+  // Which scan the person is being asked to confirm cancelling; none by default.
+  const [confirmingCancel, setConfirmingCancel] = useState<string | null>(null);
   const run = state.phase === 'ready' ? state.run : null;
   // Versions registered before the hash was recorded cannot be scanned (409).
   const hashMissing = version.sha256 === null;
   const canRequest = state.phase === 'ready' && canRequestScan(run);
+  // Only a queued or running scan can be cancelled.
+  const cancellableId = run && shouldPoll(run) ? run.scanRunId : null;
+  const confirming =
+    cancellableId !== null && confirmingCancel === cancellableId;
 
   return (
     <Card aria-labelledby="security-heading" className="scan-panel">
@@ -105,6 +112,37 @@ function ScanPanel({
           {run ? '다시 검사' : '검사 요청'}
         </Button>
       )}
+      {cancellableId !== null && !confirming && (
+        <Button
+          variant="secondary"
+          onClick={() => setConfirmingCancel(cancellableId)}
+          disabled={requesting}
+        >
+          검사 취소
+        </Button>
+      )}
+      {confirming && (
+        <div className="scan-actions" role="group" aria-label="검사 취소 확인">
+          <span>
+            검사를 취소할까요? 취소한 뒤에는 다시 검사를 요청해야 합니다.
+          </span>
+          <Button
+            size="sm"
+            disabled={requesting}
+            onClick={() => void cancel().then(() => setConfirmingCancel(null))}
+          >
+            취소 확정
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={requesting}
+            onClick={() => setConfirmingCancel(null)}
+          >
+            계속 진행
+          </Button>
+        </div>
+      )}
     </Card>
   );
 }
@@ -120,6 +158,14 @@ function ScanState({
 }) {
   const [showReport, setShowReport] = useState(false);
   const kind = classifyScan(run);
+  // The report dialog lives in the history entry, so the back button of a phone
+  // closes only the dialog and a reload keeps it open.
+  const location = useLocation();
+  const navigate = useNavigate();
+  const reportOpen =
+    run !== null &&
+    (location.state as { scanReport?: string } | null)?.scanReport ===
+      run.scanRunId;
 
   if (!run) {
     return (
@@ -220,14 +266,47 @@ function ScanState({
 
       {run.reportAvailable && (
         <>
-          <Button
-            variant="secondary"
-            size="sm"
-            aria-expanded={showReport}
-            onClick={() => setShowReport((open) => !open)}
-          >
-            {showReport ? '접기' : '자세히 보기'}
-          </Button>
+          <div className="scan-actions">
+            <Button
+              variant="secondary"
+              size="sm"
+              aria-expanded={showReport}
+              onClick={() => setShowReport((open) => !open)}
+            >
+              {showReport ? '접기' : '자세히 보기'}
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() =>
+                navigate(
+                  {
+                    pathname: location.pathname,
+                    search: location.search,
+                    hash: location.hash,
+                  },
+                  { state: { scanReport: run.scanRunId } },
+                )
+              }
+            >
+              상세 보고서
+            </Button>
+          </div>
+          {reportOpen && (
+            <ScanReportDialog
+              workflowId={workflowId}
+              versionId={version.versionId}
+              run={run}
+              fileMatch={fileMatch}
+              onClose={() => {
+                // Back to the entry before the dialog. If this is the first
+                // entry of the session there is nothing to go back to, so
+                // drop the dialog from the entry instead.
+                if ((window.history.state?.idx ?? 0) > 0) navigate(-1);
+                else navigate(location, { replace: true, state: null });
+              }}
+            />
+          )}
           {showReport && (
             <ScanReportDetail
               workflowId={workflowId}
