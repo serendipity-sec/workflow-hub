@@ -1,7 +1,7 @@
 package dev.workflowhub.workflow.service;
 
-import dev.workflowhub.analysis.service.PublicationScanReader;
-import dev.workflowhub.analysis.service.PublicationScanReader.Evidence;
+import dev.workflowhub.common.service.PublicationScanEvidenceReader;
+import dev.workflowhub.common.service.PublicationScanEvidenceReader.Evidence;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -31,11 +31,11 @@ public class WorkflowPublicationService {
           "noSecrets", "noDirectAuthHeaders", "noPinData", "noPersonalData", "noInternalAddresses");
 
   private final JdbcClient jdbc;
-  private final PublicationScanReader scans;
+  private final PublicationScanEvidenceReader scans;
   private final JsonMapper mapper;
 
   public WorkflowPublicationService(
-      JdbcClient jdbc, PublicationScanReader scans, JsonMapper mapper) {
+      JdbcClient jdbc, PublicationScanEvidenceReader scans, JsonMapper mapper) {
     this.jdbc = jdbc;
     this.scans = scans;
     this.mapper = mapper;
@@ -153,19 +153,19 @@ public class WorkflowPublicationService {
         WorkflowQueryService.parseId(workflowId, WorkflowQueryException::versionNotFound);
     UUID version = WorkflowQueryService.parseId(versionId, WorkflowQueryException::versionNotFound);
     var target = lockOwnedVersion(owner, workflow, version);
-    if (!"published".equals(target.status())) {
-      // A version that was never published stays private; a repeated withdrawal is a no-op.
-      return new PublicationResult(workflow, version, target.status());
+    if ("published".equals(target.status())) {
+      jdbc.sql(
+              """
+              UPDATE workflow_hub.workflow_version_publications
+              SET withdrawn_at = statement_timestamp()
+              WHERE workflow_version_id = :versionId AND withdrawn_at IS NULL
+              """)
+          .param("versionId", version)
+          .update();
     }
-    jdbc.sql(
-            """
-            UPDATE workflow_hub.workflow_version_publications
-            SET withdrawn_at = statement_timestamp()
-            WHERE workflow_version_id = :versionId AND withdrawn_at IS NULL
-            """)
-        .param("versionId", version)
-        .update();
-    setStatus(version, "withdrawn");
+    if (!"withdrawn".equals(target.status())) {
+      setStatus(version, "withdrawn");
+    }
     return new PublicationResult(workflow, version, "withdrawn");
   }
 

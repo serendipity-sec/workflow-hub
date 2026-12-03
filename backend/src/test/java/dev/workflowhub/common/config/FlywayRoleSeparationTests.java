@@ -22,6 +22,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.MigrationInfo;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -517,9 +518,13 @@ class FlywayRoleSeparationTests {
             .schemas("workflow_hub")
             .placeholders(Map.of("runtime.role", runtime))
             .load();
-    assertThat(current.migrate().migrationsExecuted).isEqualTo(4);
-    assertThat(current.info().current().getScript())
-        .isEqualTo("V15__track_scan_personal_data_warning_check.sql");
+    var pending = current.info().pending();
+    assertThat(pending)
+        .extracting(MigrationInfo::getScript)
+        .contains(
+            "V12__grant_runtime_role_privileges.sql",
+            "V13__create_workflow_version_publications.sql");
+    assertThat(current.migrate().migrationsExecuted).isEqualTo(pending.length);
     assertThat(current.migrate().migrationsExecuted).isZero();
 
     // 기존 데이터와 기존 역할(observer)의 권한이 그대로 유지된다.

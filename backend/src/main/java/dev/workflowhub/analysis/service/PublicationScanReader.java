@@ -1,5 +1,6 @@
 package dev.workflowhub.analysis.service;
 
+import dev.workflowhub.common.service.PublicationScanEvidenceReader;
 import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.UUID;
@@ -9,7 +10,7 @@ import org.springframework.stereotype.Component;
 
 /** The latest scan evidence for an already authorized, locked workflow version. */
 @Component
-public class PublicationScanReader {
+class PublicationScanReader implements PublicationScanEvidenceReader {
   private final JdbcClient jdbc;
   private final String currentEngineVersion;
   private final String currentRulesVersion;
@@ -23,6 +24,7 @@ public class PublicationScanReader {
     this.currentRulesVersion = currentRulesVersion.strip();
   }
 
+  @Override
   public Optional<Evidence> latest(UUID versionId) {
     return jdbc.sql(
             """
@@ -68,23 +70,4 @@ public class PublicationScanReader {
             })
         .optional();
   }
-
-  public record Evidence(
-      UUID scanRunId,
-      UUID workflowId,
-      UUID versionId,
-      String inputSha256,
-      String executionStatus,
-      String freshness,
-      String analysisCoverage,
-      String engineVersion,
-      String rulesVersion,
-      String adapterVersion,
-      OffsetDateTime finishedAt,
-      String policyEvaluationStatus,
-      String policyDecision,
-      boolean summaryPresent,
-      Integer findingCount,
-      Integer highRiskFindingCount,
-      Integer analysisGapCount) {}
 }

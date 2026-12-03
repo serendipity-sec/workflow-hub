@@ -22,6 +22,9 @@ final class ScanPersonalDataWarning {
           "transport",
           "output",
           "dependencies");
+  private static final Set<String> PERSONAL_DATA_RULE_IDS =
+      Set.of("CONTENT_PII_CANDIDATE", "PRESIDIO_PII_CANDIDATES");
+  private static final Set<String> COMPLETE_COVERAGE = Set.of("checked", "not_applicable");
   private static final Set<String> CLAIMS = Set.of("configuration", "candidate", "supported_path");
   private static final Pattern FINDING_ID = Pattern.compile("[a-f0-9]{64}");
   private static final Pattern EVIDENCE_CODE = Pattern.compile("[a-z][a-z0-9_]{0,79}");
@@ -59,6 +62,9 @@ final class ScanPersonalDataWarning {
           continue;
         }
         for (JsonNode rule : rules) {
+          if (isPersonalDataRule(rule) && !hasCompleteCoverage(rule.path("coverage"))) {
+            complete = false;
+          }
           JsonNode findings = rule.path("findings");
           if (!findings.isArray()) {
             complete = false;
@@ -83,6 +89,23 @@ final class ScanPersonalDataWarning {
       return false;
     }
     return null;
+  }
+
+  private static boolean isPersonalDataRule(JsonNode rule) {
+    return "pii".equals(rule.path("category").stringValue(""))
+        || PERSONAL_DATA_RULE_IDS.contains(rule.path("ruleId").stringValue(""));
+  }
+
+  private static boolean hasCompleteCoverage(JsonNode coverage) {
+    if (!coverage.isArray() || coverage.isEmpty()) {
+      return false;
+    }
+    for (JsonNode entry : coverage) {
+      if (!COMPLETE_COVERAGE.contains(entry.path("status").stringValue(""))) {
+        return false;
+      }
+    }
+    return true;
   }
 
   private static Boolean isMediumPersonalDataCandidate(JsonNode finding) {

@@ -51,6 +51,70 @@ class ScanPersonalDataWarningTests {
     assertThat(extract(nonCandidate, null)).isNull();
   }
 
+  @Test
+  void keepsWarningUnknownWhenPersonalDataCoverageIsIncomplete() {
+    String staticRule = coverageRule("CONTENT_PII_CANDIDATE", "pii", "checked", "");
+    assertThat(
+            extract(
+                coverageReport(
+                    staticRule, coverageRule("PRESIDIO_PII_CANDIDATES", "pii", "partial", "")),
+                0))
+        .isNull();
+    assertThat(
+            extract(
+                coverageReport(
+                    coverageRule("CONTENT_PII_CANDIDATE", "pii", "unsupported", ""),
+                    coverageRule("PRESIDIO_PII_CANDIDATES", "pii", "checked", "")),
+                0))
+        .isNull();
+    assertThat(
+            extract(
+                coverageReport(
+                    staticRule, coverageRule("PRESIDIO_PII_CANDIDATES", "pii", "checked", "")),
+                0))
+        .isFalse();
+    assertThat(
+            extract(
+                coverageReport(
+                    staticRule,
+                    coverageRule("CONTEXT_RUNTIME_EVIDENCE", "dependencies", "unsupported", "")
+                        + ","
+                        + coverageRule("PRESIDIO_PII_CANDIDATES", "pii", "checked", "")),
+                0))
+        .isFalse();
+  }
+
+  @Test
+  void confirmsMediumCandidateEvenWhenPersonalDataCoverageIsPartial() {
+    assertThat(
+            extract(
+                coverageReport(
+                    coverageRule("CONTENT_PII_CANDIDATE", "pii", "checked", ""),
+                    coverageRule(
+                        "PRESIDIO_PII_CANDIDATES",
+                        "pii",
+                        "partial",
+                        finding("medium", "pii", "candidate", "nlp_email_candidate"))),
+                1))
+        .isTrue();
+  }
+
+  private static String coverageReport(String baseRule, String extensionRules) {
+    return """
+        {"status":"partial","files":[{"base":{"status":"partial","rules":[%s]},
+        "extensionRules":[%s]}]}
+        """
+        .formatted(baseRule, extensionRules);
+  }
+
+  private static String coverageRule(
+      String ruleId, String category, String status, String findings) {
+    return """
+        {"ruleId":"%s","category":"%s","coverage":[{"status":"%s"}],"findings":[%s]}
+        """
+        .formatted(ruleId, category, status, findings);
+  }
+
   private static String report(
       String severity, String category, String claim, String code, String extensionRules) {
     return """

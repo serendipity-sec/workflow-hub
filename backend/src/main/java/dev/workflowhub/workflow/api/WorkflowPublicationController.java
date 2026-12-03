@@ -100,10 +100,8 @@ public class WorkflowPublicationController {
   }
 
   @PostMapping(path = "/withdraw", produces = MediaType.APPLICATION_JSON_VALUE)
-  @Operation(
-      summary = "내 워크플로 버전 공개 철회",
-      description = "공개된 버전을 철회한다. 공개한 적 없는 버전은 private, 이미 철회한 버전은 withdrawn을 그대로 반환한다.")
-  @ApiResponse(responseCode = "200", description = "철회 후 또는 현재 공개 상태(withdrawn, 공개한 적 없으면 private)")
+  @Operation(summary = "내 워크플로 버전 공개 철회")
+  @ApiResponse(responseCode = "200", description = "철회 후 공개 상태(withdrawn)")
   @ApiResponse(
       responseCode = "401",
       description = UNAUTHORIZED,

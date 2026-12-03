@@ -1,6 +1,7 @@
 package dev.workflowhub.workflow.service;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import dev.workflowhub.common.logging.ExceptionStackTrace;
 import dev.workflowhub.workflow.service.WorkflowQueryService.DownloadedVersion;
 import dev.workflowhub.workflow.storage.WorkflowObjectStore;
 import java.nio.charset.StandardCharsets;
@@ -204,11 +205,13 @@ public class PublicWorkflowQueryService {
       content = store.get(metadata.objectKey());
     } catch (RuntimeException e) {
       log.error(
-          "event=workflow.public.download.storage_failed workflowId={} versionId={} errorType={} durationMs={}",
+          "event=workflow.public.download.storage_failed workflowId={} versionId={} errorType={} causeType={} durationMs={}",
           workflow,
           version,
           e.getClass().getSimpleName(),
-          elapsedMillis(startedAt));
+          e.getCause() == null ? "none" : e.getCause().getClass().getSimpleName(),
+          elapsedMillis(startedAt),
+          ExceptionStackTrace.sanitized(e));
       throw WorkflowQueryException.storageUnavailable();
     }
     String actual = WorkflowFileIdentity.of(content).sha256();

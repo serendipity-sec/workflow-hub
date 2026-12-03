@@ -34,9 +34,12 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
@@ -314,8 +317,9 @@ class ScanApiTests {
   }
 
   @Test
-  void latestScanWarnsForMediumPersonalDataCandidatesAndAppliesPublicationPolicy()
-      throws Exception {
+  @ExtendWith(OutputCaptureExtension.class)
+  void latestScanWarnsForMediumPersonalDataCandidatesAndAppliesPublicationPolicy(
+      CapturedOutput output) throws Exception {
     UploadedVersion target = uploadWorkflow(OWNER, "k-personal-data-warning");
     String base = scansUrl(target);
     String publishUrl =
@@ -482,6 +486,22 @@ class ScanApiTests {
         .andExpect(jsonPath("$.data.executionStatus").value("completed"))
         .andExpect(jsonPath("$.data.publicationStatus").value("published"))
         .andExpect(jsonPath("$.data.summary.personalDataWarning").value(nullValue()));
+
+    String syntheticAssessmentValue = "synthetic-private-assessment-value";
+    store.put(
+        assessmentKey,
+        ("{\"files\": " + syntheticAssessmentValue).getBytes(StandardCharsets.UTF_8));
+    mvc.perform(get(base + "/latest").with(user(OWNER)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.summary.personalDataWarning").value(nullValue()));
+    assertThat(personalDataWarningChecked(latest.scanRunId())).isTrue();
+    assertThat(output.getAll())
+        .contains(
+            "event=analysis.scan.assessment_read_failed",
+            "event=analysis.scan.assessment_parse_failed")
+        .contains("at dev.workflowhub.analysis.service.ScanService.addLegacyPersonalDataWarning(")
+        .doesNotContain(syntheticAssessmentValue);
+
     mvc.perform(post(base).with(user(OWNER)))
         .andExpect(status().isAccepted())
         .andExpect(jsonPath("$.data.publicationStatus").value("published"));
@@ -520,6 +540,54 @@ class ScanApiTests {
                 .single())
         .isTrue();
     // The worker already checked this result, so the latest view never re-reads the assessment.
+    assertThat(personalDataWarningChecked(task.scanRunId())).isTrue();
+  }
+
+  @Test
+  void freshAndLegacyResultsWithPartialPresidioCoverageKeepWarningUnknown() throws Exception {
+    UploadedVersion target = uploadWorkflow(OWNER, "k-partial-presidio-warning");
+    String base = scansUrl(target);
+    mvc.perform(post(base).with(user(OWNER))).andExpect(status().isAccepted());
+    ScanTaskMessage task = queue.lastMessage();
+    completeScan(
+        task,
+        "partial",
+        "completed",
+        "review_required",
+        "inconclusive",
+        0,
+        0,
+        1,
+        true,
+        """
+        [{
+          "base":{"status":"analyzed","rules":[{
+            "ruleId":"CONTENT_PII_CANDIDATE","category":"pii",
+            "coverage":[{"status":"checked"}],"findings":[]
+          }]},
+          "extensionRules":[{
+            "ruleId":"PRESIDIO_PII_CANDIDATES","category":"pii",
+            "coverage":[{"status":"partial"}],"findings":[]
+          }]
+        }]
+        """);
+    mvc.perform(get(base + "/latest").with(user(OWNER)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.summary.findingCount").value(0))
+        .andExpect(jsonPath("$.data.summary.personalDataWarning").value(nullValue()));
+    assertThat(personalDataWarningChecked(task.scanRunId())).isTrue();
+
+    jdbc.sql(
+            """
+            UPDATE workflow_hub.scan_runs
+            SET summary_personal_data_warning_checked_at = NULL
+            WHERE id = :id
+            """)
+        .param("id", task.scanRunId())
+        .update();
+    mvc.perform(get(base + "/latest").with(user(OWNER)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.summary.personalDataWarning").value(nullValue()));
     assertThat(personalDataWarningChecked(task.scanRunId())).isTrue();
   }
 

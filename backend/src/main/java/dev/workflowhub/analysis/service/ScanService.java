@@ -9,6 +9,7 @@ import dev.workflowhub.analysis.service.ScanModels.ScanReportView;
 import dev.workflowhub.analysis.service.ScanModels.ScanRunView;
 import dev.workflowhub.analysis.service.ScanModels.ScanSummary;
 import dev.workflowhub.analysis.service.ScanModels.ScanVersions;
+import dev.workflowhub.common.logging.ExceptionStackTrace;
 import dev.workflowhub.workflow.storage.WorkflowObjectStore;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -265,7 +266,8 @@ public class ScanService {
       log.warn(
           "event=analysis.scan.assessment_read_failed scanRunId={} cause={}",
           scanRunId,
-          e.getClass().getSimpleName());
+          e.getClass().getSimpleName(),
+          ExceptionStackTrace.sanitized(e));
       return latest.view();
     }
     Boolean warning;
@@ -277,7 +279,8 @@ public class ScanService {
       log.warn(
           "event=analysis.scan.assessment_parse_failed scanRunId={} cause={}",
           scanRunId,
-          e.getClass().getSimpleName());
+          e.getClass().getSimpleName(),
+          ExceptionStackTrace.sanitized(e));
       warning = null;
     }
 

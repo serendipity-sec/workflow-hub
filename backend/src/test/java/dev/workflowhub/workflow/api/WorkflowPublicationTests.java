@@ -2,6 +2,7 @@ package dev.workflowhub.workflow.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -25,8 +26,11 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
@@ -236,6 +240,68 @@ class WorkflowPublicationTests {
   }
 
   @Test
+  void rejectsIncompletePolicyEvaluationWithoutPublishing() throws Exception {
+    Version version = upload(OWNER, ORIGINAL);
+    seedScan(version, "completed", "checked", version.sha(), "1.0.0", 0);
+    for (String evaluation : new String[] {"pending", "failed"}) {
+      jdbc.sql(
+              """
+              UPDATE workflow_hub.scan_runs SET policy_evaluation_status = :evaluation
+              WHERE workflow_version_id = :id AND execution_status = 'completed'
+              """)
+          .param("evaluation", evaluation)
+          .param("id", UUID.fromString(version.id()))
+          .update();
+      assertPublishConflict(version, "PUBLISH_POLICY_NOT_COMPLETED");
+    }
+    jdbc.sql(
+            """
+            UPDATE workflow_hub.scan_runs
+            SET policy_evaluation_status = 'not_applicable', summary_headline = NULL
+            WHERE workflow_version_id = :id AND execution_status = 'completed'
+            """)
+        .param("id", UUID.fromString(version.id()))
+        .update();
+    assertPublishConflict(version, "PUBLISH_POLICY_NOT_COMPLETED");
+    assertPrivateV1(version, OWNER);
+    mvc.perform(get(PUBLIC_VERSION, version.workflowId(), version.id()))
+        .andExpect(status().isNotFound());
+  }
+
+  @Test
+  void rejectsInvalidRedistributionConditionsWithoutPublishing() throws Exception {
+    Version version = upload(OWNER, ORIGINAL);
+    seedScan(version, "completed", "checked", version.sha(), "1.0.0", 0);
+    String custom = PUBLISH_BODY.replace("\"MIT\"", "\"CUSTOM\"");
+    String blankNote =
+        custom.replace(
+            "\"redistributionType\": \"CUSTOM\",",
+            "\"redistributionType\": \"CUSTOM\", \"redistributionNote\": \"  \",");
+    for (String request :
+        new String[] {custom, blankNote, PUBLISH_BODY.replace("\"MIT\"", "\"UNKNOWN\"")}) {
+      mvc.perform(publish(version, request).with(user(OWNER)))
+          .andExpect(status().isUnprocessableContent())
+          .andExpect(jsonPath("$.code").value("INVALID_REDISTRIBUTION_POLICY"));
+    }
+    assertPrivateV1(version, OWNER);
+  }
+
+  @Test
+  void rejectsNonWebAndCredentialBearingSourcesWithoutPublishing() throws Exception {
+    Version version = upload(OWNER, ORIGINAL);
+    seedScan(version, "completed", "checked", version.sha(), "1.0.0", 0);
+    for (String source :
+        new String[] {"ftp://example.invalid/", "https://fixture:example@example.invalid/"}) {
+      mvc.perform(
+              publish(version, PUBLISH_BODY.replace("https://example.com/synthetic", source))
+                  .with(user(OWNER)))
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.code").value("BAD_REQUEST"));
+    }
+    assertPrivateV1(version, OWNER);
+  }
+
+  @Test
   void rejectsNullCharactersInPublicMetadataWithoutPublishing() throws Exception {
     Version version = upload(OWNER, ORIGINAL);
     seedScan(version, "completed", "checked", version.sha(), "1.0.0", 0);
@@ -319,8 +385,11 @@ class WorkflowPublicationTests {
     Version version = upload(OWNER, ORIGINAL);
     mvc.perform(withdraw(version).with(user(OWNER)))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data.publicationStatus").value("private"));
-    assertPrivateV1(version, OWNER);
+        .andExpect(jsonPath("$.data.publicationStatus").value("withdrawn"));
+    mvc.perform(get(PUBLIC_VERSION, version.workflowId(), version.id()))
+        .andExpect(status().isNotFound());
+    mvc.perform(get("/api/workflows/{workflowId}", version.workflowId()).with(user(OWNER)))
+        .andExpect(jsonPath("$.data.latestVersion.publicationStatus").value("withdrawn"));
 
     seedScan(version, "completed", "checked", version.sha(), "1.0.0", 0);
     mvc.perform(publish(version, PUBLISH_BODY).with(user(OWNER))).andExpect(status().isOk());
@@ -343,6 +412,34 @@ class WorkflowPublicationTests {
         .andExpect(jsonPath("$.data.publicationStatus").value("withdrawn"));
     mvc.perform(get(PUBLIC_VERSION, version.workflowId(), version.id()))
         .andExpect(status().isNotFound());
+  }
+
+  @Test
+  @ExtendWith(OutputCaptureExtension.class)
+  void logsPublicDownloadFailureFramesWithoutRawStorageMessage(CapturedOutput output)
+      throws Exception {
+    Version version = upload(OWNER, ORIGINAL);
+    seedScan(version, "completed", "checked", version.sha(), "1.0.0", 0);
+    mvc.perform(publish(version, PUBLISH_BODY).with(user(OWNER))).andExpect(status().isOk());
+    String objectKey =
+        jdbc.sql("SELECT s3_object_key FROM workflow_hub.workflow_versions WHERE id = :id")
+            .param("id", UUID.fromString(version.id()))
+            .query(String.class)
+            .single();
+    String privateMessage = "synthetic storage exception detail";
+    doThrow(new IllegalStateException(privateMessage)).when(store).get(objectKey);
+
+    mvc.perform(
+            get(PUBLIC_VERSION + "/download", version.workflowId(), version.id())
+                .with(user(VISITOR)))
+        .andExpect(status().isServiceUnavailable())
+        .andExpect(jsonPath("$.code").value("STORAGE_UNAVAILABLE"));
+
+    assertThat(output.getAll())
+        .contains(
+            "event=workflow.public.download.storage_failed", "errorType=IllegalStateException")
+        .contains("at dev.workflowhub.workflow.service.PublicWorkflowQueryService.download(")
+        .doesNotContain(privateMessage);
   }
 
   @Test
