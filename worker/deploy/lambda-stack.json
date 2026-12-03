@@ -24,6 +24,12 @@
       "AllowedPattern": "arn:aws:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:.+",
       "Description": "Existing secret containing the JSON key token; must match the backend worker token"
     },
+    "WorkerTokenSecretVersionId": {
+      "Type": "String",
+      "Default": "",
+      "AllowedPattern": "(?:[A-Za-z0-9-]{32,64})?",
+      "Description": "Optional Secrets Manager VersionId to apply a coordinated backend worker token rotation"
+    },
     "QueueArn": {
       "Type": "String",
       "AllowedPattern": "arn:aws:sqs:[a-z0-9-]+:[0-9]{12}:[a-zA-Z0-9_-]+",
@@ -41,6 +47,13 @@
     }
   },
   "Conditions": {
+    "PinnedWorkerToken": {
+      "Fn::Not": [
+        {
+          "Fn::Equals": [{ "Ref": "WorkerTokenSecretVersionId" }, ""]
+        }
+      ]
+    },
     "QueueEnabled": {
       "Fn::Equals": [
         {
@@ -200,7 +213,15 @@
               "Ref": "BackendOrigin"
             },
             "WORKER_API_TOKEN": {
-              "Fn::Sub": "{{resolve:secretsmanager:${WorkerTokenSecretArn}:SecretString:token}}"
+              "Fn::If": [
+                "PinnedWorkerToken",
+                {
+                  "Fn::Sub": "{{resolve:secretsmanager:${WorkerTokenSecretArn}:SecretString:token::${WorkerTokenSecretVersionId}}}"
+                },
+                {
+                  "Fn::Sub": "{{resolve:secretsmanager:${WorkerTokenSecretArn}:SecretString:token}}"
+                }
+              ]
             },
             "WORKER_SQS_QUEUE_ARN": {
               "Ref": "QueueArn"

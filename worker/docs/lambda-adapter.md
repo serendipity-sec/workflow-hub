@@ -45,8 +45,9 @@ in `batchItemFailures` for delivery retry. Invalid queue messages are retained f
 the configured DLQ, never interpreted as URLs.
 
 Results are serialized once, capped at 6 MiB for scans and 3 MiB for comparisons,
-and submitted with an exact-byte digest. One ambiguous submission retry reuses the
-same body and key. Redelivery after a previously accepted attempt is safely
+and submitted with an exact-byte digest. A transport failure, server error, or
+429 can trigger one retry with the same body and key. A retry delay must fit within
+the confirmed lease and remaining invocation budget. Redelivery after a previously accepted attempt is safely
 rejected by the backend lifecycle contract; the adapter does not recompute a
 second result for an accepted attempt. Assessment error reports become failure
 envelopes rather than invalid `completed` results.

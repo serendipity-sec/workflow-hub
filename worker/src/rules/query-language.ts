@@ -113,22 +113,24 @@ export function analyzeQueryLanguage(
           view.slice(0, hole.offset) +
           "_".repeat(hole.end - hole.offset) +
           view.slice(hole.end);
-      const boundaries = [view.indexOf("?"), view.indexOf("#")].filter(
-        (at) => at >= 0,
-      );
-      const end = boundaries.length ? Math.min(...boundaries) : view.length;
+      const query = view.indexOf("?");
+      const hash = view.indexOf("#");
+      const fragmentOffset = hash < 0 ? view.length : hash;
+      const pathEnd =
+        query < 0 ? fragmentOffset : Math.min(query, fragmentOffset);
       let text = "",
         cursor = 0;
       const holes: ParameterTemplate["holes"] = [];
       for (const hole of originalTemplate.holes) {
         text += originalTemplate.text.slice(cursor, hole.offset);
         const value =
-          hole.offset < end
+          hole.offset < fragmentOffset
             ? flow.resolveExpression(node.key, hole.expression.slice(2, -2))
             : undefined;
         if (
           value?.status === "resolved" &&
           typeof value.constant === "string" &&
+          (hole.offset < pathEnd || normalizeUrlData(value.constant) === "=") &&
           text.length +
             value.constant.length +
             originalTemplate.text.length -
@@ -194,14 +196,20 @@ export function analyzeQueryLanguage(
           ? flow.resolve(node.key, entry.name).constant
           : entry.name;
         if (name === undefined) queryNameUnresolved = true;
-        if (name === "tq" && typeof entry.value === "string")
-          fields.push({
-            pointer: `/parameters/queryParameters/parameters/${index}/value`,
-            value: entry.value,
-          });
+        if (name !== "tq") return;
+        // The pinned HTTP keypair reducer overwrites the same key before v4.3.
+        if ([3, 4, 4.1, 4.2].includes(node.typeVersion)) fields.length = 0;
+        if (typeof entry.value !== "string") {
+          queryNameUnresolved = true;
+          return;
+        }
+        fields.push({
+          pointer: `/parameters/queryParameters/parameters/${index}/value`,
+          value: entry.value,
+        });
       });
     }
-    // 구분자는 원래 template의 literal 부분에서만 읽는다. URL decoding으로
+    // 구분자는 확정된 URL 데이터에서만 읽는다. URL decoding으로
     // 새로 나타난 {{ }}를 n8n 표현식으로 만들거나 코드의 +를 바꾸지 않는다.
     let queryView = urlTemplate.text;
     for (const hole of [...urlTemplate.holes].reverse())
@@ -212,15 +220,28 @@ export function analyzeQueryLanguage(
     const queryStart = queryView.indexOf("?");
     const fragment = queryView.indexOf("#");
     let urlQueryUnresolved = false;
+    const queryText = queryView.slice(
+      queryStart < 0 ? queryView.length : queryStart,
+      fragment < 0 ? undefined : fragment,
+    );
+    if (urlTemplate.text.startsWith("https://docs.google.com/")) {
+      for (const segment of queryText.matchAll(/[?&]([^&#=]+)(?=[&#]|$)/g)) {
+        const start = queryStart + segment.index + 1;
+        const end = start + segment[1]!.length;
+        if (
+          urlTemplate.holes.some(
+            (hole) => hole.offset < end && hole.end > start,
+          )
+        ) {
+          urlQueryUnresolved = true;
+          break;
+        }
+      }
+    }
     let queryNameCharacters = 0;
     const decode = (value: string) =>
       decodeURIComponent(value.replace(/\+/g, " "));
-    for (const match of queryView
-      .slice(
-        queryStart < 0 ? queryView.length : queryStart,
-        fragment < 0 ? undefined : fragment,
-      )
-      .matchAll(/[?&]([^=&#]+)=([^&#]*)/g)) {
+    for (const match of queryText.matchAll(/[?&]([^=&#]+)=([^&#]*)/g)) {
       const matchOffset = queryStart + match.index;
       let name: string;
       try {

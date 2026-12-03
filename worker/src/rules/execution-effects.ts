@@ -394,15 +394,33 @@ export function analyzeExecutionEffects(
             Array.isArray(node.parameters.headerParameters.parameters)
               ? node.parameters.headerParameters.parameters
               : [];
-          const header = headers.find(
-            (h) =>
-              isObject(h) &&
-              typeof h.name === "string" &&
-              h.name.toLowerCase() ===
-                (
-                  policy?.idempotency?.headerName ?? "idempotency-key"
-                ).toLowerCase(),
-          );
+          const keyName = (
+            policy?.idempotency?.headerName ?? "idempotency-key"
+          ).toLowerCase();
+          const matchingHeaders: { name: string; value: unknown }[] = [];
+          let unknownHeaderName = false;
+          for (const header of headers) {
+            if (!isObject(header) || typeof header.name !== "string") {
+              unknownHeaderName = true;
+              continue;
+            }
+            const name = header.name.startsWith("=")
+              ? flow.resolve(node.key, header.name).constant
+              : header.name;
+            if (typeof name !== "string") unknownHeaderName = true;
+            else if (name.toLowerCase() === keyName)
+              matchingHeaders.push({ name, value: header.value });
+          }
+          const legacyHeaderReduction =
+            [3, 4, 4.1, 4.2].includes(node.typeVersion) &&
+            matchingHeaders.every(
+              ({ name }) => name === matchingHeaders[0]?.name,
+            );
+          const header =
+            !unknownHeaderName &&
+            (matchingHeaders.length === 1 || legacyHeaderReduction)
+              ? matchingHeaders.at(-1)
+              : undefined;
           if (isObject(header) && typeof header.value === "string") {
             const key = flow.resolve(node.key, header.value);
             if (key.constant !== undefined)

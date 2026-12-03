@@ -10,6 +10,118 @@ import {
 import { analyzeAdvancedRisks } from "../dist/rules/advanced-risks.js";
 import { analyzeStatic } from "../dist/analysis/static-engine.js";
 import { classifyCoverageCause } from "../dist/service/coverage-causes.js";
+import { postgresQueryTemplate } from "../dist/workflow/parameter-template.js";
+
+test("an unclosed Postgres template tail leaves only the complete prefix substitutions", () => {
+  const complete = "{{ 7 }}";
+  const text = "select " + complete + " " + "{{".repeat(100000);
+  const template = postgresQueryTemplate(text);
+  assert.deepEqual(template.holes, [
+    { expression: complete, offset: 7, end: 14 },
+  ]);
+  assert.equal(template.malformed, false);
+  assert.equal(template.limitExceeded, undefined);
+});
+
+test("the general expression parser distinguishes template limits from parse errors", () => {
+  const context = createContext(
+    Buffer.from(
+      JSON.stringify({
+        nodes: [
+          {
+            id: "n",
+            name: "N",
+            type: "n8n-nodes-base.noOp",
+            typeVersion: 1,
+            parameters: {},
+          },
+        ],
+        connections: {},
+      }),
+    ),
+  );
+  for (const malformed of [false, true]) {
+    const flow = buildValueFlow(context);
+    const text = "=" + (malformed ? "{{ 1 + }}" : "") + "{{ 1 }}".repeat(4097);
+    const value = flow.resolve(context.nodes[0].key, text);
+    assert.notEqual(value.status, "resolved");
+    assert.ok(value.diagnosticCodes.includes("expression_template_limit"));
+    assert.equal(
+      value.diagnosticCodes.includes("expression_syntax_unsupported"),
+      malformed,
+    );
+  }
+});
+
+test("direct first-item SQL references use only a dominating guard on the same reference", () => {
+  const reference = "$('Input').first().json.body.amount";
+  const edge = (node) => ({ node, type: "main", index: 0 });
+  const node = (name, type, typeVersion, parameters) => ({
+    id: name,
+    name,
+    type: "n8n-nodes-base." + type,
+    typeVersion,
+    parameters,
+  });
+  for (const [left, bypass, guarded] of [
+    [reference, false, true],
+    ["$json.body.amount", false, false],
+    ["$('Input').first().json.body.other", false, false],
+    [reference, true, false],
+  ]) {
+    const query =
+      "=SELECT amount FROM demo WHERE amount = {{ " + reference + " }}";
+    const bytes = Buffer.from(
+      JSON.stringify({
+        nodes: [
+          node("Input", "webhook", 2.1, {}),
+          node("Check", "if", 2.2, {
+            conditions: {
+              options: { typeValidation: "strict", version: 2 },
+              combinator: "and",
+              conditions: [
+                {
+                  leftValue: "={{ " + left + " }}",
+                  rightValue: 7,
+                  operator: { type: "number", operation: "equals" },
+                },
+              ],
+            },
+          }),
+          node("DB", "postgres", 2.8, { operation: "executeQuery", query }),
+        ],
+        connections: {
+          Input: { main: [[edge("Check"), ...(bypass ? [edge("DB")] : [])]] },
+          Check: { main: [[edge("DB")]] },
+        },
+      }),
+    );
+    const report = analyzeStatic(bytes, {
+      tool: "gitleaks",
+      version: "8.30.1",
+      status: "completed",
+      findings: [],
+    });
+    const dynamic = report.rules
+      .flatMap((rule) => rule.findings)
+      .some(
+        (finding) =>
+          finding.evidence.some((ev) => ev.code === "dynamic_sql_text") ||
+          finding.id === "dynamic_sql_text",
+      );
+    const ctx = createContext(bytes);
+    const value = sqlQueryFacts(
+      query,
+      ctx.nodeByName.get("DB").key,
+      buildValueFlow(ctx),
+    ).templates[0].value;
+    assert.equal(
+      value.guards.some(({ kind }) => kind === "number_type"),
+      guarded,
+    );
+    assert.equal(dynamic, !guarded);
+  }
+});
 
 test("PR71 minor: plain Postgres substitution retains escaped opening delimiters", () => {
   for (const slashes of ["", "\\", "\\\\"]) {

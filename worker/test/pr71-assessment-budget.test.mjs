@@ -44,6 +44,60 @@ const codes = (file) =>
     rule.findings.flatMap((f) => f.evidence.map((e) => e.code)),
   );
 
+test("explicit child field bindings do not promise pre-conversion constants", () => {
+  const child = {
+    nodes: [
+      node(
+        "Trigger",
+        "executeWorkflowTrigger",
+        {
+          inputSource: "workflowInputs",
+          workflowInputs: { values: [{ name: "amount", type: "number" }] },
+        },
+        1.1,
+      ),
+    ],
+    connections: {},
+  };
+  for (const attemptToConvertTypes of [false, true]) {
+    const document = {
+      nodes: [
+        node("Input", "webhook", {}, 2.1),
+        node(
+          "Call",
+          "executeWorkflow",
+          {
+            source: "parameter",
+            workflowJson: JSON.stringify(child),
+            mode: "each",
+            workflowInputs: {
+              mappingMode: "defineBelow",
+              value: { amount: "7" },
+              schema: [],
+              attemptToConvertTypes,
+            },
+          },
+          1.4,
+        ),
+      ],
+      connections: { Input: { main: [[edge("Call")]] } },
+    };
+    const { inputs, links } = planSubworkflows(
+      Buffer.from(JSON.stringify(document)),
+    );
+    const flow = buildSubworkflowFlows(inputs, links, () => []).getFlow(
+      inputs[1],
+    );
+    const value = flow.output(inputs[1].context.nodes[0].key, "/amount");
+    assert.equal(value.constant, attemptToConvertTypes ? undefined : "7");
+    assert.equal(value.status, attemptToConvertTypes ? "partial" : "resolved");
+    assert.equal(
+      value.diagnosticCodes.includes("subworkflow_type_conversion_unresolved"),
+      attemptToConvertTypes,
+    );
+  }
+});
+
 test("PR71: unused large call mappers cannot hide sibling Code transfers or child effects", async () => {
   const child = {
     nodes: [

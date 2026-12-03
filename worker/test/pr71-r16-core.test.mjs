@@ -92,6 +92,16 @@ test("R16 candidate metadata survives mask/map and shifts with array rest", () =
     undefined,
   );
 });
+test("exact high array writes respect reads and overwrites before rest", () => {
+  const setup = "const a=[];a[128]=$json.body.password;";
+  for (const [use, expected] of [
+    ["const [first]=a;console.log(first)", false],
+    ["console.log(a[128])", true],
+    ["const [first,...rest]=a;console.log(rest)", true],
+    ["a[128]='public';const [first,...rest]=a;console.log(rest)", false],
+  ])
+    assert.equal(logs(setup + use).arguments.some(secret), expected, use);
+});
 test("R16 branch joins preserve exact truncated indices without dropping uncertain writes", () => {
   for (const middle of [
     "if($json.flag){a.note='x'}else{a.note='y'}",
@@ -260,4 +270,45 @@ test("R16 first item on summarized append is candidate, all items and selected b
   );
   assert.ok(log.arguments.some(secret));
   assert.ok(log.arguments.some((arg) => arg.status === "partial"));
+});
+
+test("field projection preserves first-item order uncertainty without changing the all-items scope", () => {
+  const { c, flow } = graph(
+    { mode: "append" },
+    { label: "={{ $json.body.password }}" },
+    { label: "={{ $json.body.password }}" },
+  );
+  const merge = c.nodeByName.get("Merge").key;
+  const summary = flow.output(merge, "");
+  const field = (selector) =>
+    flow.selectValue(merge, selectItem(summary, merge, selector), ["label"]);
+  assert.equal(field("first").status, "partial");
+  assert.ok(field("first").diagnosticCodes.includes("item_order_unverified"));
+  assert.ok(secret(field("first")));
+  assert.equal(
+    field("all").status,
+    flow.selectValue(merge, summary, ["label"]).status,
+  );
+  assert.ok(!field("all").diagnosticCodes.includes("item_order_unverified"));
+});
+
+test("Merge labels replace the original field only on the populated both-input join", () => {
+  const params = {
+    mode: "combine",
+    combineBy: "combineByFields",
+    fieldsToMatchString: "id",
+    joinMode: "keepNonMatches",
+  };
+  for (const [outputDataFrom, expected] of [
+    ["both", false],
+    ["input1", true],
+  ]) {
+    const { c, flow } = graph(
+      { ...params, outputDataFrom },
+      { id: "a", _source: "={{ $json.body.password }}" },
+      { id: "b", _source: "public" },
+    );
+    const value = flow.output(c.nodeByName.get("Merge").key, "/_source");
+    assert.equal(secret(value), expected, outputDataFrom);
+  }
 });

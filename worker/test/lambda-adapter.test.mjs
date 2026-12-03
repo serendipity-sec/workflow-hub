@@ -61,6 +61,41 @@ test("exact downloaded bytes and identical result retry bytes are bound to SHA25
   assert.equal(calls[0].redirect, "error");
   assert.equal(calls[0].headers.Authorization, "Bearer synthetic-token");
 });
+test("a throttled result retries the same bytes unless Retry-After exceeds the invocation", async () => {
+  for (const [retryAfter, expected] of [
+    ["0", 2],
+    ["45", 1],
+  ]) {
+    const puts = [];
+    let analyses = 0;
+    const handler = createSqsHandler({
+      ...options,
+      analyze: async (input) => {
+        analyses++;
+        return options.analyze(input);
+      },
+      fetch: async (url, init) => {
+        if (url.endsWith("/file")) return file();
+        puts.push([init.body, init.headers["Idempotency-Key"]]);
+        return puts.length === 1
+          ? new Response("{}", {
+              status: 429,
+              headers: { "Retry-After": retryAfter },
+            })
+          : new Response("{}", { status: 201 });
+      },
+    });
+    const result = await handler(event(), context);
+    assert.equal(analyses, 1);
+    assert.equal(puts.length, expected);
+    if (expected === 2) assert.deepEqual(puts[0], puts[1]);
+    assert.deepEqual(
+      result.batchItemFailures,
+      expected === 2 ? [] : [{ itemIdentifier: "record-1" }],
+    );
+  }
+});
+
 test("tampered bytes submit hash mismatch without running analyzer", async () => {
   let analyzed = false;
   let result;
@@ -613,4 +648,104 @@ test("result retry after 502 settles an in-flight heartbeat before expiry decisi
   assert.deepEqual(result, { batchItemFailures: [] });
   assert.equal(resultCalls, 2);
   mocked.mock.restore();
+});
+
+test("a delayed comparison download can use a pending lease renewal", async (t) => {
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const originalLease = new Date(now + 1000).toISOString();
+  const renewedLease = new Date(now + 60000).toISOString();
+  const comparison = {
+    contractVersion: "1.0.0",
+    taskKind: "assessment_comparison",
+    taskId: id,
+    attemptId: id,
+    baseScanRunId: id,
+    targetScanRunId: id,
+    baseInputSha256: hash,
+    targetInputSha256: hash,
+    attemptNumber: 1,
+    maxAttempts: 3,
+    enqueuedAt: message.enqueuedAt,
+  };
+  const { promise: renewalStarted, resolve: startRenewal } =
+    Promise.withResolvers();
+  const { promise: release, resolve: finishRenewal } = Promise.withResolvers();
+  let outcome;
+  const handler = createSqsHandler({
+    ...options,
+    heartbeatMs: 1,
+    analyze: async () => ({ comparison: { status: "inconclusive" } }),
+    fetch: async (url, init) => {
+      if (url.endsWith("/heartbeat")) {
+        startRenewal();
+        await release;
+        return Response.json({
+          data: { taskId: id, attemptId: id, leaseExpiresAt: renewedLease },
+        });
+      }
+      if (url.includes("/assessments/")) {
+        if (url.endsWith("/after")) {
+          await renewalStarted;
+          now += 2000;
+          setImmediate(finishRenewal);
+        }
+        return Response.json(
+          { inputSha256: hash },
+          {
+            headers: {
+              "X-Input-Sha256": hash,
+              "X-Scan-Run-Id": id,
+              "X-Lease-Expires-At": originalLease,
+            },
+          },
+        );
+      }
+      outcome = JSON.parse(init.body).outcome;
+      return new Response("{}", { status: 201 });
+    },
+  });
+  assert.deepEqual(await handler(event(comparison), context), {
+    batchItemFailures: [],
+  });
+  assert.equal(outcome, "completed");
+});
+
+test("cancellation while reading a result error body prevents SQS retry", async () => {
+  const { promise: reading, resolve: readError } = Promise.withResolvers();
+  let resultCalls = 0;
+  const handler = createSqsHandler({
+    ...options,
+    heartbeatMs: 1,
+    analyze: async () => ({ inspection: {}, versions: {} }),
+    fetch: async (url, init) => {
+      if (url.endsWith("/file"))
+        return new Response(bytes, {
+          headers: {
+            "X-Input-Sha256": hash,
+            "X-Lease-Expires-At": new Date(Date.now() + 60000).toISOString(),
+          },
+        });
+      if (url.endsWith("/heartbeat")) {
+        await reading;
+        return Response.json({ code: "TASK_CANCELLED" }, { status: 409 });
+      }
+      resultCalls++;
+      return new Response(
+        new ReadableStream({
+          start(stream) {
+            init.signal.addEventListener(
+              "abort",
+              () => stream.error(init.signal.reason),
+              { once: true },
+            );
+            readError();
+          },
+        }),
+        { status: 502 },
+      );
+    },
+  });
+  assert.deepEqual(await handler(event(), context), { batchItemFailures: [] });
+  assert.equal(resultCalls, 1);
 });

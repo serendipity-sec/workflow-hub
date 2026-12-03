@@ -2,7 +2,7 @@ import type { AbstractValue } from "./value-flow.js";
 import type { BoundedCodeHost } from "./bounded-code.js";
 import {
   candidateWrite,
-  candidateValuesAt,
+  candidateWritesAt,
   mapCandidateWrites,
   maskCandidateWrites,
   remapArrayWriteKeys,
@@ -1472,16 +1472,12 @@ export function analyzeCodeLogs(
     const descriptor = value.accessors?.get(key);
     const getter = descriptor?.get;
     const selected = value.properties?.get(key);
-    const writePartitions = value.excludedUnknownKeys?.has(key)
-      ? []
-      : (value.unknownWrites ?? []).filter(
-          (write) => !write.excludedKeys?.has(key),
-        );
-    const writes = candidateValuesAt(
+    const writePartitions = candidateWritesAt(
       value.unknownWrites ?? [],
       key,
       value.excludedUnknownKeys,
     );
+    const writes = writePartitions.map((write) => write.value);
     if (getter?.length && env)
       return joinValue(
         invokeAlternatives(getter, [], env, depth + 1, value, [

@@ -386,3 +386,119 @@ test("PR71: Set dotNotation equivalence compares parsed path components across d
       );
   }
 });
+
+test("Set native annotations and flow agree on raw name ordering and Lodash path text", () => {
+  const assignment = (name, value, type = "string") => ({ name, value, type });
+  const object = assignment("profile", { name: "public" }, "object");
+  const person = assignment("profile.name", "John Smith");
+  for (const [assignments, index, path, expected] of [
+    [[object, person, object], 1, "/profile/name", true],
+    [[person, object], 0, "/profile/name", false],
+    [
+      [
+        assignment("profile[1e2]", "John Smith"),
+        assignment("profile[100]", "public"),
+      ],
+      0,
+      "/profile/1e2",
+      true,
+    ],
+    [
+      [
+        assignment('profile["a\\nb"]', "John Smith"),
+        assignment("profile.other", "public"),
+      ],
+      0,
+      "/profile/anb",
+      true,
+    ],
+  ]) {
+    const c = createContext(
+      Buffer.from(
+        JSON.stringify({
+          nodes: [
+            {
+              id: "set",
+              name: "Set",
+              type: "n8n-nodes-base.set",
+              typeVersion: 3.4,
+              parameters: { assignments: { assignments } },
+            },
+          ],
+          connections: {},
+        }),
+      ),
+    );
+    const f = field(c, "/assignments/" + index + "/value");
+    const annotations = nativeSourceAnnotations(c, result(f, candidate));
+    assert.equal(
+      annotations.some((entry) => entry.fieldPath === path),
+      expected,
+      path,
+    );
+    const flow = buildValueFlow(c, { sourceAnnotations: annotations });
+    const value = flow.output(c.nodes[0].key, path);
+    assert.equal(
+      value.sensitivityClasses.includes("pii_candidate"),
+      expected,
+      path,
+    );
+    assert.equal(value.constant, expected ? "John Smith" : "public", path);
+  }
+});
+
+test("Set selected fields handle a dot inside bracket quotes and project string members", () => {
+  for (const [includeFields, expected] of [
+    ['["a.b"]', undefined],
+    ["a.b", "public"],
+  ]) {
+    const c = createContext(
+      Buffer.from(
+        JSON.stringify({
+          nodes: [
+            {
+              id: "input",
+              name: "Input",
+              type: "n8n-nodes-base.set",
+              typeVersion: 3.4,
+              parameters: {
+                assignments: {
+                  assignments: [
+                    { name: "a.b", type: "string", value: "public" },
+                  ],
+                },
+              },
+            },
+            {
+              id: "next",
+              name: "Next",
+              type: "n8n-nodes-base.set",
+              typeVersion: 3.4,
+              parameters: {
+                includeOtherFields: true,
+                include: "selected",
+                includeFields,
+              },
+            },
+          ],
+          connections: {
+            Input: { main: [[{ node: "Next", type: "main", index: 0 }]] },
+          },
+        }),
+      ),
+    );
+    const flow = buildValueFlow(c);
+    const next = c.nodeByName.get("Next").key;
+    const value = flow.output(next, "/b");
+    assert.equal(value.constant, expected);
+    assert.equal(
+      value.diagnosticCodes.includes("set_include_fields_unresolved"),
+      expected === undefined,
+    );
+    if (expected) {
+      assert.equal(flow.output(next, "/b/length").constant, 6);
+      assert.equal(flow.output(next, "/b/0").constant, "p");
+      assert.equal(flow.output(next, "/b/12").presence, "absent");
+    }
+  }
+});

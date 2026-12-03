@@ -7,6 +7,7 @@ import { isObject } from "../workflow/static-context.js";
 import type { SourceAnnotation } from "../workflow/value-flow.js";
 import {
   setFieldPath,
+  setAssignmentOrder,
   pathPrefix,
   fieldPathPointer,
 } from "../workflow/set-field-path.js";
@@ -70,7 +71,8 @@ export function nativeSourceAnnotations(
       const group = node.parameters.assignments;
       if (!match || !isObject(group) || !Array.isArray(group.assignments))
         continue;
-      const entry = group.assignments[Number(match[1])];
+      const assignments = group.assignments;
+      const entry = assignments[Number(match[1])];
       if (
         !isObject(entry) ||
         entry.type !== "string" ||
@@ -83,17 +85,17 @@ export function nativeSourceAnnotations(
         : undefined;
       const path = setFieldPath(entry.name, dotNotation);
       if (!path) continue;
+      const order = setAssignmentOrder(assignments);
+      const position = order?.indexOf(Number(match[1])) ?? -1;
       if (
-        group.assignments.slice(Number(match[1]) + 1).some(
-          (later) =>
-            !isObject(later) ||
-            typeof later.name !== "string" ||
-            later.name.startsWith("=") ||
-            (() => {
-              const next = setFieldPath(later.name, dotNotation);
-              return !next || pathPrefix(path, next) || pathPrefix(next, path);
-            })(),
-        )
+        !order ||
+        position < 0 ||
+        order.slice(position + 1).some((index) => {
+          const later = assignments[index];
+          if (!isObject(later) || typeof later.name !== "string") return true;
+          const next = setFieldPath(later.name, dotNotation);
+          return !next || pathPrefix(path, next) || pathPrefix(next, path);
+        })
       )
         continue;
       const fieldPath = fieldPathPointer(path);

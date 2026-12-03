@@ -5,6 +5,19 @@ import { createContext } from "../dist/workflow/static-context.js";
 import { analyzeQueryLanguage } from "../dist/rules/query-language.js";
 import { ruleResultSchema } from "../dist/contracts/static-contract.js";
 const fixed = "https://docs.google.com/spreadsheets/d/synthetic/gviz/tq";
+test("a defined query delimiter differs from encoded data and unresolved expressions", () => {
+  const url = (separator) =>
+    "=" + fixed + "?tq" + separator + "{{ $json.body.query }}";
+  assert.equal(inspect("unused", url("{{ '=' }}")).findings.length, 1);
+  assert.equal(inspect("unused", url("%3D")).findings.length, 0);
+  const unresolved = inspect("unused", url("{{ $json.separator }}"));
+  assert.ok(unresolved.coverage.some((entry) => entry.status === "partial"));
+  assert.ok(
+    unresolved.diagnostics.some(
+      (d) => d.code === "query_language_context_unresolved",
+    ),
+  );
+});
 test("PR71 minor: dynamic endpoint paths remain partial without hiding possible tq candidates", () => {
   for (const [path, gap, possible] of [
     ["{{ $json.sheet }}", true, true],
@@ -239,7 +252,7 @@ test("tq candidate overflow preserves findings and a valid partial rule across n
     id: `Query${i}`,
     name: `Query${i}`,
     type: "n8n-nodes-base.httpRequest",
-    typeVersion: 4.2,
+    typeVersion: 4.3,
     parameters: {
       url: fixed,
       sendQuery: true,
@@ -266,7 +279,12 @@ test("tq candidate overflow preserves findings and a valid partial rule across n
   );
   assert.ok(result.coverage.every((scope) => scope.status === "partial"));
 });
-function inspect(value, url = fixed, version = 4.2) {
+function inspect(
+  value,
+  url = fixed,
+  version = 4.2,
+  parameters = [{ name: "tq", value }],
+) {
   const c = createContext(
     Buffer.from(
       JSON.stringify({
@@ -286,7 +304,7 @@ function inspect(value, url = fixed, version = 4.2) {
             parameters: {
               url,
               sendQuery: true,
-              queryParameters: { parameters: [{ name: "tq", value }] },
+              queryParameters: { parameters },
             },
           },
         ],
@@ -298,6 +316,23 @@ function inspect(value, url = fixed, version = 4.2) {
   );
   return ruleResultSchema.parse(analyzeQueryLanguage(c)[0]);
 }
+
+test("repeated Visualization keypairs are overwritten only on older HTTP node versions", () => {
+  const dynamic = { name: "tq", value: "={{ $json.body.query }}" };
+  const fixedQuery = { name: "={{ 'tq' }}", value: "select A" };
+  assert.equal(
+    inspect("", fixed, 4.2, [dynamic, fixedQuery]).findings.length,
+    0,
+  );
+  assert.equal(
+    inspect("", fixed, 4.2, [fixedQuery, dynamic]).findings.length,
+    1,
+  );
+  assert.equal(
+    inspect("", fixed, 4.3, [dynamic, fixedQuery]).findings.length,
+    1,
+  );
+});
 test("S08: pinned n8n delimiter ends at the first unescaped closer even in JS; valid escapes preserve code", () => {
   for (const value of [
     '={{ "\\}}" }}',

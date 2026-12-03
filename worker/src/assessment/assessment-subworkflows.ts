@@ -657,10 +657,12 @@ export function buildSubworkflowFlows(
               );
             }
             const name = fieldPointer(entry.name);
+            const bound = beforeTrigger.fields?.[name];
             const value = removedFields.has(name)
               ? flow.resolve(node.key, null)
-              : (beforeTrigger.fields?.[name] ??
-                (beforeTrigger.fieldsComplete
+              : bound
+                ? applyValueUncertainty(bound, preTriggerPartialCodes)
+                : beforeTrigger.fieldsComplete
                   ? flow.resolve(node.key, null)
                   : (() => {
                       const inherited = applyValueUncertainty(
@@ -673,7 +675,7 @@ export function buildSubworkflowFlows(
                             unionValues([inherited, beforeTrigger], node.key),
                             "subworkflow_missing_argument_unresolved",
                           );
-                    })()));
+                    })();
             return { ...value, guards: [] };
           };
           const overflow: AbstractValue[] = [];

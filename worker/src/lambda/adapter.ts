@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import { versions } from "../contracts/contract.js";
 import { staticVersions } from "../contracts/static-contract.js";
@@ -66,14 +67,35 @@ class HttpFailure extends Error {
   constructor(
     readonly status: number,
     readonly code?: string,
+    readonly retryAfterMs = 0,
   ) {
     super("Worker API rejected request");
   }
+}
+function retryAfterMs(header: string | null): number {
+  if (!header) return 0;
+  const milliseconds = /^\d+$/.test(header)
+    ? Number(header) * 1000
+    : Date.parse(header) - Date.now();
+  return Number.isNaN(milliseconds) ? 0 : Math.max(0, milliseconds);
 }
 class WorkFailure extends Error {
   constructor(readonly code: string) {
     super(code);
   }
+}
+function terminalAttemptFailure(error: unknown): boolean {
+  return (
+    error instanceof HttpFailure &&
+    [404, 409, 410].includes(error.status) &&
+    [
+      "TASK_ATTEMPT_NOT_FOUND",
+      "TASK_CANCELLED",
+      "TASK_NOT_RUNNABLE",
+      "ATTEMPT_NOT_ACTIVE",
+      "ATTEMPT_EXPIRED",
+    ].includes(error.code ?? "")
+  );
 }
 const hash = (body: Uint8Array | string) =>
   createHash("sha256").update(body).digest("hex");
@@ -166,7 +188,11 @@ export function createSqsHandler(options: AdapterOptions) {
         } catch {
           /* Unrecognized API failures remain retryable. */
         }
-        throw new HttpFailure(response.status, code);
+        throw new HttpFailure(
+          response.status,
+          code,
+          retryAfterMs(response.headers.get("Retry-After")),
+        );
       }
       return response;
     }
@@ -253,7 +279,17 @@ export function createSqsHandler(options: AdapterOptions) {
           const download = async (side: "before" | "after") => {
             const response = await request(`/assessments/${side}`);
             started = true;
-            updateLease(response.headers.get("X-Lease-Expires-At"));
+            const expiration = response.headers.get("X-Lease-Expires-At");
+            const now = Date.now();
+            if (
+              side === "after" &&
+              now >= lease &&
+              expiration &&
+              Date.parse(expiration) <= now
+            )
+              await heartbeatWork;
+            controller.signal.throwIfAborted();
+            updateLease(expiration);
             if (side === "before") schedule();
             const expectedHash =
               side === "before"
@@ -328,12 +364,9 @@ export function createSqsHandler(options: AdapterOptions) {
           });
         else throw new WorkFailure("invalid_configuration");
       } catch (error) {
-        if (
-          error instanceof HttpFailure ||
-          controller.signal.aborted ||
-          !started
-        )
-          throw error;
+        if (terminalAttemptFailure(error)) throw error;
+        controller.signal.throwIfAborted();
+        if (error instanceof HttpFailure || !started) throw error;
         const code =
           error instanceof WorkFailure
             ? error.code
@@ -380,13 +413,29 @@ export function createSqsHandler(options: AdapterOptions) {
           await (await request("/result", "PUT", body)).body?.cancel();
           break;
         } catch (error) {
+          if (terminalAttemptFailure(error)) throw error;
+          controller.signal.throwIfAborted();
           if (
             attempt >= 1 ||
-            controller.signal.aborted ||
             error instanceof WorkFailure ||
-            (error instanceof HttpFailure && error.status < 500)
+            (error instanceof HttpFailure &&
+              error.status < 500 &&
+              error.status !== 429)
           )
             throw error;
+          if (error instanceof HttpFailure && error.retryAfterMs > 0) {
+            const wait = error.retryAfterMs;
+            if (
+              wait >= lease - Date.now() ||
+              wait >= context.getRemainingTimeInMillis() - reserve
+            )
+              throw error;
+            try {
+              await delay(wait, undefined, { signal: controller.signal });
+            } finally {
+              controller.signal.throwIfAborted();
+            }
+          }
         }
       }
     } finally {
@@ -408,17 +457,7 @@ export function createSqsHandler(options: AdapterOptions) {
           context,
         );
       } catch (error) {
-        if (!(
-          error instanceof HttpFailure &&
-          [404, 409, 410].includes(error.status) &&
-          [
-            "TASK_ATTEMPT_NOT_FOUND",
-            "TASK_CANCELLED",
-            "TASK_NOT_RUNNABLE",
-            "ATTEMPT_NOT_ACTIVE",
-            "ATTEMPT_EXPIRED",
-          ].includes(error.code ?? "")
-        ))
+        if (!terminalAttemptFailure(error))
           batchItemFailures.push({ itemIdentifier: record.messageId });
       }
     }

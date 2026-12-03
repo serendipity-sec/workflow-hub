@@ -212,6 +212,46 @@ test("PR71 follow-up: active Postgres manual values keep model payload provenanc
     }
   }
 });
+test("only legacy manual Postgres update and upsert use the saved matching value", () => {
+  for (const operation of ["insert", "update", "upsert"]) {
+    for (const typeVersion of [2, 2.1, 2.2]) {
+      for (const mode of ["defineBelow", "autoMapInputData"]) {
+        const c = make(
+          [
+            node(
+              "DB",
+              "n8n-nodes-base.postgresTool",
+              {
+                operation,
+                dataMode: mode,
+                columns: { mappingMode: mode },
+                valueToMatchOn: "={{ $fromAI('record') }}",
+              },
+              { typeVersion },
+            ),
+            agent(),
+          ],
+          { DB: { ai_tool: [[edge("Agent", "ai_tool")]] } },
+        );
+        const active =
+          operation !== "insert" && typeVersion < 2.2 && mode === "defineBelow";
+        assert.equal(
+          codes(inspect(c)).includes("ai_generated_payload_effect"),
+          active,
+        );
+        assert.equal(
+          buildExecutionEffectGraph(
+            c,
+            buildValueFlow(c),
+          ).effects[0].arguments.some(({ pointer }) =>
+            pointer.endsWith("/valueToMatchOn"),
+          ),
+          active,
+        );
+      }
+    }
+  }
+});
 test("PR71: Postgres 2.0 and 2.1 default omitted dataMode to autoMapInputData", () => {
   for (const operation of [undefined, "insert", "update", "upsert"]) {
     for (const version of [2, 2.1]) {
@@ -806,6 +846,48 @@ test("E04/E05 idempotency requires scoped server contract; changing and constant
     ),
   );
 });
+test("idempotency checks the effective legacy header and leaves a multi-value header unresolved", () => {
+  for (const [typeVersion, secondName, expected] of [
+    [4.2, "Idempotency-Key", true],
+    [4.2, "idempotency-key", false],
+    [4.3, "Idempotency-Key", false],
+  ]) {
+    const c = make([
+      node(
+        "Write",
+        "n8n-nodes-base.httpRequest",
+        {
+          url: "https://example.test",
+          method: "POST",
+          sendHeaders: true,
+          headerParameters: {
+            parameters: [
+              { name: "Idempotency-Key", value: "shared-key" },
+              { name: secondName, value: "={{ $now.toISO() }}" },
+            ],
+          },
+        },
+        { typeVersion, retryOnFail: true },
+      ),
+    ]);
+    const rule = effects(c);
+    assert.equal(
+      codes(rule).includes("retry_idempotency_key_may_change_candidate"),
+      expected,
+    );
+    assert.ok(
+      !codes(rule).includes("idempotency_constant_key_collision_candidate"),
+    );
+    assert.equal(
+      rule.diagnostics.some(
+        ({ code }) =>
+          code === "idempotency_scope_or_server_contract_unverified",
+      ),
+      !expected,
+    );
+  }
+});
+
 test("E06 retry approval follows declared per-attempt policy without inferring runtime consent", () => {
   const c = make(
     [{ ...tool({ method: "POST" }), retryOnFail: true }, agent()],

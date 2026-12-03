@@ -16,7 +16,12 @@ export interface ParameterTemplate {
 export function postgresQueryTemplate(text: string): ParameterTemplate {
   const holes: ParameterTemplate["holes"] = [];
   let syntaxMalformed = false;
-  for (const match of text.matchAll(/{{[\s\S]*?}}/g)) {
+  let cursor = 0;
+  while (cursor < text.length) {
+    const offset = text.indexOf("{{", cursor);
+    if (offset < 0) break;
+    const close = text.indexOf("}}", offset + 2);
+    if (close < 0) break;
     if (holes.length >= 4096)
       return {
         text,
@@ -25,12 +30,10 @@ export function postgresQueryTemplate(text: string): ParameterTemplate {
         ...(syntaxMalformed ? { syntaxMalformed: true as const } : {}),
         limitExceeded: true,
       };
-    holes.push({
-      expression: match[0],
-      offset: match.index,
-      end: match.index + match[0].length,
-    });
-    if (parameterTemplate("=" + match[0]).malformed) syntaxMalformed = true;
+    cursor = close + 2;
+    const expression = text.slice(offset, cursor);
+    holes.push({ expression, offset, end: cursor });
+    if (parameterTemplate("=" + expression).malformed) syntaxMalformed = true;
   }
   return {
     text,

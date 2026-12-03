@@ -76,15 +76,27 @@ export function maskCandidateWrites<T>(
   );
 }
 
+export function candidateWritesAt<T>(
+  writes: readonly CandidateWrite<T>[],
+  key: string,
+  globalExcluded?: ReadonlySet<string>,
+): CandidateWrite<T>[] {
+  if (globalExcluded?.has(key)) return [];
+  return writes.filter(
+    (write) =>
+      !write.excludedKeys?.has(key) &&
+      (write.arrayIndex === undefined || String(write.arrayIndex) === key),
+  );
+}
+
 export function candidateValuesAt<T>(
   writes: readonly CandidateWrite<T>[],
   key: string,
   globalExcluded?: ReadonlySet<string>,
 ): T[] {
-  if (globalExcluded?.has(key)) return [];
-  return writes
-    .filter((write) => !write.excludedKeys?.has(key))
-    .map((write) => write.value);
+  return candidateWritesAt(writes, key, globalExcluded).map(
+    (write) => write.value,
+  );
 }
 
 export function mapCandidateWrites<T, U>(
@@ -109,7 +121,10 @@ export function remapArrayWriteKeys<T>(
     throw new RangeError("Array rest start must be a nonnegative safe integer");
   return writes
     .filter(
-      (write) => write.arrayIndex === undefined || write.arrayIndex >= start,
+      (write) =>
+        write.arrayIndex === undefined ||
+        (write.arrayIndex >= start &&
+          !write.excludedKeys?.has(String(write.arrayIndex))),
     )
     .map((write) => {
       const shifted: string[] = [];

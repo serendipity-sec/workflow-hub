@@ -44,3 +44,26 @@ test("Lambda ENI deny targets function-code calls without a circular Function re
     "https://[^/]+",
   );
 });
+
+test("a coordinated token rotation changes the Lambda dynamic version reference", async () => {
+  const template = JSON.parse(
+    await readFile(
+      new URL("../deploy/lambda-stack.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  assert.equal(template.Parameters.WorkerTokenSecretVersionId.Default, "");
+  assert.deepEqual(template.Conditions.PinnedWorkerToken, {
+    "Fn::Not": [{ "Fn::Equals": [{ Ref: "WorkerTokenSecretVersionId" }, ""] }],
+  });
+  const [condition, pinned, current] =
+    template.Resources.Function.Properties.Environment.Variables
+      .WORKER_API_TOKEN["Fn::If"];
+  assert.equal(condition, "PinnedWorkerToken");
+  assert.ok(
+    pinned["Fn::Sub"].endsWith(
+      ":SecretString:token::${WorkerTokenSecretVersionId}}}",
+    ),
+  );
+  assert.ok(current["Fn::Sub"].endsWith(":SecretString:token}}"));
+});

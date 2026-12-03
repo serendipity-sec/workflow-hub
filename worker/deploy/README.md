@@ -21,22 +21,27 @@ docker build --platform linux/amd64 --provenance=false -f worker/Dockerfile.lamb
 
 `lambda-stack.json`은 기존 팀 리소스를 매개변수로 받는 CloudFormation 템플릿이다. NAT, VPC, 백엔드, 큐, 비밀을 새로 만들지 않는다. 함수 1 GiB·210초, 예약 동시성 2, 큐 동시성 2, batch size 1, 부분 실패 응답을 설정한다. 큐 연결은 기본 비활성화다.
 
-| 매개변수             | 준비할 값                                                                             |
-| -------------------- | ------------------------------------------------------------------------------------- |
-| ImageUri             | 팀 계정·같은 리전의 amd64 ECR 이미지 digest                                           |
-| SubnetIds            | 인터넷/NAT 경로 없는 private subnet                                                   |
-| SecurityGroupIds     | 백엔드 private IP/포트로만 egress를 허용한 SG                                         |
-| BackendOrigin        | 고정된 내부 HTTPS origin; 인증서 검증 유지                                            |
-| WorkerTokenSecretArn | JSON `token` 필드가 백엔드 `WORKER_API_TOKENS`와 일치하는 기존 Secrets Manager secret |
-| QueueArn             | 기존 standard SQS 큐; visibility 1260초 이상, DLQ와 redrive 정책 확인                 |
-| QueueKmsKeyArn       | 고객 관리 키로 암호화된 큐라면 해당 키 ARN                                            |
-| EnableQueue          | private 연결·합성 검사 확인 전 false                                                  |
+| 매개변수                   | 준비할 값                                                                                    |
+| -------------------------- | -------------------------------------------------------------------------------------------- |
+| ImageUri                   | 팀 계정·같은 리전의 amd64 ECR 이미지 digest                                                  |
+| SubnetIds                  | 인터넷/NAT 경로 없는 private subnet                                                          |
+| SecurityGroupIds           | 백엔드 private IP/포트로만 egress를 허용한 SG                                                |
+| BackendOrigin              | 고정된 내부 HTTPS origin; 인증서 검증 유지                                                   |
+| WorkerTokenSecretArn       | JSON `token` 필드가 백엔드 `WORKER_API_TOKENS`와 일치하는 기존 Secrets Manager secret        |
+| WorkerTokenSecretVersionId | 토큰 교체 배포 시 적용할 Secrets Manager의 새 버전 ID. 비워 두면 스택이 기본 버전을 조회한다 |
+| QueueArn                   | 기존 standard SQS 큐; visibility 1260초 이상, DLQ와 redrive 정책 확인                        |
+| QueueKmsKeyArn             | 고객 관리 키로 암호화된 큐라면 해당 키 ARN                                                   |
+| EnableQueue                | private 연결·합성 검사 확인 전 false                                                         |
 
 BackendOrigin은 private IP 여부와 관계없이 HTTPS만 허용한다. 백엔드 또는 private reverse proxy가 유효한 인증서를 제공해야 하며 체인·호스트 이름 검증을 끄지 않는다. VPC 내부라는 이유로 Bearer 토큰을 평문 HTTP에 보내지 않는다.
 
 배포 주체는 secret 동적 참조와 ECR/IAM/CloudFormation 작업 권한이 필요하다. 워커 실행 역할에는 DB·S3·OpenRouter 권한을 주지 않는다. 파일은 할당된 내부 API에서 받고 결과도 그 API에 제출한다. `WORKER_API_TOKENS`는 큐·테넌트·시도에 한정되지 않은 기존 서비스 전역 백엔드 워커 자격 증명이므로, 이 자격 증명이 유출되면 네트워크 도달성과 작업·시도 식별자·상태 검사가 맞는 동일 백엔드의 적격 시도에 접근할 수 있다. Lambda 자격 증명은 분석 자식 환경에 전달하지 않지만 프로세스 분리를 독립된 보안 샌드박스로 표현하지 않는다. 배포 경계는 VPC·IAM과 함께 검증해야 한다.
 
 백엔드에서 현재 검사 버전 표시를 활성화할 때는 이 이미지의 실제 출력에 맞춰 `SCAN_CURRENT_ENGINE_VERSION=0.11.2`, `SCAN_CURRENT_RULES_VERSION=0.2.0`을 설정한다. 이는 결과의 `freshness` 표시 기준이며 기존 결과를 새 버전으로 재해석하지 않는다.
+
+### 워커 토큰 교체
+
+먼저 백엔드가 새 토큰과 기존 토큰을 모두 받도록 설정한다. 새 토큰을 Secrets Manager에 저장하고 새 버전 ID를 `WorkerTokenSecretVersionId`로 넘겨 스택을 갱신한다. Lambda에서 합성 검사와 비교가 모두 수락되는 것을 확인한 뒤 기존 토큰을 폐기한다. 스택 갱신 전에는 같은 ARN의 새 값이 워커 환경에 반영되지 않는다. [CloudFormation 동적 참조](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/dynamic-references-secretsmanager.html)
 
 ## 활성화 순서
 

@@ -38,6 +38,38 @@ const sourceKey = sourceContext.nodeByName.get("Source").key;
 const sourceFlow = buildValueFlow(sourceContext, { callContext: "parent" });
 const diagnostic = "subworkflow_argument_flow_budget_exceeded";
 
+test("a changed input value revision cannot return its prior observation as resolved", () => {
+  const ctx = context();
+  const sink = ctx.nodeByName.get("Sink").key;
+  let version = 1;
+  const replacement = mappedValue(
+    { "/password": sourceFlow.resolve(sourceKey, "public") },
+    sourceKey,
+  );
+  const flow = buildValueFlow(ctx, {
+    inputBindingState: {
+      revision: () => version,
+      valueRevision: () => version,
+      get: () =>
+        version === 1 ? sourceFlow.output(sourceKey, "/body") : replacement,
+      diagnosticCodes: () => [],
+    },
+    resolveForeignOrigin: (origin, path) => {
+      version = 2;
+      return sourceFlow.projectOrigin(origin, path);
+    },
+  });
+  const previous = flow.resolve(sink, "={{ $json.password }}");
+  assert.equal(previous.status, "partial");
+  assert.ok(
+    previous.diagnosticCodes.includes("subworkflow_binding_value_changed"),
+  );
+  assert.ok(previous.sensitivityClasses.includes("secret_candidate"));
+  const current = flow.resolve(sink, "={{ $json.password }}");
+  assert.equal(current.status, "resolved");
+  assert.equal(current.constant, "public");
+});
+
 test("binding state is shared by existing, constructing and later flows, including cached observations", () => {
   const ctx = context(),
     trigger = ctx.nodeByName.get("Trigger").key,

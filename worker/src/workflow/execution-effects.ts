@@ -322,6 +322,9 @@ function effectProfile(
       typeof selectedOperation === "string" ? selectedOperation : "",
     );
     const legacyMapping = node.typeVersion < 2.2;
+    const legacyMatchValue =
+      legacyMapping &&
+      (selectedOperation === "update" || selectedOperation === "upsert");
     const rawMapping = legacyMapping
       ? p.dataMode === undefined
         ? "autoMapInputData"
@@ -347,7 +350,9 @@ function effectProfile(
           ? /\/parameters\/(?:query|options\/queryReplacement)$/
           : mappedWrite && mapping !== "autoMapInputData"
             ? legacyMapping
-              ? /\/parameters\/valuesToSend\/values\/\d+\/value(?:\/|$)/
+              ? legacyMatchValue
+                ? /\/parameters\/(?:valueToMatchOn$|valuesToSend\/values\/\d+\/value(?:\/|$))/
+                : /\/parameters\/valuesToSend\/values\/\d+\/value(?:\/|$)/
               : /\/parameters\/columns\/value(?:\/|$)/
             : /^$/,
       gaps: [
