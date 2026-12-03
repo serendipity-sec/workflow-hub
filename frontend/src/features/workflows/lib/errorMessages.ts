@@ -39,6 +39,16 @@ function withRequestId(message: string, requestId?: string): string {
   return requestId ? `${message} (요청 ID: ${requestId})` : message;
 }
 
+/**
+ * Whether to offer a retry button for a failed load. Only a 404 is excluded:
+ * it stays a 404, so the page offers just the way back. A 401 may pass once
+ * the SDK has refreshed the session, and the API answers another owner's
+ * workflow with 404 rather than 403.
+ */
+export function canRetryLoad(error: unknown): boolean {
+  return !(error instanceof ApiError && error.status === 404);
+}
+
 /** Turns any thrown value into a short Korean sentence for the user. */
 export function describeWorkflowError(error: unknown): string {
   if (error instanceof ApiError) {

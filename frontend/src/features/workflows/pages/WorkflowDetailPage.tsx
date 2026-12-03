@@ -11,9 +11,9 @@ import { Tag } from '../../../shared/ui/Tag';
 import { SecurityCheckPanel } from '../../security/components/SecurityCheckPanel';
 import { deleteWorkflow, getWorkflow } from '../api/api';
 import { deletionNotice, isStaleError } from '../lib/deletion';
-import { describeWorkflowError } from '../lib/errorMessages';
+import { canRetryLoad, describeWorkflowError } from '../lib/errorMessages';
 import { FileIdentity } from '../components/FileIdentity';
-import { noticeOnPanelBusy } from '../lib/pageNotice';
+import { noticeOnPanelBusy, showAfterReload } from '../lib/pageNotice';
 import { VersionList } from '../components/VersionList';
 import { VersionRegisterPanel } from '../components/VersionRegisterPanel';
 import '../workflows.css';
@@ -60,15 +60,15 @@ function WorkflowDetail({ workflowId }: { workflowId: string }) {
   // shows the new latest version. Otherwise a comparison started in between
   // would be lost when the panel is replaced for the new latest version.
   function registered(versionLabel: string): Promise<void> {
-    setNotice(`${versionLabel}을(를) 새 버전으로 등록했습니다.`);
     setVersionsKey((key) => key + 1);
-    return refresh();
+    return showAfterReload(refresh, () =>
+      setNotice(`${versionLabel}을(를) 새 버전으로 등록했습니다.`),
+    );
   }
 
   /** A version was deleted, restored or its downloads changed; the latest may differ now. */
   function versionChanged(message: string): Promise<void> {
-    setNotice(message);
-    return refresh();
+    return showAfterReload(refresh, () => setNotice(message));
   }
 
   /** The workflow no longer exists for normal views, so go back to the list. */
@@ -96,7 +96,7 @@ function WorkflowDetail({ workflowId }: { workflowId: string }) {
         <BackLink />
         <ErrorState
           message={describeWorkflowError(state.error)}
-          onRetry={retry}
+          onRetry={canRetryLoad(state.error) ? retry : undefined}
         />
       </>
     );
