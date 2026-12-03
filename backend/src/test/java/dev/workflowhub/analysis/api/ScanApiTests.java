@@ -343,10 +343,16 @@ class ScanApiTests {
         0,
         true,
         """
-        [{"base":{"status":"analyzed","rules":[{"findings":[
-          {"id":"%s","severity":"high","category":"pii","claim":"candidate","evidence":[{"code":"email_candidate"}]},
-          {"id":"%s","severity":"medium","category":"secrets","claim":"candidate","evidence":[{"code":"secret_candidate"}]}
-        ]}]},"extensionRules":[{"findings":[]}]}]
+        [{
+          "base":{"status":"analyzed","rules":[
+            {"ruleId":"CONTENT_PII_CANDIDATE","category":"pii","coverage":[{"status":"checked"}],
+             "findings":[{"id":"%s","severity":"high","category":"pii","claim":"candidate","evidence":[{"code":"email_candidate"}]}]},
+            {"ruleId":"CONTENT_SECRET_CANDIDATE","category":"secrets","coverage":[{"status":"checked"}],
+             "findings":[{"id":"%s","severity":"medium","category":"secrets","claim":"candidate","evidence":[{"code":"secret_candidate"}]}]}
+          ]},
+          "extensionRules":[{"ruleId":"PRESIDIO_PII_CANDIDATES","category":"pii",
+            "coverage":[{"status":"checked"}],"findings":[]}]
+        }]
         """
             .formatted("a".repeat(64), "b".repeat(64)));
     mvc.perform(get(base + "/latest").with(user(OWNER)))
@@ -1446,7 +1452,12 @@ class ScanApiTests {
         analysisGaps,
         reviewRequired,
         """
-        [{"base":{"status":"analyzed","rules":[{"findings":[]}]},"extensionRules":[{"findings":[]}]}]
+        [{
+          "base":{"status":"analyzed","rules":[{"ruleId":"CONTENT_PII_CANDIDATE","category":"pii",
+            "coverage":[{"status":"checked"}],"findings":[]}]},
+          "extensionRules":[{"ruleId":"PRESIDIO_PII_CANDIDATES","category":"pii",
+            "coverage":[{"status":"checked"}],"findings":[]}]
+        }]
         """);
   }
 

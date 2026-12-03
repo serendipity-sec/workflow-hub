@@ -22,8 +22,10 @@ final class ScanPersonalDataWarning {
           "transport",
           "output",
           "dependencies");
+  private static final String STATIC_PERSONAL_DATA_RULE = "CONTENT_PII_CANDIDATE";
+  private static final String NATIVE_PERSONAL_DATA_RULE = "PRESIDIO_PII_CANDIDATES";
   private static final Set<String> PERSONAL_DATA_RULE_IDS =
-      Set.of("CONTENT_PII_CANDIDATE", "PRESIDIO_PII_CANDIDATES");
+      Set.of(STATIC_PERSONAL_DATA_RULE, NATIVE_PERSONAL_DATA_RULE);
   private static final Set<String> COMPLETE_COVERAGE = Set.of("checked", "not_applicable");
   private static final Set<String> CLAIMS = Set.of("configuration", "candidate", "supported_path");
   private static final Pattern FINDING_ID = Pattern.compile("[a-f0-9]{64}");
@@ -51,12 +53,17 @@ final class ScanPersonalDataWarning {
     int nonObservationCount = 0;
     for (JsonNode file : files) {
       JsonNode base = file.path("base");
-      if (!ASSESSMENT_STATUSES.contains(base.path("status").stringValue(""))) {
+      JsonNode baseRules = base.path("rules");
+      JsonNode extensionRules = file.path("extensionRules");
+      // The legacy and current worker contracts require both PII rules for every assessed file.
+      if (!ASSESSMENT_STATUSES.contains(base.path("status").stringValue(""))
+          || !containsPersonalDataRule(baseRules, STATIC_PERSONAL_DATA_RULE)
+          || !containsPersonalDataRule(extensionRules, NATIVE_PERSONAL_DATA_RULE)) {
         complete = false;
       }
       // The service report counts each finding ID once per file and excludes observations.
       Set<String> findingIds = new HashSet<>();
-      for (JsonNode rules : List.of(base.path("rules"), file.path("extensionRules"))) {
+      for (JsonNode rules : List.of(baseRules, extensionRules)) {
         if (!rules.isArray() || rules.isEmpty()) {
           complete = false;
           continue;
@@ -89,6 +96,16 @@ final class ScanPersonalDataWarning {
       return false;
     }
     return null;
+  }
+
+  private static boolean containsPersonalDataRule(JsonNode rules, String ruleId) {
+    for (JsonNode rule : rules) {
+      if (ruleId.equals(rule.path("ruleId").stringValue(""))
+          && "pii".equals(rule.path("category").stringValue(""))) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private static boolean isPersonalDataRule(JsonNode rule) {
