@@ -315,3 +315,16 @@ regexes = [
   '''^analysisKey":"66ecf304b9324a84335b3708a30e6c3c5bedbfae1b50d45af5b2bdacef3ae128"$''',
   '''^nodeKey":"ddc974a6e80aaee5c42bde32a0295019cedf889a877960d96cd26ce6e3160c46"$''',
 ]
+
+# Frozen historical unit fixture: SHA256(root:<workflow hash>) and
+# SHA256(Input|Code), reproduced from the authored definition. No values from
+# actual user workflows or generic hash patterns are exempted.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^worker/test/fixtures/service-report-0\.10\.0\.json$''']
+regexTarget = "line"
+regexes = [
+  '''^\s*"analysisKey": "e8add51c3e6a70acec10509248ea0285821ed27dbc93fc47cc3a5785ddc1de9e",?\s*$''',
+  '''^\s*"nodeKey": "340f463033e0fd5ddeabb922df4d4f1b5747494d0f5ed9894f13b6e13ca831f5",?\s*$''',
+  '''^\s*"nodeKey": "36ecb4f8669133ce744c21982ba4abe2ecd7086e1dc2226ccd6f266f3a5005f8",?\s*$''',
+]

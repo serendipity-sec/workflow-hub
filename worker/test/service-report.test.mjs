@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
+import { readFile } from "node:fs/promises";
 import { assessBytes } from "../dist/assessment/assessment-engine.js";
-import {
-  assessmentReportSchema,
-  assessment010ExtensionRules,
-} from "../dist/contracts/assessment-contract.js";
+import { assessmentReportSchema } from "../dist/contracts/assessment-contract.js";
 import {
   inspectionSchema,
   presentInspection,
@@ -73,31 +71,29 @@ test("historical 0.10 inspection retains its frozen presentation while 0.11 grou
     },
   });
   const current = buildServiceReport(report);
-  const historical = structuredClone(report);
-  historical.engineVersion = "0.10.0";
-  historical.assessmentVersion = "1.0.0";
-  for (const file of historical.files)
-    file.extensionRules = file.extensionRules.filter((rule) =>
-      assessment010ExtensionRules.includes(rule.ruleId),
-    );
+  const historical = JSON.parse(
+    await readFile(
+      new URL("./fixtures/service-report-0.10.0.json", import.meta.url),
+      "utf8",
+    ),
+  );
   assert.equal(assessmentReportSchema.safeParse(historical).success, true);
   const inspection = await presentInspection(historical, { enabled: false });
-  // Golden bytes from HEAD's pre-grouping service-report, llm-review and
-  // inspection implementations, using only the fixed synthetic fixture above.
+  // Actual pinned 0.10.0 engine output and its original renderer's digests.
   assert.equal(
     hash(JSON.stringify(inspection)),
-    "604d9fa07da6169a2b02700620734a096e4202147633847bd2993b3dc5b4c72f",
+    "1732cc14909f76140cf076d39e5b4a7d9a9b21405dd58c5e70c90a7c88a4e803",
   );
   assert.equal(
     hash(JSON.stringify(inspection.serviceReport)),
-    "ce9bda556db60a9f1b9e3e2be6f24da527bf88f783ec200d803e6c115eca6b95",
+    "ff49f1aca816cf25e28ec20aaff1b75c59ec45c23059f9c9db9640a5dd372807",
   );
   assert.equal(inspectionSchema.safeParse(inspection).success, true);
   assert.equal(
     inspection.serviceReport.observations.filter(
       (card) => card.category === "output",
     ).length,
-    1,
+    0,
   );
   assert.equal(
     current.observations.filter((card) => card.category === "output").length,

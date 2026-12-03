@@ -167,9 +167,12 @@ export function createSqsHandler(options: AdapterOptions) {
     }
     function updateLease(value: string | null) {
       const parsed = value ? Date.parse(value) : NaN;
-      if (!Number.isFinite(parsed) || parsed <= Date.now())
-        throw new WorkFailure("lease_expired");
-      lease = parsed;
+      if (!Number.isFinite(parsed)) throw new WorkFailure("lease_expired");
+      // A slow download can arrive after a heartbeat with a newer confirmed lease.
+      // Infinity is only the pre-start sentinel, never a server-issued expiration.
+      const next = Number.isFinite(lease) ? Math.max(lease, parsed) : parsed;
+      if (next <= Date.now()) throw new WorkFailure("lease_expired");
+      lease = next;
     }
     let heartbeat: ReturnType<typeof setTimeout> | undefined;
     let heartbeatWork: Promise<void> | undefined;

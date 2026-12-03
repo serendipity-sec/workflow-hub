@@ -2,7 +2,7 @@
 
 SQL 기본/확장 규칙의 프로필은 **1.6.0**으로 공통화했다. 상수/template 구분과 같은 값의 숫자 Guard·SQL 문맥은 [공통 판정](sql-common-semantics.md)을 따른다. 명령 실행 규칙의 프로필은 1.1.0이다.
 
-로그 출력 규칙 `N8N_EXTENDED_OUTPUT_DATA`의 프로필은 **1.6.0**이다. 그 밖의 1.5.0 흐름 프로필이 지원하는 Set·Switch·Aggregate의 제한된 로컬 데이터 효과와 선언 연결은 유지한다. 1.3.0에서 추가한 고정 interval Wait 1/1.1 지원도 유지한다. webhook/form 재개·동적 시간·잘못된 단위와 실행 옵션은 여전히 미확인이다. 과거 프로필과 의미가 같은 검사로 비교하지 않는다. 상세 지원과 고정 소스는 [로그 값 흐름](code-log-flow.md), [데이터 처리 효과](data-effects.md), [값 흐름](value-flow.md#waitaggregate외부-트리거의-추가-프로파일)을 따른다.
+로그 출력 규칙 `N8N_EXTENDED_OUTPUT_DATA`의 프로필은 **1.7.0**이다. 그 밖의 1.5.0 흐름 프로필이 지원하는 Set·Switch·Aggregate의 제한된 로컬 데이터 효과와 선언 연결은 유지한다. 1.3.0에서 추가한 고정 interval Wait 1/1.1 지원도 유지한다. webhook/form 재개·동적 시간·잘못된 단위와 실행 옵션은 여전히 미확인이다. 과거 프로필과 의미가 같은 검사로 비교하지 않는다. 상세 지원과 고정 소스는 [로그 값 흐름](code-log-flow.md), [데이터 처리 효과](data-effects.md), [값 흐름](value-flow.md#waitaggregate외부-트리거의-추가-프로파일)을 따른다.
 
 `src/rules/static-flow.ts`는 JSON 정의만 읽으며 표현식·SQL·HTTP 요청을 실행하지 않는다. 네 가지 규칙은 독립된 범위·근거·진단을 반환한다. 아래 지원은 파일에서 확인한 설정과 제한된 선언 경로에 대한 것이며 실제 공격 성공·데이터 유출·실행 환경의 안전 판정이 아니다.
 

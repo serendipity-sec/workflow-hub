@@ -225,7 +225,10 @@ export function analyzeToolEffects(
           toolNodeKey: tool.key,
           operation: effect.operation,
           retryApproval: policy?.retryApproval,
-          routeSupported: supportedAgent && effect.gaps.length === 0,
+          routeSupported:
+            supportedAgent &&
+            effect.gaps.length === 0 &&
+            (!route.barrier || reviewedApprovalBarrier(route.barrier)),
         });
         comparison.limitations.forEach((code) => scope.diagnostic(code));
         comparison.reasonCodes.forEach((code) => scope.diagnostic(code));

@@ -179,6 +179,8 @@ test("D3 service groups same sink sensitivity+extent in one card while raw findi
   const boundedCard = buildServiceReport(report).findings.find(
     (card) => card.reference.id === representativeId,
   );
+  assert.equal(boundedCard.evidence.length, 32);
+  assert.equal(boundedCard.omittedEvidence, uniqueEvidenceCount - 32);
   assert.equal(
     boundedCard.evidence.length + boundedCard.omittedEvidence,
     uniqueEvidenceCount,

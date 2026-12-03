@@ -131,6 +131,87 @@ test("PR71: inactive SQL on Postgres tools cannot become a generated query effec
     );
   }
 });
+test("PR71 follow-up: active Postgres manual values keep model payload provenance", () => {
+  for (const operation of [
+    undefined,
+    "insert",
+    "update",
+    "upsert",
+    "select",
+    "executeQuery",
+  ]) {
+    for (const version of [2, 2.1, 2.2, 2.8]) {
+      for (const mode of [
+        "defineBelow",
+        "autoMapInputData",
+        "={{ 'defineBelow' }}",
+        "={{ $json.mode }}",
+      ]) {
+        const c = make(
+          [
+            node(
+              "DB",
+              "n8n-nodes-base.postgresTool",
+              {
+                operation,
+                query: "SELECT id FROM items",
+                dataMode: mode,
+                valuesToSend: {
+                  values: [
+                    { column: "payload", value: "={{ $fromAI('legacy') }}" },
+                  ],
+                },
+                columns: {
+                  mappingMode: mode,
+                  value: { query: "={{ $fromAI('modern') }}" },
+                },
+              },
+              { typeVersion: version },
+            ),
+            agent(),
+          ],
+          { DB: { ai_tool: [[edge("Agent", "ai_tool")]] } },
+        );
+        const rule = inspect(c);
+        const active =
+          (operation === undefined ||
+            ["insert", "update", "upsert"].includes(operation)) &&
+          mode !== "autoMapInputData";
+        const payload = rule.findings.filter((f) =>
+          f.evidence.some((e) => e.code === "ai_generated_payload_effect"),
+        );
+        assert.equal(
+          payload.length,
+          active ? 1 : 0,
+          JSON.stringify({ operation, version, mode }),
+        );
+        if (active)
+          assert.ok(
+            buildExecutionEffectGraph(
+              c,
+              buildValueFlow(c),
+            ).effects[0].arguments.some(
+              (argument) =>
+                argument.role === "payload" &&
+                argument.originKind === "model_generated" &&
+                argument.pointer.includes(
+                  version < 2.2
+                    ? "/valuesToSend/values/0/value"
+                    : "/columns/value/query",
+                ),
+            ),
+          );
+        assert.equal(codes(rule).includes("ai_generated_query_effect"), false);
+        if (active && mode === "={{ $json.mode }}")
+          assert.ok(
+            rule.diagnostics.some(
+              (d) => d.code === "effect_argument_activation_unresolved",
+            ),
+          );
+      }
+    }
+  }
+});
 const tool = (p = {}) =>
   node("Tool", "n8n-nodes-base.httpRequestTool", {
     url: "https://example.test",
@@ -307,6 +388,14 @@ test("A08 Workflow Tool fixed target/input effect mapping retains paths without 
         {
           workflowId: { value: "fixed-child" },
           workflowInputs: {
+            mappingMode: "defineBelow",
+            schema: [
+              {
+                id: "arbitrary_private_key",
+                displayName: "synthetic",
+                type: "string",
+              },
+            ],
             value: { arbitrary_private_key: "={{ $fromAI('value') }}" },
           },
         },
@@ -725,7 +814,18 @@ test("E07 constant memory key is candidate, declared shared workspace is only a 
     codes(shared).includes("memory_cross_subject_key_candidate"),
     false,
   );
-  assert.ok(shared.findings.every((f) => f.severity === "info"));
+  assert.ok(
+    shared.findings.some(
+      (f) =>
+        f.severity === "info" &&
+        f.evidence.some((e) => e.code === "shared_memory_policy_declared"),
+    ),
+  );
+  assert.ok(
+    shared.diagnostics.some(
+      (d) => d.code === "memory_subject_boundary_unverified",
+    ),
+  );
 });
 test("E08 effect cycle includes unknown bound; read-only cycle is not a duplicate-effect candidate", () => {
   for (const [method, risky] of [
@@ -772,4 +872,58 @@ test("A/E unsupported version and argument/result limits return bounded gaps whi
     r.diagnostics.some((d) => d.code === "effect_result_budget_exceeded"),
   );
   assert.ok(r.findings.length > 0 && r.findings.length <= 240);
+});
+
+test("PR71 minor: disabled output one is not a cycle while live branches remain possible", () => {
+  for (const [disabled, port, expected] of [
+    [true, 1, false],
+    [true, 0, true],
+    [false, 1, true],
+  ]) {
+    const c = make(
+      [
+        node("Write", "n8n-nodes-base.httpRequest", {
+          method: "POST",
+          url: "https://example.test",
+        }),
+        node("Gate", "n8n-nodes-base.if", {}, { disabled, typeVersion: 2 }),
+      ],
+      {
+        Write: { main: [[edge("Gate")]] },
+        Gate: { main: port === 1 ? [[], [edge("Write")]] : [[edge("Write")]] },
+      },
+    );
+    assert.equal(
+      codes(effects(c)).includes("repeated_external_effect_path_candidate"),
+      expected,
+    );
+  }
+});
+
+test("PR71 minor: empty Workflow Tool schemas deactivate saved generated mappings", () => {
+  for (const [schema, expected] of [
+    [[], false],
+    [undefined, false],
+    [[{ id: "payload", displayName: "payload", type: "string" }], true],
+  ]) {
+    const t = node(
+      "Tool",
+      ai + "toolWorkflow",
+      {
+        workflowId: "synthetic",
+        workflowInputs: {
+          mappingMode: "defineBelow",
+          schema,
+          value: { payload: "={{ $fromAI('payload') }}" },
+        },
+      },
+      { typeVersion: 2.2 },
+    );
+    assert.equal(
+      codes(inspect(make([t, agent()], direct))).includes(
+        "ai_generated_payload_effect",
+      ),
+      expected,
+    );
+  }
 });

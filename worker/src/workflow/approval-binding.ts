@@ -1,3 +1,4 @@
+import { compareEvidenceTimestamps } from "../assessment/assessment-evidence.js";
 import type {
   DeclaredApprovalAttempt,
   DeclaredApprovalBinding,
@@ -72,10 +73,9 @@ export function compareDeclaredApproval(
   else if (binding.subjectRef !== attempt.subjectRef)
     reasons.push("declared_approval_subject_mismatch");
   if (binding.decision !== "approved") reasons.push("declared_approval_denied");
-  const at = Date.parse(attempt.attemptedAt);
-  if (at < Date.parse(binding.issuedAt))
+  if (compareEvidenceTimestamps(attempt.attemptedAt, binding.issuedAt) < 0)
     reasons.push("declared_approval_not_yet_valid");
-  if (at >= Date.parse(binding.expiresAt))
+  if (compareEvidenceTimestamps(attempt.attemptedAt, binding.expiresAt) >= 0)
     reasons.push("declared_approval_expired");
   if (attempt.useIndex > binding.maxUses)
     reasons.push("declared_approval_use_limit_exceeded");

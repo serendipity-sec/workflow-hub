@@ -11,21 +11,25 @@
 - 쿼리 이름은 표현식과 URL 인코딩을 구분해 해석하며 원래 쿼리 값의 template hole만 출처로 사용한다. 다른 URL 매개변수의 출처가 고정 쿼리에 섞이지 않는다. 동적 JSON 모드·미확정 이름은 partial로 남긴다. v2 NLP 메타데이터가 잘못되면 해당 모드만 실패하고 기존 Python 근거와 v1 읽기 호환성을 보존한다.
 - 재시도는 고정 n8n의 최소 두 시도를 반영한다. Postgres 기본 insert와 활성 executeQuery, SELECT INTO 쓰기, Merge suffix 충돌의 빈 값 보존을 구분한다.
 - heartbeat의 terminal API 오류를 실제 분석 자식 프로세스가 일반 취소 오류로 바꾸더라도 controller의 원래 abort 원인을 전파한다. 취소·만료는 ack하고 인증 실패·알 수 없는 conflict는 SQS 부분 실패로 남긴다. 결과는 취소 후 제출하지 않는다.
-- 비밀정보 CI의 73건은 합성 결과의 analysis/node 식별 SHA-256 두 값의 반복이었다. 원본 합성 workflow에서 재계산했으며 정확한 파일·필드·값만 예외로 지정했다. 다른 파일·다른 필드·미등록 값의 네 대조군은 계속 탐지한다.
+- 비밀정보 CI 예외는 합성 RIC 및 실제 과거 0.10 보고서 fixture의 재계산한 analysis/node SHA-256 다섯 값에 한정한다. 정확한 파일·필드·값만 예외로 지정했고 다른 파일·다른 필드·미등록 값·같은 줄의 추가 비밀정보 네 대조군은 계속 탐지한다.
 - native profile의 이전 검증 입력에 섞여 있던 다른 노드의 필드를 실제 HTTP/command schema로 나눴다. 검토된 enum, 파싱한 문자열의 이름·정확한 span, 원시 technical-context 근거 보존과 unknown 역할 후보 유지를 확인한다. 기존 long-text·예산·격리 검증은 유지한다.
+
+자동 리뷰 본문의 추가 Minor 30개·Nit 6개도 모두 대조했다. 호출별 문맥·얕은 Merge·확인된 매칭 키 부재, 최종 호출 진단과 승인 경로, 정밀 시각 비교·늦은 임대 응답, 비활성 출력·첫 item·Postgres 치환/줄 주석·동적 URL 경로를 수정했다. URL은 원래 표현식 hole만 보존하며 확정 문자 조각의 dot/query/fragment 및 raw TAB/CR/LF 정규화를 반영한다. Trigger 기본 모드는 고정 실행 코드의 passthrough fallback과 대조해 비문제로 확인했고, 실제 과거 소스가 생성한 0.10 보고서의 두 원래 digest로 읽기 호환성을 검증했다. 2773af1의 후속 자동 리뷰 6건과 중복 설계 지적 2건도 대조했다. 호출별 입력 예산 격리·높은 배열 인덱스·불확실한 일반 descriptor·Postgres 활성 매핑·생략된 Merge 옵션·정확한 heap 한도 단언을 보강했다. 쿼리 이름을 원래 hole로만 조립하고 확대 예산도 유지했다. 전체 처리 근거와 미지원 경계는 [추가 리뷰 대조표](pr71-review-body-followup-20261203.md)에 기록한다.
+
+최종 후속 리뷰에서는 독립 호출 예산의 순환 재진입·미완성 자식 캐시·늦은 투영 소진도 회귀로 닫았다. 현재 소스의 Codex 리뷰는 미해결 지적 없음이며, 메모리 내 컴파일·집중 검사 244개와 합성 대조를 통과했다. 통합 검사는 아래와 같이 따로 실행했다.
 
 ## 실행 확인
 
-- Node 24.14.0에서 worker `npm ci` 및 `npm run verify`: 1,012개 통과, 실패·skip 0. Windows sandbox의 junction 생성 제한으로 한 차례 실패한 기존 경계 테스트를 그대로 유지하고 호스트 권한에서 전체 검증했다.
+- Node 24.14.0에서 worker `npm ci` 및 `npm run verify`: 1,049개 통과, 실패·skip 0. Windows sandbox의 junction 생성 제한으로 한 차례 실패한 기존 경계 테스트를 그대로 유지하고 호스트 권한에서 전체 검증했다.
 - 실제 분석 자식 프로세스로 취소·만료·인증 실패·알 수 없는 conflict를 회귀 검증했다.
 - 새 정적 이미지의 native profile: 47개 assertion 통과.
 - 새 Lambda 이미지의 실제 RIC: 6회 호출 통과. 반복 검사·실제 native 도구 완료·hash/JSON 오류·비교·다른 큐 거절·Bearer·결과 원문 해시를 확인했다. HTTPS 인증서 검증을 유지하며 미신뢰 CA와 호스트 이름 불일치도 실제 TLS에서 거절했다. RIC의 루트 도구 file 의존성을 제거하고 기본 SDK 빌드 경로로 컴파일했다.
-- 최초 r7의 Windows bind mount에서는 상태 파일을 읽는 동안 mock의 원자적 교체가 일시적으로 거절돼 harness가 실패했다. 실패 원본을 보존하고, 교체의 PermissionError만 최대 100회·10ms 간격으로 재시도한 동일 r7 이미지의 별도 실행 6회가 통과했다. 이후 최종 r9 이미지도 위 6회를 통과했다. 지속되는 권한 오류는 예외로 남기며 실제 분석·작업을 재시도한 결과가 아니다.
+- 최초 r7의 Windows bind mount에서는 상태 파일을 읽는 동안 mock의 원자적 교체가 일시적으로 거절돼 harness가 실패했다. 실패 원본을 보존하고, 교체의 PermissionError만 최대 100회·10ms 간격으로 재시도한 동일 r7 이미지의 별도 실행 6회가 통과했다. 이후 최종 r15 이미지도 위 6회를 통과했다. 지속되는 권한 오류는 예외로 남기며 실제 분석·작업을 재시도한 결과가 아니다.
 - 백엔드 `spotlessCheck test bootJar`: 전체 482개 통과, 실패·skip 0. 이후 최종 RIC fixture로 갱신해 같은 Lambda 결과 API 테스트 1개와 빌드를 다시 확인했다. 합산해 483개로 세지 않는다. 루트 형식·도구 6개·PR 제목 검사도 통과했다.
 - 고정된 개발 입력 43개를 새 이미지로 재검사했다. 모두 partial/inconclusive이며 Gitleaks·NLP·Python이 각 43회 완료했다. 기존 29명제는 TP10/미탐1/FP0/TN12/U6, 별도 tq 대응 보조 집계는 TP11/미탐0/FP0/TN12/U6으로 유지됐다. 홀드아웃이나 일반 정확도 측정이 아니다.
-- source/dependency/dist manifest SHA-256: `651a0a8e644c1d5fbc012af3042a0c58479b2eff91d59584fb242bdb5ab95299` (132개 파일).
-- 정적 이미지 로컬 ID: `sha256:1565bdc2e854b848f666c55162f97f5b9a18a1c9caf2e3fc86a3e3b5ed61c470`.
-- Lambda 이미지 로컬 ID: `sha256:1fe24bf0988597eb6bdf05423ad608493c26d3d83e6ab74f23f034729f376d87`.
+- source/dependency/dist manifest SHA-256: `682cf113e7136837a672e8c3ba89f93740e6f9de6086263dbd8db9aaf335bce9` (132개 파일).
+- 정적 이미지 로컬 ID: `sha256:ed5f3daa15f051980c1fecc70f4c769f3d336c368087b1c553b48b959b8bfdd0`.
+- Lambda 이미지 로컬 ID: `sha256:8451415632dcf889e279d9505ed90ab62e2de81d1069b45681cf7a8b2fdcdc6f`.
 
 백엔드의 합성 fixture는 이 실제 RIC 0.11.2 산출물로 갱신했다. workflow bytes와 식별 해시는 그대로이며 이전 S5 fixture와 증거는 별도 보존했다. 상세 출처는 backend fixture의 `lambda-provenance.md`를 따른다. 원본 사용자 workflow·토큰·개인정보를 추가하지 않았다.
 

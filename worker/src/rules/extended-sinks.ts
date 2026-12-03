@@ -2109,7 +2109,9 @@ function response(
         field: { pointer: "/parameters/respondWith", value: "" },
         value: flow.resolve(
           node.key,
-          mode === "allIncomingItems" ? "={{ $input.all() }}" : "={{ $json }}",
+          mode === "allIncomingItems"
+            ? "={{ $input.all() }}"
+            : "={{ $input.first().json }}",
         ),
       });
       if (opts.responseKey !== undefined)

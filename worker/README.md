@@ -1,6 +1,6 @@
 # Workflow Security Worker
 
-0.11.0은 [D0–D9 구현·검증 기록](docs/security-improvement/06-implementation.md)의 지원 범위를 제공합니다. SQL 공통화, Code 로그·객체 범위, 필드 문맥, item·호출 identity, Merge·하위 호출, AI 도구·오류·재시도를 검사합니다. assessment 1.1.0은 구버전 1.0.0 결과도 읽습니다. 서로 다른 분석 프로필의 경고 소실은 수정 완료와 구분합니다.
+0.11.2은 [D0–D9 구현·검증 기록](docs/security-improvement/06-implementation.md)의 지원 범위를 제공합니다. SQL 공통화, Code 로그·객체 범위, 필드 문맥, item·호출 identity, Merge·하위 호출, AI 도구·오류·재시도를 검사합니다. assessment 1.1.0은 구버전 1.0.0 결과도 읽습니다. 서로 다른 분석 프로필의 경고 소실은 수정 완료와 구분합니다.
 
 Workflow Hub의 `worker/`에서 n8n JSON을 정적으로 분석합니다. 결과에 적용된 규칙과 분석 범위를 기록합니다. 설계 기준은 [보안 설계](../docs/SECURITY_DESIGN.md)와 [Workflow Hub PR #7](https://github.com/serendipity-sec/workflow-hub/pull/7)입니다.
 
@@ -40,7 +40,7 @@ node dist/cli.js compare-static .\before-report.json .\after-report.json
 
 Linux에서는 `WORKER_GITLEAKS_PATH=/absolute/path/to/gitleaks node dist/cli.js scan workflow.json`으로 실행합니다. 경로가 없거나 도구 실행에 실패하면 해당 검사의 누락을 `partial`과 진단 코드로 남깁니다. 보고서의 `analyzed`는 선언된 프로파일의 검사 완료이며 안전 판정이 아닙니다. CLI 종료 코드 0도 경고 없음이나 안전을 의미하지 않습니다. `rules[].coverage`와 `findings`, `diagnostics`를 함께 확인해야 합니다.
 
-[기본 구현 명세](docs/implementation-plan.md), [기본 흐름 지원표](docs/flow-profiles.md), [설정·코드 지원표](docs/settings-profiles.md), [오픈소스 선택과 실제 검증](docs/oss-decisions.md), [기본 10개 항목 검증 기록](docs/static-validation.md)을 보존합니다. `scan` 계약은 `2.0.0`, 현재 엔진 `0.11.0`의 통합 `assess` 계약은 `assessmentVersion: 1.1.0`이며 기존 `1.0.0` 결과도 읽습니다. 구현된 백엔드 계약은 [SCAN_API_CONTRACT](../docs/SCAN_API_CONTRACT.md)를 따릅니다. 로컬 연결 검증과 팀 배포·VPC·IAM·SQS 검증은 구분합니다.
+[기본 구현 명세](docs/implementation-plan.md), [기본 흐름 지원표](docs/flow-profiles.md), [설정·코드 지원표](docs/settings-profiles.md), [오픈소스 선택과 실제 검증](docs/oss-decisions.md), [기본 10개 항목 검증 기록](docs/static-validation.md)을 보존합니다. `scan` 계약은 `2.0.0`, 현재 엔진 `0.11.2`의 통합 `assess` 계약은 `assessmentVersion: 1.1.0`이며 기존 `1.0.0` 결과도 읽습니다. 구현된 백엔드 계약은 [SCAN_API_CONTRACT](../docs/SCAN_API_CONTRACT.md)를 따릅니다. 로컬 연결 검증과 팀 배포·VPC·IAM·SQS 검증은 구분합니다.
 
 이전 SQL 계약과 모의 API 경로는 검증 이력과 함께 유지합니다. 다음 명령은 기존 `1.0.0` SQL 계약의 합성 작업을 분석합니다.
 

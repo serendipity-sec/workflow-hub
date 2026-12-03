@@ -791,8 +791,48 @@ class ValueFlowAnalyzer implements ValueFlow {
   ) {}
 
   inspectCodeLogs(nodeKey: string, source: string): CodeLogResult {
-    if (source.length > valueFlowLimits.expressionCharacters)
+    if (source.length > valueFlowLimits.expressionCharacters) {
+      // Recover only a bounded complete suffix after leading whitespace/comments.
+      // Never parse an oversized AST or regex-match calls inside arbitrary code.
+      let offset = 0,
+        comments = 0;
+      if (source.length <= 262144) {
+        while (offset < source.length && comments <= 128) {
+          if (/\s/.test(source[offset]!)) {
+            offset++;
+            continue;
+          }
+          if (source.startsWith("/*", offset)) {
+            const end = source.indexOf("*/", offset + 2);
+            if (end < 0) break;
+            offset = end + 2;
+            comments++;
+            continue;
+          }
+          if (source.startsWith("//", offset)) {
+            const end = source.slice(offset + 2).search(/[\r\n\u2028\u2029]/);
+            offset = end < 0 ? source.length : offset + 2 + end;
+            comments++;
+            continue;
+          }
+          break;
+        }
+      }
+      if (
+        offset > 0 &&
+        comments <= 128 &&
+        source.length - offset <= valueFlowLimits.expressionCharacters
+      ) {
+        const recovered = this.inspectCodeLogs(nodeKey, source.slice(offset));
+        return {
+          ...recovered,
+          diagnostics: [
+            ...new Set(["code_log_source_limit", ...recovered.diagnostics]),
+          ],
+        };
+      }
       return { arguments: [], diagnostics: ["code_log_source_limit"] };
+    }
     const cacheKey = hash([nodeKey, source]);
     const cached = this.codeLogs.get(cacheKey);
     if (cached) return structuredClone(cached);
@@ -1525,6 +1565,8 @@ class ValueFlowAnalyzer implements ValueFlow {
         { ...this.input(nodeKey, [], depth + 1), fullObject: true },
         nodeKey,
         "all",
+        undefined,
+        this.options.callContext,
       );
     const ref = this.reference(ast);
     if (ref) {
@@ -1533,7 +1575,13 @@ class ValueFlowAnalyzer implements ValueFlow {
       if (ref.kind === "current") {
         const value = this.input(nodeKey, ref.path, depth + 1);
         return ref.selector
-          ? selectItem(value, nodeKey, ref.selector, ref.index)
+          ? selectItem(
+              value,
+              nodeKey,
+              ref.selector,
+              ref.index,
+              this.options.callContext,
+            )
           : value;
       }
       if (ref.kind === "credential") {
@@ -1555,7 +1603,7 @@ class ValueFlowAnalyzer implements ValueFlow {
         source.key,
         ref.selector ?? "paired",
         ref.index,
-        "root",
+        this.options.callContext,
         this.pairedPathSupported(source.key, nodeKey),
       );
     }
@@ -3887,6 +3935,31 @@ class ValueFlowAnalyzer implements ValueFlow {
         ]);
       if (
         matching &&
+        joinMode === "keepMatches" &&
+        [undefined, false, true].includes(
+          options.disableDotNotation as boolean | undefined,
+        ) &&
+        keys.some((key) =>
+          inputs.some((input) => {
+            // Lodash get first checks an exact own key, even with dots enabled.
+            // Only a proven absent literal key permits nested-path reasoning.
+            const literal = this.input(node.key, [key], depth + 1, input);
+            if (literal.presence !== "absent") return false;
+            if (options.disableDotNotation === true) return true;
+            // Brackets, quoting and other Lodash path syntax are not modeled
+            // here: preserve partial candidates instead of proving no match.
+            if (!/^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/.test(key))
+              return false;
+            return (
+              this.input(node.key, key.split("."), depth + 1, input)
+                .presence === "absent"
+            );
+          }),
+        )
+      )
+        return empty(node.key, undefined, true);
+      if (
+        matching &&
         ["keepMatches", "keepNonMatches"].includes(String(joinMode)) &&
         ["input1", "input2"].includes(String(outputFrom))
       ) {
@@ -3906,7 +3979,10 @@ class ValueFlowAnalyzer implements ValueFlow {
       if (
         clash.resolveClash === "addSuffix" &&
         path.length &&
-        (matching || node.parameters.combineBy === "combineByPosition")
+        (matching ||
+          ["combineByPosition", "combineAll"].includes(
+            String(node.parameters.combineBy),
+          ))
       ) {
         const suffix = /_(\d+)$/.exec(path[0]!);
         if (suffix && inputs.includes(Number(suffix[1]) - 1)) {
@@ -3919,7 +3995,7 @@ class ValueFlowAnalyzer implements ValueFlow {
           // Pinned position mode captures `preferred` before suffixing the
           // input arrays, then merges that original JSON last. Its literal
           // key can therefore collide with a generated suffix key.
-          if (!matching) {
+          if (node.parameters.combineBy === "combineByPosition") {
             const original = this.input(
               node.key,
               path,
@@ -3934,6 +4010,9 @@ class ValueFlowAnalyzer implements ValueFlow {
             ) {
               if (
                 clash.overrideEmpty !== true ||
+                !["deepMerge", "shallowMerge"].includes(
+                  String(clash.mergeMode),
+                ) ||
                 (original.constant !== undefined &&
                   original.constant !== null &&
                   original.constant !== "")
@@ -3986,15 +4065,24 @@ class ValueFlowAnalyzer implements ValueFlow {
           /^preferInput\d+$/.test(String(clash.resolveClash))) &&
         (!matching || joinMode === "keepMatches")
       ) {
-        const selected = values[inputs.indexOf(preferred ?? -1)];
-        if (selected?.presence === "present") value = selected;
-        else if (selected?.presence === "absent")
-          value = join(
-            values.filter((entry) => entry.presence !== "absent"),
-            node.key,
-            undefined,
-            true,
-          );
+        // A shallow merge chooses the owner of the top-level property,
+        // even when the selected object's requested descendant is absent.
+        const order = [
+          preferred,
+          ...[...inputs].reverse().filter((input) => input !== preferred),
+        ];
+        for (const input of order) {
+          if (input === undefined) continue;
+          const top =
+            path.length === 1
+              ? values[inputs.indexOf(input)]
+              : this.input(node.key, [path[0]!], depth + 1, input);
+          if (top?.presence === "present") {
+            value = values[inputs.indexOf(input)]!;
+            break;
+          }
+          if (top?.presence !== "absent") break;
+        }
       }
       const result = this.unknown(
         node.key,
@@ -4006,6 +4094,12 @@ class ValueFlowAnalyzer implements ValueFlow {
         [value],
       );
       result.guards = [];
+      // Proven field absence must not trigger the generic unknown-node fallback
+      // that reattaches all inputs and revives an overwritten descendant.
+      if (value.presence === "absent") {
+        result.presence = "absent";
+        result.status = "partial";
+      }
       return result;
     }
     return this.unknown(node.key, "merge_mode_unsupported", [

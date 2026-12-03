@@ -533,3 +533,68 @@ test("policy output schema rejects contradictory sandbox claims", () => {
     false,
   );
 });
+test("policy exception submillisecond issue and expiry boundaries retain exact input precision", () => {
+  const base = report("transport");
+  const findingId = base.rules.find(({ category }) => category === "transport")
+    .findings[0].id;
+  const exception = {
+    id: "fractional-risk",
+    findingId,
+    inputSha256,
+    decision: "allow",
+    kind: "risk_acceptance",
+    subjectId: "reviewer",
+    reasonCode: "synthetic_case_accepted",
+    sourceId: source.id,
+    approvedAt: "2026-11-21T00:00:00Z",
+    expiresAt: "2026-11-22T00:00:00.0001Z",
+  };
+  const blocking = {
+    rules: [
+      { category: "transport", minimumSeverity: "high", decision: "block" },
+    ],
+  };
+  const supplied = evidence({ ...blocking, exceptions: [exception] });
+  assert.equal(evaluate(base, supplied).decision, "allow");
+  assert.equal(
+    evaluatePolicy(base, [], supplied, "2026-11-22T00:00:00.0001000Z").decision,
+    "block",
+  );
+  const future = evidence({
+    ...blocking,
+    exceptions: [{ ...exception, approvedAt: "2026-11-22T00:00:00.00001Z" }],
+  });
+  assert.equal(evaluate(base, future).decision, "block");
+  assert.equal(
+    evaluate(base, supplied).authority,
+    "local_policy_evaluation_only",
+  );
+});
+test("publication review fractional timestamps do not activate early or expire early", () => {
+  const base = report();
+  const justFutureExpiry = evidence(
+    {},
+    {
+      publicationReview: { ...review, expiresAt: "2026-11-22T00:00:00.0001Z" },
+    },
+  );
+  assert.equal(
+    evaluate(base, justFutureExpiry).publication.status,
+    "eligible_for_service_review",
+  );
+  assert.equal(
+    evaluatePolicy(base, [], justFutureExpiry, "2026-11-22T00:00:00.0001000Z")
+      .publication.status,
+    "hold",
+  );
+  const futureRecorded = evidence(
+    {},
+    {
+      publicationReview: {
+        ...review,
+        recordedAt: "2026-11-22T00:00:00.00001Z",
+      },
+    },
+  );
+  assert.equal(evaluate(base, futureRecorded).publication.status, "hold");
+});

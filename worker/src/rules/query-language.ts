@@ -1,7 +1,11 @@
 import type { Context } from "../workflow/static-context.js";
 import { isObject } from "../workflow/static-context.js";
 import type { ValueFlow } from "../workflow/value-flow.js";
-import { buildValueFlow } from "../workflow/value-flow.js";
+import {
+  buildValueFlow,
+  unionValues,
+  valueFlowLimits,
+} from "../workflow/value-flow.js";
 import { reviewedHttpVersions } from "../workflow/field-semantics.js";
 import {
   parameterTemplate,
@@ -59,6 +63,24 @@ function boundedQueryValues(
   });
 }
 
+/** WHATWG URL parsing removes raw ASCII tabs/newlines from URL data. Preserve
+ * expression source and rebuild its offsets; encoded controls stay encoded. */
+function normalizeUrlLiterals(source: ParameterTemplate): ParameterTemplate {
+  let text = "",
+    cursor = 0;
+  const holes: ParameterTemplate["holes"] = [];
+  const literal = (value: string) => value.replace(/[\t\r\n]/g, "");
+  for (const hole of source.holes) {
+    text += literal(source.text.slice(cursor, hole.offset));
+    const offset = text.length;
+    text += source.text.slice(hole.offset, hole.end);
+    holes.push({ ...hole, offset, end: text.length });
+    cursor = hole.end;
+  }
+  text += literal(source.text.slice(cursor));
+  return { ...source, text, holes };
+}
+
 /** Google Visualization 0.7 is not SQL; URL encoding is transport, not a guard. */
 export function analyzeQueryLanguage(
   context: Context,
@@ -76,22 +98,62 @@ export function analyzeQueryLanguage(
     if (node.disabled || node.type !== "n8n-nodes-base.httpRequest") continue;
     const p = node.parameters;
     const url = typeof p.url === "string" ? p.url : "";
-    const urlTemplate = parameterTemplate(url);
-    let masked = urlTemplate.text;
-    for (const hole of [...urlTemplate.holes].reverse())
-      masked =
-        masked.slice(0, hole.offset) + "N8N_DYNAMIC" + masked.slice(hole.end);
-    let endpoint: URL | undefined;
-    try {
-      endpoint = new URL(masked);
-    } catch {
-      /* Dynamic endpoint remains unresolved. */
+    const originalTemplate = normalizeUrlLiterals(parameterTemplate(url));
+    let urlTemplate = originalTemplate;
+    // Resolve fixed path pieces before locating actual URL query delimiters.
+    // Keep only original expression holes: braces emitted by a fixed value are
+    // URL data, never a second n8n evaluation pass.
+    if (
+      originalTemplate.text.includes("docs.google.com") &&
+      originalTemplate.holes.length
+    ) {
+      let view = originalTemplate.text;
+      for (const hole of [...originalTemplate.holes].reverse())
+        view =
+          view.slice(0, hole.offset) +
+          "_".repeat(hole.end - hole.offset) +
+          view.slice(hole.end);
+      const boundaries = [view.indexOf("?"), view.indexOf("#")].filter(
+        (at) => at >= 0,
+      );
+      const end = boundaries.length ? Math.min(...boundaries) : view.length;
+      let text = "",
+        cursor = 0;
+      const holes: ParameterTemplate["holes"] = [];
+      for (const hole of originalTemplate.holes) {
+        text += originalTemplate.text.slice(cursor, hole.offset);
+        const value =
+          hole.offset < end
+            ? flow.resolveExpression(node.key, hole.expression.slice(2, -2))
+            : undefined;
+        if (
+          value?.status === "resolved" &&
+          typeof value.constant === "string" &&
+          text.length +
+            value.constant.length +
+            originalTemplate.text.length -
+            hole.end <=
+            valueFlowLimits.expressionCharacters
+        )
+          text += value.constant;
+        else {
+          const offset = text.length;
+          text += originalTemplate.text.slice(hole.offset, hole.end);
+          holes.push({ ...hole, offset, end: text.length });
+        }
+        cursor = hole.end;
+      }
+      text += originalTemplate.text.slice(cursor);
+      urlTemplate = normalizeUrlLiterals({
+        text,
+        holes,
+        malformed: originalTemplate.malformed,
+      });
     }
     const fields: {
       pointer: string;
       value: string;
       template?: ParameterTemplate;
-      original?: string;
     }[] = [];
     // Pinned HTTP V3 execute() defaults sendQuery=false and specifyQuery=keypair.
     // Saved inactive collections do not become transmitted query parameters.
@@ -150,6 +212,7 @@ export function analyzeQueryLanguage(
     const queryStart = queryView.indexOf("?");
     const fragment = queryView.indexOf("#");
     let urlQueryUnresolved = false;
+    let queryNameCharacters = 0;
     const decode = (value: string) =>
       decodeURIComponent(value.replace(/\+/g, " "));
     for (const match of queryView
@@ -160,15 +223,49 @@ export function analyzeQueryLanguage(
       try {
         const nameStart = match.index + 1;
         const nameEnd = nameStart + match[1]!.length;
-        const dynamicName = urlTemplate.holes.some(
+        const nameHoles = urlTemplate.holes.filter(
           (hole) => hole.offset < nameEnd && hole.end > nameStart,
         );
-        const rawName = dynamicName
-          ? flow.resolve(
-              node.key,
-              "=" + urlTemplate.text.slice(nameStart, nameEnd),
-            ).constant
-          : match[1]!;
+        // Normalized literals may form {{ }} data. Evaluate only original
+        // holes, never parse the reconstructed query name as a new template.
+        let rawName: string | undefined = "";
+        const appendName = (value: string) => {
+          if (rawName === undefined) return;
+          if (
+            rawName.length + value.length >
+              valueFlowLimits.expressionCharacters ||
+            queryNameCharacters + value.length >
+              valueFlowLimits.expressionCharacters
+          ) {
+            rawName = undefined;
+            return;
+          }
+          queryNameCharacters += value.length;
+          rawName += value;
+        };
+        let cursor = nameStart;
+        for (const hole of nameHoles) {
+          if (hole.offset < nameStart || hole.end > nameEnd) {
+            rawName = undefined;
+            break;
+          }
+          const value = flow.resolveExpression(
+            node.key,
+            hole.expression.slice(2, -2),
+          );
+          if (
+            value.status !== "resolved" ||
+            typeof value.constant !== "string"
+          ) {
+            rawName = undefined;
+            break;
+          }
+          appendName(urlTemplate.text.slice(cursor, hole.offset));
+          appendName(value.constant);
+          cursor = hole.end;
+        }
+        if (rawName !== undefined)
+          appendName(urlTemplate.text.slice(cursor, nameEnd));
         if (typeof rawName !== "string") {
           queryNameUnresolved = true;
           continue;
@@ -199,9 +296,6 @@ export function analyzeQueryLanguage(
           pointer: "/parameters/url",
           value: (url.startsWith("=") ? "=" : "") + decoded,
           template: { text: decoded, holes, malformed: urlTemplate.malformed },
-          original:
-            (url.startsWith("=") ? "=" : "") +
-            urlTemplate.text.slice(start, end),
         });
       } catch {
         urlQueryUnresolved = true;
@@ -223,6 +317,24 @@ export function analyzeQueryLanguage(
         result.diagnostics.push({ id, code, location });
       if (!diagnosticIds.includes(id)) diagnosticIds.push(id);
     };
+    const pathEnd = Math.min(
+      queryStart < 0 ? urlTemplate.text.length : queryStart,
+      fragment < 0 ? urlTemplate.text.length : fragment,
+    );
+    const dynamicPath = urlTemplate.holes.some((hole) => hole.offset < pathEnd);
+    let endpointText = urlTemplate.text;
+    for (const hole of [...urlTemplate.holes].reverse()) {
+      endpointText =
+        endpointText.slice(0, hole.offset) +
+        "N8N_DYNAMIC" +
+        endpointText.slice(hole.end);
+    }
+    let endpoint: URL | undefined;
+    try {
+      endpoint = new URL(endpointText);
+    } catch {
+      /* Dynamic endpoint remains unresolved. */
+    }
     const fixedEndpoint =
       endpoint?.protocol === "https:" &&
       endpoint.hostname === "docs.google.com" &&
@@ -236,18 +348,35 @@ export function analyzeQueryLanguage(
     if (queryNameUnresolved) diag("query_language_parameter_name_unresolved");
     if (!reviewedHttpVersions.includes(node.typeVersion))
       diag("query_language_node_version_unresolved");
-    if (!fixedEndpoint) {
+    if (!fixedEndpoint || dynamicPath) {
       diag("query_language_endpoint_unresolved");
-    } else
+    }
+    if (fixedEndpoint)
       for (const field of fields.slice(0, 128)) {
         const parsed = field.template ?? parameterTemplate(field.value);
-        const value = flow.resolve(node.key, field.original ?? field.value);
+        const parts = field.template?.holes.map((hole) =>
+          flow.resolveExpression(node.key, hole.expression.slice(2, -2)),
+        );
+        const value = parts
+          ? parts.length
+            ? unionValues(parts, node.key)
+            : flow.resolve(node.key, "")
+          : flow.resolve(node.key, field.value);
         if (parsed.malformed) diag("query_language_context_unresolved");
         if (value.status !== "resolved")
           diag("query_language_provenance_unresolved");
         // Constants (including a finite branch resolved to one literal) cannot be
         // structurally influenced by runtime input. No generic SQL guard applies.
         if (typeof value.constant === "string" && value.status === "resolved")
+          continue;
+        if (
+          parts?.every(
+            (part) =>
+              part.status === "resolved" &&
+              (part.constant === null ||
+                ["string", "number", "boolean"].includes(typeof part.constant)),
+          )
+        )
           continue;
         if (boundedQueryValues(field.value, field.template)) continue;
         if (!parsed.holes.length) continue;

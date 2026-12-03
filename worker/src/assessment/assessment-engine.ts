@@ -38,6 +38,7 @@ import {
 import {
   assessmentError,
   assessmentReportSchema,
+  countEffectFindings,
 } from "../contracts/assessment-contract.js";
 import type {
   AssessmentReport,
@@ -292,11 +293,10 @@ export async function assessBytes(
         (link) => link.childAnalysisKey === input.analysisKey,
       );
       if (parentLink?.callSummary)
-        parentLink.callSummary.effectFindingCount = findings.filter((finding) =>
-          ["output", "egress", "code_execution", "sql"].includes(
-            finding.category,
-          ),
-        ).length;
+        parentLink.callSummary.effectFindingCount = countEffectFindings({
+          base,
+          extensionRules,
+        });
       files.push({
         analysisKey: input.analysisKey,
         inputSha256: input.inputSha256,
@@ -317,6 +317,31 @@ export async function assessBytes(
           input.inputSha256,
         ),
       });
+    }
+    // Child preparation may finalize link diagnostics even when executeOnce
+    // prevents output resolution. Rebuild coverage only after all child flows
+    // are prepared, without moving large call mappers ahead of ordinary sinks.
+    for (const file of files) {
+      const input = inputs.find(
+        (entry) => entry.analysisKey === file.analysisKey,
+      )!;
+      file.extensionRules = file.extensionRules.map((rule) =>
+        rule.ruleId === "N8N_SUBWORKFLOW_DEFINITIONS"
+          ? subworkflowCoverage(
+              links.filter(
+                (link) => link.parentAnalysisKey === file.analysisKey,
+              ),
+            )
+          : rule.ruleId === "N8N_VALUE_FLOW_COVERAGE"
+            ? flowCoverage(input.context, flowGraph.getFlow(input))
+            : rule,
+      );
+      file.policy = evaluatePolicy(
+        file.base,
+        file.extensionRules,
+        evidenceForInput(input, evidence),
+        now,
+      );
     }
     const decisions = files.map((file) => file.policy.decision);
     const incomplete =

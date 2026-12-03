@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { compareEvidenceTimestamps } from "./assessment-evidence.js";
 import type {
   AssessmentEvidence,
   DataClass,
@@ -314,8 +315,8 @@ export function evaluatePolicy(
         if (exception.inputSha256 !== base.inputSha256)
           decisionCodes.push("exception_input_mismatch");
         else if (
-          Date.parse(exception.approvedAt) > now ||
-          Date.parse(exception.expiresAt) <= now
+          compareEvidenceTimestamps(exception.approvedAt, nowISO) > 0 ||
+          compareEvidenceTimestamps(exception.expiresAt, nowISO) <= 0
         )
           decisionCodes.push("exception_not_active");
         else {
@@ -381,8 +382,8 @@ export function evaluatePolicy(
       )
         publicationCodes.push("file_exposure_review_policy_mismatch");
       if (
-        Date.parse(review.recordedAt) > now ||
-        Date.parse(review.expiresAt) <= now
+        compareEvidenceTimestamps(review.recordedAt, nowISO) > 0 ||
+        compareEvidenceTimestamps(review.expiresAt, nowISO) <= 0
       )
         publicationCodes.push("file_exposure_review_not_current");
       if (review.status !== "approved")

@@ -50,5 +50,7 @@
         "astEquivalent": true
       }
     ]
-  }
+  },
+  "protocolDocumentationSha256": "83fd76ceb53e5cca8afda4b36bc36734a9b97218a2e9805bebce1ada9f13c6d0",
+  "protocolDocumentationNote": "Repository documentation includes a post-review denominator clarification; protocolSha256 remains the originally executed protocol artifact hash, not this later documentation hash. No historical labels or scores changed."
 }

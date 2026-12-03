@@ -192,7 +192,7 @@ export function sqlLexicalView(
     }
     if (line) {
       masked += " ";
-      if (query[index] === "\n") line = false;
+      if (query[index] === "\n" || query[index] === "\r") line = false;
       continue;
     }
     if (blockDepth) {
@@ -289,7 +289,30 @@ export function sqlQueryFacts(
   flow: ValueFlow,
   dialect: SqlDialect = "Postgresql",
 ): SqlQueryFacts {
-  const template = parameterTemplate(raw, "template");
+  // Plain Postgres query text is substituted by getResolvables(), whose
+  // {{...}} boundaries do not use n8n's backslash delimiter escaping.
+  const template =
+    raw.startsWith("=") || dialect !== "Postgresql"
+      ? parameterTemplate(raw, "template")
+      : (() => {
+          const holes: { expression: string; offset: number; end: number }[] =
+            [];
+          let malformed = false;
+          for (const match of raw.matchAll(/{{[\s\S]*?}}/g)) {
+            if (holes.length >= 4096) {
+              malformed = true;
+              break;
+            }
+            holes.push({
+              expression: match[0],
+              offset: match.index,
+              end: match.index + match[0].length,
+            });
+            if (parameterTemplate("=" + match[0]).malformed) malformed = true;
+          }
+          if (raw.indexOf("{{", holes.at(-1)?.end ?? 0) >= 0) malformed = true;
+          return { text: raw, holes, malformed };
+        })();
   const query = template.text;
   const templates = sqlTemplates(query, template.holes, dialect).map(
     (hole) => ({

@@ -518,9 +518,7 @@ test("PR71 R8: truncated reachable heaps retain descriptor uncertainty", () => {
     "Reflect.apply(Reflect.apply,null,args);try{delete o.p}finally{console.log(o.p)}";
   check(source, true);
   assert.ok(
-    inspect(source).diagnostics.some(
-      (code) => code.includes("limit") || code.includes("unresolved"),
-    ),
+    inspect(source).diagnostics.includes("code_log_heap_refresh_limit"),
   );
 });
 
@@ -557,4 +555,59 @@ test("PR71 R9: moved object elements retain live allocation identity", () => {
     "const a=[];a[1000]=$json.body.password;Reflect.apply(Reflect.apply,null,[Array.prototype.reverse,a,[]]);console.log(a[0])",
   ])
     check(source, true);
+});
+
+test("PR71 R14: definite high-index truncation drops only indexed candidates", () => {
+  check(
+    "const a=[];a[1000]=$json.body.password;a.length=0;console.log(a)",
+    false,
+  );
+  check(
+    "const a=[];a[1000]=$json.body.password;a[2000]='public';a.length=0;console.log(a)",
+    false,
+  );
+  check(
+    "const a=[];const b=a;b[1000]=$json.body.password;a.length=0;console.log(b)",
+    false,
+  );
+  check(
+    "const a=[];a[1000]=$json.body.password;a.length=1001;console.log(a)",
+    true,
+  );
+  check(
+    "const a=[];a[1000]=$json.body.password;a.length=$json.n;console.log(a)",
+    true,
+  );
+  check(
+    "const a=[];a.named=$json.body.password;a.length=0;console.log(a)",
+    true,
+  );
+  check(
+    "const a=[];a[$json.key]=$json.body.password;a.length=0;console.log(a)",
+    true,
+  );
+  check(
+    "const a=[];a[1000]=$json.body.password;Object.freeze(a);try{a.length=0}finally{console.log(a)}",
+    true,
+  );
+});
+
+test("PR71 R14: unresolved descriptors preserve failed ordinary property writes", () => {
+  check(
+    "const o={p:$json.body.password};Object.freeze(o);try{o.p='public'}finally{console.log(o.p)}",
+    true,
+  );
+  check(
+    "const o={p:$json.body.password};const alias=o;Object.freeze(o);try{alias.p='public'}finally{console.log(o.p)}",
+    true,
+  );
+  check(
+    "const o={p:$json.body.password};Object.defineProperty(o,'p',{writable:false});try{o.p='public'}finally{console.log(o.p)}",
+    true,
+  );
+  check("const o={p:$json.body.password};o.p='public';console.log(o.p)", false);
+  check(
+    "const o={p:$json.body.password};const alias=o;alias.p='public';console.log(o.p)",
+    false,
+  );
 });

@@ -89,7 +89,10 @@ export function nativeSourceAnnotations(
               typeof later.name !== "string" ||
               later.name.startsWith("=") ||
               entry.name === later.name ||
-              String(entry.name).startsWith(later.name + "."),
+              ((!isObject(node.parameters.options) ||
+                node.parameters.options.dotNotation !== false) &&
+                (String(entry.name).startsWith(later.name + ".") ||
+                  later.name.startsWith(String(entry.name) + "."))),
           )
       )
         continue;

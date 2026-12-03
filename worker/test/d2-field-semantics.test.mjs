@@ -164,6 +164,11 @@ test("N03/N07: technical dispositions cannot suppress payload findings; native v
     ),
   );
   assert.ok(
+    analyzeNativeInspection(c, r)[0].findings.some((finding) =>
+      finding.evidence.some((e) => e.code === "nlp_person_candidate"),
+    ),
+  );
+  assert.ok(
     nativeInspectionResultSchema.safeParse(result(f, undefined, "1.0.0"))
       .success,
   );
@@ -235,6 +240,47 @@ test("N07: exact Set literal candidate reaches downstream projection; note does 
     ).length,
     0,
   );
+});
+
+test("PR71 minor: a later dotted write replaces an ancestor string only in dot notation mode", () => {
+  for (const [later, dotNotation, kept] of [
+    ["profile.city", true, false],
+    ["profile.city", false, true],
+    ["other", true, true],
+    ["profile", true, false],
+  ]) {
+    const c = createContext(
+      Buffer.from(
+        JSON.stringify({
+          nodes: [
+            {
+              id: "set",
+              name: "Set",
+              type: "n8n-nodes-base.set",
+              typeVersion: 3.4,
+              parameters: {
+                options: { dotNotation },
+                assignments: {
+                  assignments: [
+                    { name: "profile", type: "string", value: "John Smith" },
+                    { name: later, type: "string", value: "London" },
+                  ],
+                },
+              },
+            },
+          ],
+          connections: {},
+        }),
+      ),
+    );
+    const f = field(c, "/assignments/0/value");
+    assert.equal(
+      nativeSourceAnnotations(c, result(f, candidate)).some(
+        (a) => a.fieldPath === "/profile",
+      ),
+      kept,
+    );
+  }
 });
 test("reviewed note product disposition stays separate from real PII and unsupported content", () => {
   for (const version of [1, 999]) {

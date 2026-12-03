@@ -393,3 +393,88 @@ test("production entry rejects wrong queue and non-SQS invocations before HTTP",
     else process.env.WORKER_SQS_QUEUE_ARN = old;
   }
 });
+test("comparison stale download cannot roll back a newer heartbeat lease", async (t) => {
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const initial = new Date(now + 1000).toISOString(),
+    extended = new Date(now + 60000).toISOString();
+  const comparison = {
+    contractVersion: "1.0.0",
+    taskKind: "assessment_comparison",
+    taskId: id,
+    attemptId: id,
+    baseScanRunId: id,
+    targetScanRunId: id,
+    baseInputSha256: hash,
+    targetInputSha256: hash,
+    attemptNumber: 1,
+    maxAttempts: 3,
+    enqueuedAt: message.enqueuedAt,
+  };
+  let releaseAfter;
+  const afterWait = new Promise((resolve) => {
+    releaseAfter = resolve;
+  });
+  let submitted = false;
+  const handler = createSqsHandler({
+    ...options,
+    heartbeatMs: 1,
+    analyze: async () => {
+      now += 2000;
+      return { comparison: { status: "inconclusive" } };
+    },
+    fetch: async (url) => {
+      if (url.endsWith("/heartbeat")) {
+        setImmediate(releaseAfter);
+        return new Response(
+          JSON.stringify({
+            data: { taskId: id, attemptId: id, leaseExpiresAt: extended },
+          }),
+        );
+      }
+      if (url.includes("/assessments/")) {
+        if (url.endsWith("/after")) await afterWait;
+        return new Response(JSON.stringify({ inputSha256: hash }), {
+          headers: {
+            "X-Input-Sha256": hash,
+            "X-Scan-Run-Id": id,
+            "X-Lease-Expires-At": initial,
+          },
+        });
+      }
+      submitted = true;
+      return new Response("{}", { status: 201 });
+    },
+  });
+  assert.deepEqual(await handler(event(comparison), context), {
+    batchItemFailures: [],
+  });
+  assert.equal(submitted, true);
+});
+test("first finite lease replaces Infinity and still blocks an expired result", async (t) => {
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  let submitted = false;
+  const handler = createSqsHandler({
+    ...options,
+    analyze: async () => {
+      now += 2000;
+      return { inspection: {}, versions: {} };
+    },
+    fetch: async (url) => {
+      if (url.endsWith("/file"))
+        return new Response(bytes, {
+          headers: {
+            "X-Input-Sha256": hash,
+            "X-Lease-Expires-At": new Date(now + 1000).toISOString(),
+          },
+        });
+      submitted = true;
+      return new Response("{}", { status: 201 });
+    },
+  });
+  assert.deepEqual(await handler(event(), context), {
+    batchItemFailures: [{ itemIdentifier: "record-1" }],
+  });
+  assert.equal(submitted, false);
+});

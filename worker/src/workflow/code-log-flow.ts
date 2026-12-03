@@ -64,7 +64,7 @@ interface Value {
   // for modeled functions, console objects, iterators and async values.
   truthiness?: boolean;
   accessors?: Map<string, Accessor>;
-  unknownWrites?: CandidateWrite<Value>[];
+  unknownWrites?: (CandidateWrite<Value> & { arrayIndex?: number })[];
   excludedUnknownKeys?: Set<string>;
   // Enumerable property names are output by aggregate serialization but are
   // not property values (and cannot make an existing value undefined).
@@ -326,13 +326,20 @@ export function analyzeCodeLogs(
       statesFor(env).set(id, { value, epoch });
     }
   };
-  const addUnknownWrites = (target: Value, values: Value[]): void => {
+  const addUnknownWrites = (
+    target: Value,
+    values: Value[],
+    arrayIndex?: number,
+  ): void => {
     target.unknownWrites = [
       ...maskCandidateWrites(
         target.unknownWrites ?? [],
         target.excludedUnknownKeys ?? [],
-      ),
-      ...values.map((value) => candidateWrite(value)),
+      ).map((write, index) => ({
+        ...write,
+        arrayIndex: target.unknownWrites?.[index]?.arrayIndex,
+      })),
+      ...values.map((value) => ({ ...candidateWrite(value), arrayIndex })),
     ];
     target.excludedUnknownKeys = undefined;
   };
@@ -546,7 +553,13 @@ export function analyzeCodeLogs(
         );
       if (value.elements) copy.elements = value.elements.map(copyValue);
       if (value.unknownWrites)
-        copy.unknownWrites = mapCandidateWrites(value.unknownWrites, copyValue);
+        copy.unknownWrites = mapCandidateWrites(
+          value.unknownWrites,
+          copyValue,
+        ).map((write, index) => ({
+          ...write,
+          arrayIndex: value.unknownWrites?.[index]?.arrayIndex,
+        }));
       if (value.generatorInputs)
         copy.generatorInputs = boundedDeferredInputs(value.generatorInputs).map(
           copyValue,
@@ -825,9 +838,10 @@ export function analyzeCodeLogs(
           value.properties?.size,
           value.elements?.length,
           value.unknownWrites?.length,
-          value.unknownWrites?.map((write) =>
+          value.unknownWrites?.map((write) => [
+            write.arrayIndex,
             [...(write.excludedKeys ?? [])].sort(),
-          ),
+          ]),
           value.generatorInputs?.length,
           value.generatorResume?.length,
           value.asyncRejections?.length,
@@ -1239,7 +1253,13 @@ export function analyzeCodeLogs(
         );
       if (current.elements) copy.elements = current.elements.map(child);
       if (current.unknownWrites)
-        copy.unknownWrites = mapCandidateWrites(current.unknownWrites, child);
+        copy.unknownWrites = mapCandidateWrites(
+          current.unknownWrites,
+          child,
+        ).map((write, index) => ({
+          ...write,
+          arrayIndex: current.unknownWrites?.[index]?.arrayIndex,
+        }));
       if (current.generatorInputs)
         copy.generatorInputs = current.generatorInputs.map(child);
       if (current.generatorResume)
@@ -2883,9 +2903,9 @@ export function analyzeCodeLogs(
       )
         assign(ast.left.name, value, env);
       else {
+        if (receiver && uncertainDescriptors(receiver))
+          recordExceptionSnapshot(env, true);
         if (receiver?.elements && key === "length") {
-          if (uncertainDescriptors(receiver))
-            recordExceptionSnapshot(env, true);
           const primitive =
             !value.heapIds?.length &&
             !value.properties &&
@@ -2916,6 +2936,12 @@ export function analyzeCodeLogs(
                   Number(name) < length,
               );
               array.elements = array.elements!.slice(0, length);
+              // Only exact high-index writes are removed by a definite cut.
+              // Unknown-key, named and remapped candidates remain conservative.
+              array.unknownWrites = array.unknownWrites?.filter(
+                (write) =>
+                  write.arrayIndex === undefined || write.arrayIndex < length,
+              );
               while (array.elements.length < Math.min(length, 128))
                 array.elements.push(literal(undefined));
               if (length > 128 || array.unknownWrites?.length) {
@@ -2974,14 +3000,12 @@ export function analyzeCodeLogs(
           receiver.properties.set(
             key,
             ((receiver.heapIds?.length ?? 0) > 1 ||
-              (key === "length" &&
-                receiver.elements &&
-                uncertainDescriptors(receiver))) &&
+              uncertainDescriptors(receiver)) &&
               previous
               ? joinValue([previous, value])
               : value,
           );
-          if (receiver.heapIds?.length === 1)
+          if (receiver.heapIds?.length === 1 && !uncertainDescriptors(receiver))
             receiver.excludedUnknownKeys = new Set([
               ...(receiver.excludedUnknownKeys ?? []),
               key,
@@ -3002,7 +3026,7 @@ export function analyzeCodeLogs(
             Number(key) < 4294967295
           ) {
             note("code_log_array_element_limit");
-            addUnknownWrites(receiver, [value]);
+            addUnknownWrites(receiver, [value], Number(key));
           }
           // A branch can retain a possible alias without sharing the joined
           // object instance. Weakly update all overlapping allocation sets.
@@ -3028,9 +3052,7 @@ export function analyzeCodeLogs(
                   prior &&
                     (alias.heapIds?.length !== 1 ||
                       receiver.heapIds?.length !== 1 ||
-                      (key === "length" &&
-                        alias.elements &&
-                        uncertainDescriptors(alias)))
+                      uncertainDescriptors(alias))
                     ? joinValue([prior, value])
                     : value,
                 );
@@ -3038,7 +3060,8 @@ export function analyzeCodeLogs(
               if (
                 alias.properties &&
                 alias.heapIds?.length === 1 &&
-                receiver.heapIds?.length === 1
+                receiver.heapIds?.length === 1 &&
+                !uncertainDescriptors(alias)
               )
                 alias.excludedUnknownKeys = new Set([
                   ...(alias.excludedUnknownKeys ?? []),
@@ -3060,7 +3083,7 @@ export function analyzeCodeLogs(
                 Number(key) >= 128 &&
                 Number(key) < 4294967295
               )
-                addUnknownWrites(alias, [value]);
+                addUnknownWrites(alias, [value], Number(key));
             }
             pending.push(
               ...(alias.properties?.values() ?? []),
@@ -3590,13 +3613,7 @@ export function analyzeCodeLogs(
           ];
           merge(env, continuing.length ? continuing : [yes, no]);
           if (yesStop && yesStop === noStop) return yesStop;
-          if (
-            yesStop &&
-            noStop &&
-            ["return", "throw", "abrupt"].includes(yesStop) &&
-            ["return", "throw", "abrupt"].includes(noStop)
-          )
-            return "abrupt";
+          if (yesStop && noStop) return "abrupt";
         } else if (
           [
             "ForStatement",

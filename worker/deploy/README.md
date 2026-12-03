@@ -44,7 +44,8 @@ BackendOrigin은 private IP 여부와 관계없이 HTTPS만 허용한다. 백엔
 2. `EnableQueue=false`로 변경 세트를 검토해 배포한다. 이 저장소 작업에서는 AWS 명령을 실행하지 않았다.
 3. 팀의 합성 워크플로만 사용해 내부 API 인증, 파일 hash, 결과 수락·조회, 취소, 중복 전달, timeout 및 비교를 확인한다. 실제 업로드 노드/Code를 실행하지 않는다.
 4. 큐 연결을 활성화하고 기존 프론트 화면에서 검사 요청→상태→근거 표시를 확인한다. 이 연결이 확인된 뒤 추가 프론트 작업을 진행한다.
-5. 문제가 생기면 event source mapping을 먼저 비활성화하고 이전 이미지 digest로 되돌린다. 백엔드 lease recovery가 만료 시도를 회수하는지 확인한다.
+5. 문제가 생기면 event source mapping을 먼저 비활성화한다. 이미 실행 중인 invocation은 즉시 중단되지 않으므로 진행 중 상태와 임대를 확인한다. 검증된 이전 배포가 있을 때만 그 이미지 digest로 되돌린다. 첫 배포에는 이전 이미지가 없으므로 되돌릴 이미지가 있다고 가정하지 말고 mapping을 끈 채 수정 이미지의 합성 검증을 마친다.
+6. mapping 비활성화는 백엔드의 새 작업 수락을 멈추지 않는다. 현재 백엔드에는 전체 scan/comparison admission 중단 전용 설정이 없으므로, 운영자가 이미 가진 maintenance/access-routing 제어로 업로드·버전 등록·수동 검사·비교 요청을 중단할 수 있는지 배포 전에 확인한다. 그 제어가 없으면 새 기능을 가정해 진행하지 말고 queue 활성화를 보류한다. 기존 queued/running 작업과 DLQ를 지우거나 완료로 바꾸지 않고, 임대 회수·재발행·시도 소진 상태를 관찰한다. 준비 후 mapping을 재개해도 이미 timeout/취소된 작업이 자동 복구된다고 가정하지 않는다.
 
 ## 근거와 한계
 
@@ -55,3 +56,5 @@ BackendOrigin은 private IP 여부와 관계없이 HTTPS만 허용한다. 백엔
 [Lambda 이미지 요구사항](https://docs.aws.amazon.com/lambda/latest/dg/images-create.html), [SQS 구성과 visibility](https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-configure.html), [부분 배치 실패](https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-errorhandling.html)를 기준으로 준비했다. 로컬 Runtime API/RIC 시험은 실제 AWS IAM·VPC·SQS 오케스트레이션이나 Lambda 성능의 증거가 아니다. 코드 계약은 [어댑터](../docs/lambda-adapter.md), 현재 실행 결과는 [리뷰 수정 검증](../validation/pr71-review-fixes-20261203.md)을 따른다.
 
 로컬 RIC harness는 로컬 Runtime API의 HTTP와 백엔드 Bearer API의 HTTPS를 분리한다. 합성 임시 CA는 해당 테스트 worker의 `NODE_EXTRA_CA_CERTS`에만 추가하며, 미신뢰 CA와 호스트 이름 불일치의 실제 TLS 실패도 검사한다. POSIX mock 컨테이너만 호스트 출력 소유자의 uid/gid로 실행하며 실제 검사 worker의 uid 65532·읽기 전용 root·capability 제거는 유지한다. Windows 로컬 출력 권한은 POSIX 0755 동작의 증거가 아니므로 동일 harness를 Ubuntu CI에서도 실행한다.
+
+ENI 관리 권한은 Lambda 서비스의 VPC 연결에 필요하지만 함수 코드에도 상속될 수 있다. 역할은 AWS 권고에 따라 동일 함수의 `lambda:SourceFunctionArn`이 있는 EC2 ENI 호출만 명시적으로 Deny한다. 이 조건이 없는 Lambda 서비스의 ENI 관리는 기존 Allow를 유지한다. 함수 ARN은 고정 FunctionName과 pseudo parameter로 구성해 역할→함수→역할의 CloudFormation 순환 참조를 만들지 않는다. 이 구분은 [AWS VPC 보안 권고](https://docs.aws.amazon.com/lambda/latest/dg/configuration-vpc.html#configuration-vpc-security)와 [SourceFunctionArn 계약](https://docs.aws.amazon.com/lambda/latest/dg/permissions-source-function-arn.html)을 따른다. 실제 IAM/VPC 적용 검증은 배포 담당자가 수행한다.

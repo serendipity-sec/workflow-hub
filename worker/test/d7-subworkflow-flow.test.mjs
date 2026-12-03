@@ -109,18 +109,26 @@ test("F10 missing and removed mapped fields become null only when absence is est
     .getFlow(root)
     .output(root.context.nodeByName.get("Call0").key, "result");
   assert.equal(secret(value), false);
+  const removedBinding = run
+    .getFlow(run.inputs[1])
+    .output(run.inputs[1].context.nodeByName.get("Trigger").key, "payload");
+  assert.equal(removedBinding.constant, null);
+  assert.equal(removedBinding.status, "resolved");
+  assert.notEqual(value.status, "resolved");
   const missing = parent(child(), ["public"]);
   delete missing.nodes[1].parameters.workflowInputs.value.payload;
   const absent = graph(missing),
     input = absent.inputs[0];
-  assert.equal(
-    secret(
-      absent
-        .getFlow(input)
-        .output(input.context.nodeByName.get("Call0").key, "result"),
-    ),
-    false,
-  );
+  const missingValue = absent
+    .getFlow(input)
+    .output(input.context.nodeByName.get("Call0").key, "result");
+  assert.equal(secret(missingValue), false);
+  const missingBinding = absent
+    .getFlow(absent.inputs[1])
+    .output(absent.inputs[1].context.nodeByName.get("Trigger").key, "payload");
+  assert.equal(missingBinding.constant, null);
+  assert.equal(missingBinding.status, "resolved");
+  assert.notEqual(missingValue.status, "resolved");
 });
 test("F10 schema number never creates a numeric protection proof", () => {
   const document = parent(child(), ["={{ $credentials.apiKey }}"]);
@@ -136,18 +144,22 @@ test("F10 schema number never creates a numeric protection proof", () => {
 test("F10 absent trigger mode follows execute-time passthrough fallback", () => {
   const definition = child();
   definition.nodes[0].parameters = {};
-  const run = graph(parent(definition, ["={{ $credentials.apiKey }}"])),
-    root = run.inputs[0];
-  assert.equal(
-    secret(
-      run
-        .getFlow(root)
-        .output(root.context.nodeByName.get("Call0").key, "result"),
-    ),
-    true,
-  );
+  for (const version of [1, 1.1, 1.2, 1.3]) {
+    definition.nodes[0].typeVersion = version;
+    const run = graph(parent(definition, ["={{ $credentials.apiKey }}"])),
+      root = run.inputs[0];
+    assert.equal(
+      secret(
+        run
+          .getFlow(root)
+          .output(root.context.nodeByName.get("Call0").key, "result"),
+      ),
+      true,
+      String(version),
+    );
+  }
 });
-test("F11 detached call preserves child effects but returns caller input, not child final data", () => {
+test("F11 detached call preserves child effects but returns mapped call input, not child final data", async () => {
   const document = parent(
     child(
       "console.log($json.payload);return [{json:{result:$credentials.childSecret}}];",
@@ -155,14 +167,40 @@ test("F11 detached call preserves child effects but returns caller input, not ch
     ["public"],
     { waitForSubWorkflow: false },
   );
+  document.nodes[0] = node(
+    "Start",
+    "set",
+    {
+      assignments: {
+        assignments: [
+          { name: "payload", type: "string", value: "caller-public" },
+        ],
+      },
+    },
+    3.4,
+  );
   const run = graph(document),
     root = run.inputs[0],
     flow = run.getFlow(root),
     call = root.context.nodeByName.get("Call0").key;
   assert.equal(secret(flow.output(call, "result")), false);
   assert.equal(secret(flow.output(call, "payload")), false);
+  assert.equal(flow.output(call, "payload").constant, "public");
   assert.equal(run.links[0].callSummary.returnStatus, "detached");
   assert.equal(run.links[0].callSummary.waitsForCompletion, false);
+  const report = await assessBytes(Buffer.from(JSON.stringify(document)), {
+    collectTools: tools,
+  });
+  assert.notEqual(report.status, "error");
+  assert.ok(
+    report.files[1].extensionRules.some((rule) =>
+      rule.findings.some((finding) =>
+        finding.evidence.some(
+          (e) => e.code === "console_output_call_candidate",
+        ),
+      ),
+    ),
+  );
 });
 test("F11 multiple terminals produce a partial return with every candidate source", () => {
   const definition = child("return [{json:{result:'public'}}];");
@@ -364,4 +402,36 @@ test("F09/F11 public assessment connects child log effects and emits masked vers
   tampered.subworkflows[0].callSummary.contextKey =
     report.subworkflows[1].callSummary.contextKey;
   assert.equal(assessmentReportSchema.safeParse(tampered).success, false);
+  const wrongCount = structuredClone(report);
+  assert.ok(wrongCount.subworkflows[1].callSummary.effectFindingCount > 0);
+  wrongCount.subworkflows[1].callSummary.effectFindingCount = 0;
+  assert.equal(assessmentReportSchema.safeParse(wrongCount).success, false);
+  wrongCount.engineVersion = "0.11.1";
+  assert.equal(assessmentReportSchema.safeParse(wrongCount).success, true);
+  const withoutSummary = structuredClone(report);
+  for (const link of withoutSummary.subworkflows) delete link.callSummary;
+  assert.equal(assessmentReportSchema.safeParse(withoutSummary).success, true);
+});
+
+test("PR71 minor: final child diagnostics reach executeOnce parent coverage", async () => {
+  const definition = child();
+  definition.nodes = definition.nodes.filter((node) => node.name !== "Trigger");
+  definition.connections = {};
+  const document = parent(definition, ["public"]);
+  document.nodes[1].executeOnce = true;
+  const report = await assessBytes(Buffer.from(JSON.stringify(document)), {
+    collectTools: tools,
+  });
+  assert.notEqual(report.status, "error");
+  const link = report.subworkflows[0];
+  assert.ok(link.codes.includes("subworkflow_trigger_contract_unresolved"));
+  const coverage = report.files[0].extensionRules.find(
+    (rule) => rule.ruleId === "N8N_SUBWORKFLOW_DEFINITIONS",
+  );
+  assert.ok(
+    coverage.diagnostics.some(
+      (d) => d.code === "subworkflow_trigger_contract_unresolved",
+    ),
+  );
+  assert.equal(report.files[0].policy.decision, "inconclusive");
 });

@@ -19,6 +19,7 @@ function inspect(
   right = "public",
   leftName = "value",
   rightName = "value",
+  matchingIds = true,
 ) {
   const document = {
     nodes: [
@@ -74,6 +75,16 @@ function inspect(
       Merge: { main: [[{ node: "Sink", type: "main", index: 0 }]] },
     },
   };
+  if (matchingIds && parameters.combineBy === "combineByFields")
+    for (const target of document.nodes.filter((n) =>
+      ["Left", "Right"].includes(n.name),
+    ))
+      target.parameters.assignments.assignments.push({
+        id: "match",
+        name: "id",
+        value: "synthetic-match",
+        type: "string",
+      });
   const context = createContext(Buffer.from(JSON.stringify(document)));
   const flow = buildValueFlow(context);
   return flow.resolve(
@@ -236,11 +247,121 @@ test("F07 unmatched enrichment keeps both source alternatives and cannot infer r
 test("F06 all combinations retains known sources; SQL mode never reuses SQL DB semantics", () => {
   for (const parameters of [
     { mode: "combine", combineBy: "combineAll" },
-    { mode: "combine", combineBy: "sql" },
+    {
+      mode: "combineBySql",
+      query: "SELECT * FROM input1 JOIN input2 ON input1.id=input2.id",
+    },
   ]) {
     const value = inspect(parameters);
     assert.equal(secret(value), true);
     assert.equal(value.guards.length, 0);
     assert.notEqual(value.status, "resolved");
   }
+});
+
+test("PR71 minor: shallow merge selects the top-level owner before a nested path", () => {
+  const parameters = {
+    mode: "combine",
+    combineBy: "combineByPosition",
+    options: { clashHandling: { values: { mergeMode: "shallowMerge" } } },
+  };
+  assert.equal(
+    secret(
+      inspect(
+        parameters,
+        "p.password",
+        "$json.body.password",
+        "ok",
+        "p.password",
+        "p.label",
+      ),
+    ),
+    false,
+  );
+  assert.equal(
+    secret(
+      inspect(
+        parameters,
+        "p.password",
+        "$json.body.password",
+        "ok",
+        "p.password",
+        "other",
+      ),
+    ),
+    true,
+  );
+  parameters.options.clashHandling.values.resolveClash = "preferInput1";
+  assert.equal(
+    secret(
+      inspect(
+        parameters,
+        "p.password",
+        "$json.body.password",
+        "ok",
+        "p.password",
+        "p.label",
+      ),
+    ),
+    true,
+  );
+});
+
+test("PR71 minor: combineAll suffix fields preserve input-specific origins", () => {
+  const p = {
+    mode: "combine",
+    combineBy: "combineAll",
+    options: { clashHandling: { values: { resolveClash: "addSuffix" } } },
+  };
+  assert.equal(
+    secret(
+      inspect(
+        p,
+        "label_2",
+        "$json.body.password",
+        "public",
+        "password",
+        "label",
+      ),
+    ),
+    false,
+  );
+  assert.equal(
+    secret(
+      inspect(
+        p,
+        "password_1",
+        "$json.body.password",
+        "public",
+        "password",
+        "label",
+      ),
+    ),
+    true,
+  );
+});
+
+test("PR71 minor: keepMatches excludes rows with definitely missing match keys", () => {
+  const p = {
+    mode: "combine",
+    combineBy: "combineByFields",
+    fieldsToMatchString: "id",
+    joinMode: "keepMatches",
+    outputDataFrom: "input1",
+  };
+  assert.equal(
+    secret(
+      inspect(
+        p,
+        "value",
+        "$json.body.password",
+        "public",
+        "value",
+        "value",
+        false,
+      ),
+    ),
+    false,
+  );
+  assert.equal(secret(inspect(p)), true);
 });

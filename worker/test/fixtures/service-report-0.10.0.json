@@ -1,0 +1,1123 @@
+{
+  "assessmentVersion": "1.0.0",
+  "engineVersion": "0.10.0",
+  "inputSha256": "b2ad5490f6596dc038d05264312f5c23791e3a813c949b40d09f8d5d64d368c7",
+  "execution": "not_run",
+  "boundary": {
+    "kind": "caller_managed",
+    "isolationVerified": false
+  },
+  "status": "partial",
+  "files": [
+    {
+      "analysisKey": "e8add51c3e6a70acec10509248ea0285821ed27dbc93fc47cc3a5785ddc1de9e",
+      "inputSha256": "b2ad5490f6596dc038d05264312f5c23791e3a813c949b40d09f8d5d64d368c7",
+      "depth": 0,
+      "parentAnalysisKey": null,
+      "caller": null,
+      "base": {
+        "contractVersion": "2.0.0",
+        "engineVersion": "0.2.0",
+        "rulesVersion": "0.2.0",
+        "adapterVersion": "n8n@2.48.7/workflow-json@1",
+        "inputSha256": "b2ad5490f6596dc038d05264312f5c23791e3a813c949b40d09f8d5d64d368c7",
+        "execution": "not_run",
+        "status": "partial",
+        "rules": [
+          {
+            "ruleId": "CONTENT_SECRET_CANDIDATE",
+            "category": "secrets",
+            "profileVersion": "1.1.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": ""
+                },
+                "status": "checked",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "CONTENT_PII_CANDIDATE",
+            "category": "pii",
+            "profileVersion": "1.1.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": ""
+                },
+                "status": "checked",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "N8N_REQUEST_AUTH_SETTINGS",
+            "category": "request_auth",
+            "profileVersion": "1.0.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": "36ecb4f8669133ce744c21982ba4abe2ecd7086e1dc2226ccd6f266f3a5005f8",
+                  "pointer": "/nodes/0"
+                },
+                "status": "checked",
+                "findingIds": [
+                  "ec1a8cb70e3b340727cc4fa9cb7d2ecb7d583bbee69f759d74c51ae23367680e"
+                ],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [
+              {
+                "id": "ec1a8cb70e3b340727cc4fa9cb7d2ecb7d583bbee69f759d74c51ae23367680e",
+                "ruleId": "N8N_REQUEST_AUTH_SETTINGS",
+                "category": "request_auth",
+                "severity": "medium",
+                "claim": "configuration",
+                "location": {
+                  "nodeKey": "36ecb4f8669133ce744c21982ba4abe2ecd7086e1dc2226ccd6f266f3a5005f8",
+                  "pointer": "/nodes/0/parameters"
+                },
+                "evidence": [
+                  {
+                    "code": "webhook_authentication_default_none",
+                    "location": {
+                      "nodeKey": "36ecb4f8669133ce744c21982ba4abe2ecd7086e1dc2226ccd6f266f3a5005f8",
+                      "pointer": "/nodes/0/parameters"
+                    }
+                  }
+                ],
+                "assumptions": [
+                  "static_file_configuration_only",
+                  "upstream_authentication_not_observed",
+                  "workflow_activation_unverified"
+                ],
+                "remediation": {
+                  "code": "review_configuration_and_required_access",
+                  "checks": [
+                    "rescan_exact_file",
+                    "verify_runtime_conditions_separately"
+                  ]
+                }
+              }
+            ],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "N8N_TRANSPORT_SETTINGS",
+            "category": "transport",
+            "profileVersion": "1.0.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": ""
+                },
+                "status": "not_applicable",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "N8N_EXECUTABLE_CONTENT",
+            "category": "code_execution",
+            "profileVersion": "1.0.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": "340f463033e0fd5ddeabb922df4d4f1b5747494d0f5ed9894f13b6e13ca831f5",
+                  "pointer": "/nodes/1"
+                },
+                "status": "checked",
+                "findingIds": [
+                  "ca72a70d2aaa7ce34b0258c53221de4e082d30cd84d4422304527828790e95c2"
+                ],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [
+              {
+                "id": "ca72a70d2aaa7ce34b0258c53221de4e082d30cd84d4422304527828790e95c2",
+                "ruleId": "N8N_EXECUTABLE_CONTENT",
+                "category": "code_execution",
+                "severity": "info",
+                "claim": "configuration",
+                "location": {
+                  "nodeKey": "340f463033e0fd5ddeabb922df4d4f1b5747494d0f5ed9894f13b6e13ca831f5",
+                  "pointer": "/nodes/1/type"
+                },
+                "evidence": [
+                  {
+                    "code": "custom_code_node_declared",
+                    "location": {
+                      "nodeKey": "340f463033e0fd5ddeabb922df4d4f1b5747494d0f5ed9894f13b6e13ca831f5",
+                      "pointer": "/nodes/1/type"
+                    }
+                  }
+                ],
+                "assumptions": [
+                  "static_file_configuration_only",
+                  "runtime_sandbox_permissions_unverified"
+                ],
+                "remediation": {
+                  "code": "review_configuration_and_required_access",
+                  "checks": [
+                    "rescan_exact_file",
+                    "verify_runtime_conditions_separately"
+                  ]
+                }
+              }
+            ],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "N8N_DEPENDENCY_CAPABILITIES",
+            "category": "dependencies",
+            "profileVersion": "1.2.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": "36ecb4f8669133ce744c21982ba4abe2ecd7086e1dc2226ccd6f266f3a5005f8",
+                  "pointer": "/nodes/0"
+                },
+                "status": "checked",
+                "findingIds": [
+                  "e4adacc858c0e9034ffb8ad54487d4abd9d634409e806e9523ae18d78d26f85f"
+                ],
+                "diagnosticIds": []
+              },
+              {
+                "location": {
+                  "nodeKey": "340f463033e0fd5ddeabb922df4d4f1b5747494d0f5ed9894f13b6e13ca831f5",
+                  "pointer": "/nodes/1"
+                },
+                "status": "checked",
+                "findingIds": [
+                  "a2d4faee3461ee3984db259b2db2c4c20f364b029072d0f6cda9a367c00d8e94"
+                ],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [
+              {
+                "id": "e4adacc858c0e9034ffb8ad54487d4abd9d634409e806e9523ae18d78d26f85f",
+                "ruleId": "N8N_DEPENDENCY_CAPABILITIES",
+                "category": "dependencies",
+                "severity": "info",
+                "claim": "configuration",
+                "location": {
+                  "nodeKey": "36ecb4f8669133ce744c21982ba4abe2ecd7086e1dc2226ccd6f266f3a5005f8",
+                  "pointer": "/nodes/0/type"
+                },
+                "evidence": [
+                  {
+                    "code": "request_endpoint_capability",
+                    "location": {
+                      "nodeKey": "36ecb4f8669133ce744c21982ba4abe2ecd7086e1dc2226ccd6f266f3a5005f8",
+                      "pointer": "/nodes/0/type"
+                    }
+                  }
+                ],
+                "assumptions": [
+                  "static_file_configuration_only",
+                  "capability_inventory_only",
+                  "operation_and_dataflow_not_established_by_inventory",
+                  "installed_package_version_unverified"
+                ],
+                "remediation": {
+                  "code": "review_configuration_and_required_access",
+                  "checks": [
+                    "rescan_exact_file",
+                    "verify_runtime_conditions_separately"
+                  ]
+                }
+              },
+              {
+                "id": "a2d4faee3461ee3984db259b2db2c4c20f364b029072d0f6cda9a367c00d8e94",
+                "ruleId": "N8N_DEPENDENCY_CAPABILITIES",
+                "category": "dependencies",
+                "severity": "info",
+                "claim": "configuration",
+                "location": {
+                  "nodeKey": "340f463033e0fd5ddeabb922df4d4f1b5747494d0f5ed9894f13b6e13ca831f5",
+                  "pointer": "/nodes/1/type"
+                },
+                "evidence": [
+                  {
+                    "code": "custom_code_capability",
+                    "location": {
+                      "nodeKey": "340f463033e0fd5ddeabb922df4d4f1b5747494d0f5ed9894f13b6e13ca831f5",
+                      "pointer": "/nodes/1/type"
+                    }
+                  }
+                ],
+                "assumptions": [
+                  "static_file_configuration_only",
+                  "runtime_account_permissions_unverified",
+                  "installed_package_version_unverified"
+                ],
+                "remediation": {
+                  "code": "review_configuration_and_required_access",
+                  "checks": [
+                    "rescan_exact_file",
+                    "verify_runtime_conditions_separately"
+                  ]
+                }
+              }
+            ],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "N8N_HTTP_EGRESS",
+            "category": "egress",
+            "profileVersion": "1.5.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": "340f463033e0fd5ddeabb922df4d4f1b5747494d0f5ed9894f13b6e13ca831f5",
+                  "pointer": "/nodes/1"
+                },
+                "status": "unsupported",
+                "findingIds": [],
+                "diagnosticIds": [
+                  "b0746bee95a382023b47aef0ebcf75a98c9200ac6460e55a9b2422b7726c6013"
+                ]
+              }
+            ],
+            "findings": [],
+            "diagnostics": [
+              {
+                "id": "b0746bee95a382023b47aef0ebcf75a98c9200ac6460e55a9b2422b7726c6013",
+                "code": "opaque_node_effects",
+                "location": {
+                  "nodeKey": "340f463033e0fd5ddeabb922df4d4f1b5747494d0f5ed9894f13b6e13ca831f5",
+                  "pointer": "/nodes/1"
+                }
+              }
+            ]
+          },
+          {
+            "ruleId": "N8N_HTTP_SSRF",
+            "category": "ssrf",
+            "profileVersion": "1.5.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": "340f463033e0fd5ddeabb922df4d4f1b5747494d0f5ed9894f13b6e13ca831f5",
+                  "pointer": "/nodes/1"
+                },
+                "status": "unsupported",
+                "findingIds": [],
+                "diagnosticIds": [
+                  "d0c7390fcd83694d632a57f0013396469e608f2e771c05f01b453b1c32dc7e0c"
+                ]
+              }
+            ],
+            "findings": [],
+            "diagnostics": [
+              {
+                "id": "d0c7390fcd83694d632a57f0013396469e608f2e771c05f01b453b1c32dc7e0c",
+                "code": "opaque_node_effects",
+                "location": {
+                  "nodeKey": "340f463033e0fd5ddeabb922df4d4f1b5747494d0f5ed9894f13b6e13ca831f5",
+                  "pointer": "/nodes/1"
+                }
+              }
+            ]
+          },
+          {
+            "ruleId": "N8N_SQL_TEXT_FLOW",
+            "category": "sql",
+            "profileVersion": "1.5.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": "340f463033e0fd5ddeabb922df4d4f1b5747494d0f5ed9894f13b6e13ca831f5",
+                  "pointer": "/nodes/1"
+                },
+                "status": "unsupported",
+                "findingIds": [],
+                "diagnosticIds": [
+                  "9924ed937705d3ca58425da15cd342efae2f5263d7b7836c2fd0015c2ba05a17"
+                ]
+              }
+            ],
+            "findings": [],
+            "diagnostics": [
+              {
+                "id": "9924ed937705d3ca58425da15cd342efae2f5263d7b7836c2fd0015c2ba05a17",
+                "code": "opaque_node_effects",
+                "location": {
+                  "nodeKey": "340f463033e0fd5ddeabb922df4d4f1b5747494d0f5ed9894f13b6e13ca831f5",
+                  "pointer": "/nodes/1"
+                }
+              }
+            ]
+          },
+          {
+            "ruleId": "N8N_RESPONSE_EXPOSURE",
+            "category": "output",
+            "profileVersion": "1.5.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": "340f463033e0fd5ddeabb922df4d4f1b5747494d0f5ed9894f13b6e13ca831f5",
+                  "pointer": "/nodes/1/parameters/jsCode"
+                },
+                "status": "unsupported",
+                "findingIds": [],
+                "diagnosticIds": [
+                  "87beeb6063c95c1129679059342892337a4d0c857f6fd00d7de9fae40d682470"
+                ]
+              }
+            ],
+            "findings": [],
+            "diagnostics": [
+              {
+                "id": "87beeb6063c95c1129679059342892337a4d0c857f6fd00d7de9fae40d682470",
+                "code": "code_logging_and_sensitivity_partially_analyzed",
+                "location": {
+                  "nodeKey": "340f463033e0fd5ddeabb922df4d4f1b5747494d0f5ed9894f13b6e13ca831f5",
+                  "pointer": "/nodes/1/parameters/jsCode"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "extensionRules": [
+        {
+          "ruleId": "N8N_EXTENDED_OUTBOUND_DATA",
+          "category": "egress",
+          "profileVersion": "1.5.0",
+          "coverage": [
+            {
+              "location": {
+                "nodeKey": null,
+                "pointer": "/nodes"
+              },
+              "status": "not_applicable",
+              "findingIds": [],
+              "diagnosticIds": []
+            }
+          ],
+          "findings": [],
+          "diagnostics": []
+        },
+        {
+          "ruleId": "N8N_EXTENDED_OUTPUT_DATA",
+          "category": "output",
+          "profileVersion": "1.5.0",
+          "coverage": [
+            {
+              "location": {
+                "nodeKey": "340f463033e0fd5ddeabb922df4d4f1b5747494d0f5ed9894f13b6e13ca831f5",
+                "pointer": "/nodes/1/parameters"
+              },
+              "status": "partial",
+              "findingIds": [
+                "55917f0b9afc3a3cb181a87423f9fb837b27fc8db9c1ae53f2cf78d531c2fa5e",
+                "8c62a7ef37fbcdb262e913c1c6db89331a3c4755d6900c7dcd862cffd078ae7e"
+              ],
+              "diagnosticIds": [
+                "3601d8fb9ac2b2ae4b2ecfc753e5106cd2da1dda4a15b765e2bbbfa17fefebeb",
+                "34ce06fd6ab5a08af8a977cb695ccff3e1e4fb4a794b2e31ba4b6f0288cb9a1e",
+                "237530ae816f63879c9db92a81dbafa745199d201ec8e0d1ea1a61726c3667c5"
+              ]
+            }
+          ],
+          "findings": [
+            {
+              "id": "55917f0b9afc3a3cb181a87423f9fb837b27fc8db9c1ae53f2cf78d531c2fa5e",
+              "ruleId": "N8N_EXTENDED_OUTPUT_DATA",
+              "category": "output",
+              "severity": "high",
+              "claim": "candidate",
+              "location": {
+                "nodeKey": "340f463033e0fd5ddeabb922df4d4f1b5747494d0f5ed9894f13b6e13ca831f5",
+                "pointer": "/nodes/1/parameters/jsCode"
+              },
+              "evidence": [
+                {
+                  "code": "secret_candidate_transferred",
+                  "location": {
+                    "nodeKey": "340f463033e0fd5ddeabb922df4d4f1b5747494d0f5ed9894f13b6e13ca831f5",
+                    "pointer": "/nodes/1/parameters/jsCode"
+                  }
+                },
+                {
+                  "code": "data_origin",
+                  "location": {
+                    "nodeKey": "36ecb4f8669133ce744c21982ba4abe2ecd7086e1dc2226ccd6f266f3a5005f8",
+                    "pointer": "/nodes/0/parameters"
+                  }
+                }
+              ],
+              "assumptions": [
+                "static_definition_only",
+                "runtime_values_unverified",
+                "transfer_not_proof_of_leak"
+              ],
+              "remediation": {
+                "code": "review_destination_and_minimize_data",
+                "checks": [
+                  "verify_recipient_and_purpose",
+                  "select_required_fields",
+                  "rescan_changed_file"
+                ]
+              }
+            },
+            {
+              "id": "8c62a7ef37fbcdb262e913c1c6db89331a3c4755d6900c7dcd862cffd078ae7e",
+              "ruleId": "N8N_EXTENDED_OUTPUT_DATA",
+              "category": "output",
+              "severity": "low",
+              "claim": "candidate",
+              "location": {
+                "nodeKey": "340f463033e0fd5ddeabb922df4d4f1b5747494d0f5ed9894f13b6e13ca831f5",
+                "pointer": "/nodes/1/parameters/jsCode"
+              },
+              "evidence": [
+                {
+                  "code": "console_output_call_candidate",
+                  "location": {
+                    "nodeKey": "340f463033e0fd5ddeabb922df4d4f1b5747494d0f5ed9894f13b6e13ca831f5",
+                    "pointer": "/nodes/1/parameters/jsCode"
+                  }
+                },
+                {
+                  "code": "data_origin",
+                  "location": {
+                    "nodeKey": "36ecb4f8669133ce744c21982ba4abe2ecd7086e1dc2226ccd6f266f3a5005f8",
+                    "pointer": "/nodes/0/parameters"
+                  }
+                }
+              ],
+              "assumptions": [
+                "static_definition_only",
+                "runtime_values_unverified",
+                "transfer_not_proof_of_leak"
+              ],
+              "remediation": {
+                "code": "review_destination_and_minimize_data",
+                "checks": [
+                  "verify_recipient_and_purpose",
+                  "select_required_fields",
+                  "rescan_changed_file"
+                ]
+              }
+            }
+          ],
+          "diagnostics": [
+            {
+              "id": "3601d8fb9ac2b2ae4b2ecfc753e5106cd2da1dda4a15b765e2bbbfa17fefebeb",
+              "code": "transferred_data_sensitivity_unverified",
+              "location": {
+                "nodeKey": "340f463033e0fd5ddeabb922df4d4f1b5747494d0f5ed9894f13b6e13ca831f5",
+                "pointer": "/nodes/1/parameters"
+              }
+            },
+            {
+              "id": "34ce06fd6ab5a08af8a977cb695ccff3e1e4fb4a794b2e31ba4b6f0288cb9a1e",
+              "code": "transfer_policy_not_configured",
+              "location": {
+                "nodeKey": "340f463033e0fd5ddeabb922df4d4f1b5747494d0f5ed9894f13b6e13ca831f5",
+                "pointer": "/nodes/1/parameters"
+              }
+            },
+            {
+              "id": "237530ae816f63879c9db92a81dbafa745199d201ec8e0d1ea1a61726c3667c5",
+              "code": "code_logging_semantics_partial",
+              "location": {
+                "nodeKey": "340f463033e0fd5ddeabb922df4d4f1b5747494d0f5ed9894f13b6e13ca831f5",
+                "pointer": "/nodes/1/parameters"
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "N8N_ADVANCED_SQL",
+          "category": "sql",
+          "profileVersion": "1.5.0",
+          "coverage": [
+            {
+              "location": {
+                "nodeKey": null,
+                "pointer": "/nodes"
+              },
+              "status": "not_applicable",
+              "findingIds": [],
+              "diagnosticIds": []
+            }
+          ],
+          "findings": [],
+          "diagnostics": []
+        },
+        {
+          "ruleId": "N8N_ADVANCED_EXECUTION",
+          "category": "code_execution",
+          "profileVersion": "1.5.0",
+          "coverage": [
+            {
+              "location": {
+                "nodeKey": "340f463033e0fd5ddeabb922df4d4f1b5747494d0f5ed9894f13b6e13ca831f5",
+                "pointer": "/nodes/1/parameters"
+              },
+              "status": "unsupported",
+              "findingIds": [],
+              "diagnosticIds": [
+                "72f866d18cb1606efb72f2645e332f649963bab6521562304f4af0326c165a39",
+                "4969012f7d7e1c7d75207428fb13d8e0d92dccb860c18df27676b887facd53a6",
+                "3eca9d6532a5ad8bc61500e551d62ed5ba116e2e39e431859e2483322e0a9edb",
+                "26f048b2bb9e28ceacf1ebd27a3bf51ef6e6a10dab6ac1ca3fd8ea758bd5ee8b"
+              ]
+            }
+          ],
+          "findings": [],
+          "diagnostics": [
+            {
+              "id": "72f866d18cb1606efb72f2645e332f649963bab6521562304f4af0326c165a39",
+              "code": "code_source_binding_unresolved",
+              "location": {
+                "nodeKey": "340f463033e0fd5ddeabb922df4d4f1b5747494d0f5ed9894f13b6e13ca831f5",
+                "pointer": "/nodes/1/parameters"
+              }
+            },
+            {
+              "id": "4969012f7d7e1c7d75207428fb13d8e0d92dccb860c18df27676b887facd53a6",
+              "code": "code_source_observations_only",
+              "location": {
+                "nodeKey": "340f463033e0fd5ddeabb922df4d4f1b5747494d0f5ed9894f13b6e13ca831f5",
+                "pointer": "/nodes/1/parameters"
+              }
+            },
+            {
+              "id": "3eca9d6532a5ad8bc61500e551d62ed5ba116e2e39e431859e2483322e0a9edb",
+              "code": "code_item_mode_unresolved",
+              "location": {
+                "nodeKey": "340f463033e0fd5ddeabb922df4d4f1b5747494d0f5ed9894f13b6e13ca831f5",
+                "pointer": "/nodes/1/parameters"
+              }
+            },
+            {
+              "id": "26f048b2bb9e28ceacf1ebd27a3bf51ef6e6a10dab6ac1ca3fd8ea758bd5ee8b",
+              "code": "javascript_semantics_partially_analyzed",
+              "location": {
+                "nodeKey": "340f463033e0fd5ddeabb922df4d4f1b5747494d0f5ed9894f13b6e13ca831f5",
+                "pointer": "/nodes/1/parameters"
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "N8N_DATABASE_OPERATIONS",
+          "category": "sql",
+          "profileVersion": "1.0.0",
+          "coverage": [
+            {
+              "location": {
+                "nodeKey": null,
+                "pointer": "/nodes"
+              },
+              "status": "not_applicable",
+              "findingIds": [],
+              "diagnosticIds": []
+            }
+          ],
+          "findings": [],
+          "diagnostics": []
+        },
+        {
+          "ruleId": "N8N_FILE_OPERATION_PATHS",
+          "category": "code_execution",
+          "profileVersion": "1.0.0",
+          "coverage": [
+            {
+              "location": {
+                "nodeKey": null,
+                "pointer": "/nodes"
+              },
+              "status": "not_applicable",
+              "findingIds": [],
+              "diagnosticIds": []
+            }
+          ],
+          "findings": [],
+          "diagnostics": []
+        },
+        {
+          "ruleId": "N8N_MAPPED_HTTP_DESTINATION",
+          "category": "ssrf",
+          "profileVersion": "1.0.0",
+          "coverage": [
+            {
+              "location": {
+                "nodeKey": null,
+                "pointer": "/nodes"
+              },
+              "status": "not_applicable",
+              "findingIds": [],
+              "diagnosticIds": []
+            }
+          ],
+          "findings": [],
+          "diagnostics": []
+        },
+        {
+          "ruleId": "N8N_AI_CONNECTION_CONTRACTS",
+          "category": "dependencies",
+          "profileVersion": "1.2.0",
+          "coverage": [
+            {
+              "location": {
+                "nodeKey": null,
+                "pointer": ""
+              },
+              "status": "not_applicable",
+              "findingIds": [],
+              "diagnosticIds": []
+            }
+          ],
+          "findings": [],
+          "diagnostics": []
+        },
+        {
+          "ruleId": "N8N_AI_PROMPT_DATA",
+          "category": "egress",
+          "profileVersion": "1.2.0",
+          "coverage": [
+            {
+              "location": {
+                "nodeKey": null,
+                "pointer": ""
+              },
+              "status": "not_applicable",
+              "findingIds": [],
+              "diagnosticIds": []
+            }
+          ],
+          "findings": [],
+          "diagnostics": []
+        },
+        {
+          "ruleId": "N8N_AI_VECTOR_DATA",
+          "category": "egress",
+          "profileVersion": "1.2.0",
+          "coverage": [
+            {
+              "location": {
+                "nodeKey": null,
+                "pointer": ""
+              },
+              "status": "not_applicable",
+              "findingIds": [],
+              "diagnosticIds": []
+            }
+          ],
+          "findings": [],
+          "diagnostics": []
+        },
+        {
+          "ruleId": "PRESIDIO_PII_CANDIDATES",
+          "category": "pii",
+          "profileVersion": "1.2.0",
+          "coverage": [
+            {
+              "location": {
+                "nodeKey": null,
+                "pointer": ""
+              },
+              "status": "checked",
+              "findingIds": [],
+              "diagnosticIds": []
+            }
+          ],
+          "findings": [],
+          "diagnostics": []
+        },
+        {
+          "ruleId": "PYTHON_STATIC_CAPABILITIES",
+          "category": "code_execution",
+          "profileVersion": "1.1.0",
+          "coverage": [
+            {
+              "location": {
+                "nodeKey": null,
+                "pointer": ""
+              },
+              "status": "not_applicable",
+              "findingIds": [],
+              "diagnosticIds": []
+            }
+          ],
+          "findings": [],
+          "diagnostics": []
+        },
+        {
+          "ruleId": "PYTHON_STATIC_OUTPUT",
+          "category": "output",
+          "profileVersion": "1.1.0",
+          "coverage": [
+            {
+              "location": {
+                "nodeKey": null,
+                "pointer": ""
+              },
+              "status": "not_applicable",
+              "findingIds": [],
+              "diagnosticIds": []
+            }
+          ],
+          "findings": [],
+          "diagnostics": []
+        },
+        {
+          "ruleId": "CONTEXT_PACKAGE_ADVISORIES",
+          "category": "dependencies",
+          "profileVersion": "1.0.0",
+          "coverage": [
+            {
+              "location": {
+                "nodeKey": null,
+                "pointer": ""
+              },
+              "status": "not_applicable",
+              "findingIds": [],
+              "diagnosticIds": []
+            }
+          ],
+          "findings": [],
+          "diagnostics": []
+        },
+        {
+          "ruleId": "CONTEXT_RUNTIME_EVIDENCE",
+          "category": "dependencies",
+          "profileVersion": "1.0.0",
+          "coverage": [
+            {
+              "location": {
+                "nodeKey": null,
+                "pointer": ""
+              },
+              "status": "unsupported",
+              "findingIds": [],
+              "diagnosticIds": [
+                "34f7ff35a13e9b5e53d7b9ec9ab080e8d7bb11cab17446717ef9a274a8fdf9ee"
+              ]
+            }
+          ],
+          "findings": [],
+          "diagnostics": [
+            {
+              "id": "34f7ff35a13e9b5e53d7b9ec9ab080e8d7bb11cab17446717ef9a274a8fdf9ee",
+              "code": "runtime_evidence_missing",
+              "location": {
+                "nodeKey": null,
+                "pointer": ""
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "CONTEXT_AI_APPROVAL_BOUNDARY",
+          "category": "dependencies",
+          "profileVersion": "1.0.0",
+          "coverage": [
+            {
+              "location": {
+                "nodeKey": null,
+                "pointer": ""
+              },
+              "status": "not_applicable",
+              "findingIds": [],
+              "diagnosticIds": []
+            }
+          ],
+          "findings": [],
+          "diagnostics": []
+        },
+        {
+          "ruleId": "CONTEXT_SYNTHETIC_RECEIPTS",
+          "category": "dependencies",
+          "profileVersion": "1.0.0",
+          "coverage": [
+            {
+              "location": {
+                "nodeKey": null,
+                "pointer": ""
+              },
+              "status": "not_applicable",
+              "findingIds": [],
+              "diagnosticIds": []
+            }
+          ],
+          "findings": [],
+          "diagnostics": []
+        },
+        {
+          "ruleId": "N8N_SUBWORKFLOW_DEFINITIONS",
+          "category": "dependencies",
+          "profileVersion": "1.0.0",
+          "coverage": [
+            {
+              "location": {
+                "nodeKey": null,
+                "pointer": ""
+              },
+              "status": "not_applicable",
+              "findingIds": [],
+              "diagnosticIds": []
+            }
+          ],
+          "findings": [],
+          "diagnostics": []
+        },
+        {
+          "ruleId": "N8N_VALUE_FLOW_COVERAGE",
+          "category": "egress",
+          "profileVersion": "1.5.0",
+          "coverage": [
+            {
+              "location": {
+                "nodeKey": "340f463033e0fd5ddeabb922df4d4f1b5747494d0f5ed9894f13b6e13ca831f5",
+                "pointer": "/nodes/1/parameters"
+              },
+              "status": "partial",
+              "findingIds": [],
+              "diagnosticIds": [
+                "a54b18f27f2990cb8ec2be4d56100300a8d1302bddb991212528a287a9974190"
+              ]
+            },
+            {
+              "location": {
+                "nodeKey": "340f463033e0fd5ddeabb922df4d4f1b5747494d0f5ed9894f13b6e13ca831f5",
+                "pointer": "/nodes/1/parameters"
+              },
+              "status": "partial",
+              "findingIds": [],
+              "diagnosticIds": [
+                "1308e617e23b0137f0ecbc86ccc80358cc1e45156aa4cf3feba3afaeeb2a2335"
+              ]
+            },
+            {
+              "location": {
+                "nodeKey": "340f463033e0fd5ddeabb922df4d4f1b5747494d0f5ed9894f13b6e13ca831f5",
+                "pointer": "/nodes/1/parameters"
+              },
+              "status": "partial",
+              "findingIds": [],
+              "diagnosticIds": [
+                "6b6816d28b4ccaf436651a43d45b3a1bc4c72b140bf53b7695569f7f7f128431"
+              ]
+            }
+          ],
+          "findings": [],
+          "diagnostics": [
+            {
+              "id": "a54b18f27f2990cb8ec2be4d56100300a8d1302bddb991212528a287a9974190",
+              "code": "code_source_binding_unresolved",
+              "location": {
+                "nodeKey": "340f463033e0fd5ddeabb922df4d4f1b5747494d0f5ed9894f13b6e13ca831f5",
+                "pointer": "/nodes/1/parameters"
+              }
+            },
+            {
+              "id": "1308e617e23b0137f0ecbc86ccc80358cc1e45156aa4cf3feba3afaeeb2a2335",
+              "code": "code_source_observations_only",
+              "location": {
+                "nodeKey": "340f463033e0fd5ddeabb922df4d4f1b5747494d0f5ed9894f13b6e13ca831f5",
+                "pointer": "/nodes/1/parameters"
+              }
+            },
+            {
+              "id": "6b6816d28b4ccaf436651a43d45b3a1bc4c72b140bf53b7695569f7f7f128431",
+              "code": "code_item_mode_unresolved",
+              "location": {
+                "nodeKey": "340f463033e0fd5ddeabb922df4d4f1b5747494d0f5ed9894f13b6e13ca831f5",
+                "pointer": "/nodes/1/parameters"
+              }
+            }
+          ]
+        }
+      ],
+      "evidence": {
+        "status": "not_provided",
+        "independentlyVerified": false,
+        "normalizedSha256": null,
+        "sources": [],
+        "syntheticReceipts": []
+      },
+      "dependencies": [],
+      "policy": {
+        "status": "not_provided",
+        "decision": "inconclusive",
+        "policyKey": null,
+        "evaluatedAt": "2026-11-23T00:00:00.000Z",
+        "codes": ["policy_not_provided"],
+        "findingDecisions": [],
+        "publication": {
+          "status": "hold",
+          "codes": ["completed_policy_evaluation_required"]
+        },
+        "authority": "local_policy_evaluation_only"
+      },
+      "tools": {
+        "gitleaks": {
+          "tool": "gitleaks",
+          "version": "8.30.1",
+          "status": "completed",
+          "findings": []
+        },
+        "native": {
+          "tool": "native_inspection",
+          "version": "1.0.0",
+          "modes": [
+            {
+              "mode": "nlp",
+              "status": "completed",
+              "findings": [],
+              "diagnostics": [],
+              "versions": {
+                "python": "3.12.10",
+                "presidio": "2.2.366",
+                "spacy": "3.8.18",
+                "model": "en_core_web_sm@3.8.0"
+              }
+            },
+            {
+              "mode": "python",
+              "status": "completed",
+              "findings": [],
+              "diagnostics": [],
+              "versions": {
+                "python": "3.12.10",
+                "presidio": null,
+                "spacy": null,
+                "model": null
+              }
+            }
+          ]
+        }
+      },
+      "remediation": [
+        {
+          "contractVersion": "1.0.0",
+          "id": "e8c0e253d0d34ae8d10e686ca283ec3b36a55aea4a3602e0948b885c6867f895",
+          "inputSha256": "b2ad5490f6596dc038d05264312f5c23791e3a813c949b40d09f8d5d64d368c7",
+          "location": {
+            "nodeKey": "36ecb4f8669133ce744c21982ba4abe2ecd7086e1dc2226ccd6f266f3a5005f8",
+            "pointer": "/nodes/0"
+          },
+          "kind": "configure_request_authentication",
+          "automatic": false,
+          "findingIds": [
+            "ec1a8cb70e3b340727cc4fa9cb7d2ecb7d583bbee69f759d74c51ae23367680e"
+          ],
+          "preconditions": [
+            "exact_input_hash_matches",
+            "manual_review_required"
+          ],
+          "checks": [
+            "configure_requester_verification",
+            "test_unauthorized_and_authorized_requests",
+            "reassess_exact_new_bytes",
+            "validate_normal_behavior_in_synthetic_environment"
+          ],
+          "execution": "not_run",
+          "normalBehavior": "requires_validation"
+        },
+        {
+          "contractVersion": "1.0.0",
+          "id": "87eb2b9b676b5eafb95040920a8593bef0a02080675c144da23f9ef116eae994",
+          "inputSha256": "b2ad5490f6596dc038d05264312f5c23791e3a813c949b40d09f8d5d64d368c7",
+          "location": {
+            "nodeKey": "340f463033e0fd5ddeabb922df4d4f1b5747494d0f5ed9894f13b6e13ca831f5",
+            "pointer": "/nodes/1"
+          },
+          "kind": "minimize_output_data",
+          "automatic": false,
+          "findingIds": [
+            "55917f0b9afc3a3cb181a87423f9fb837b27fc8db9c1ae53f2cf78d531c2fa5e",
+            "8c62a7ef37fbcdb262e913c1c6db89331a3c4755d6900c7dcd862cffd078ae7e"
+          ],
+          "preconditions": [
+            "exact_input_hash_matches",
+            "manual_review_required"
+          ],
+          "checks": [
+            "select_only_needed_output_fields",
+            "confirm_audience_and_log_retention",
+            "reassess_exact_new_bytes",
+            "validate_normal_behavior_in_synthetic_environment"
+          ],
+          "execution": "not_run",
+          "normalBehavior": "requires_validation"
+        }
+      ],
+      "functionSummary": {
+        "summaryVersion": "1.0.0",
+        "meaning": "declared_structure_only",
+        "nodes": [
+          {
+            "nodeKey": "36ecb4f8669133ce744c21982ba4abe2ecd7086e1dc2226ccd6f266f3a5005f8",
+            "pointer": "/nodes/0",
+            "identity": "explicit_id",
+            "disabled": false,
+            "kind": "webhook",
+            "roles": ["trigger"]
+          },
+          {
+            "nodeKey": "340f463033e0fd5ddeabb922df4d4f1b5747494d0f5ed9894f13b6e13ca831f5",
+            "pointer": "/nodes/1",
+            "identity": "explicit_id",
+            "disabled": false,
+            "kind": "code",
+            "roles": ["transform", "execute"]
+          }
+        ],
+        "edges": [
+          {
+            "from": "36ecb4f8669133ce744c21982ba4abe2ecd7086e1dc2226ccd6f266f3a5005f8",
+            "to": "340f463033e0fd5ddeabb922df4d4f1b5747494d0f5ed9894f13b6e13ca831f5",
+            "channel": "main",
+            "output": 0,
+            "input": 0
+          }
+        ],
+        "limitations": [
+          "business_purpose_not_verified",
+          "node_roles_are_capabilities"
+        ]
+      },
+      "findingPresentation": {
+        "observations": [
+          "ca72a70d2aaa7ce34b0258c53221de4e082d30cd84d4422304527828790e95c2",
+          "e4adacc858c0e9034ffb8ad54487d4abd9d634409e806e9523ae18d78d26f85f",
+          "a2d4faee3461ee3984db259b2db2c4c20f364b029072d0f6cda9a367c00d8e94"
+        ],
+        "reviewCandidates": [
+          "ec1a8cb70e3b340727cc4fa9cb7d2ecb7d583bbee69f759d74c51ae23367680e",
+          "55917f0b9afc3a3cb181a87423f9fb837b27fc8db9c1ae53f2cf78d531c2fa5e",
+          "8c62a7ef37fbcdb262e913c1c6db89331a3c4755d6900c7dcd862cffd078ae7e"
+        ],
+        "vulnerabilityCount": "not_established"
+      }
+    }
+  ],
+  "subworkflows": [],
+  "decision": "inconclusive",
+  "publication": "requires_service_authorization"
+}

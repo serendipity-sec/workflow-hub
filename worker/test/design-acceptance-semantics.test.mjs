@@ -185,6 +185,31 @@ const evidenceCodes = (result) =>
   result.findings.flatMap((finding) =>
     finding.evidence.map((value) => value.code),
   );
+
+test("PR71 minor: an unsupported intermediate route cannot declare approval binding coherence", () => {
+  for (const [type, supported] of [
+    ["n8n-nodes-base.wait", false],
+    ["@n8n/n8n-nodes-langchain.chatHitlTool", true],
+  ]) {
+    const fixture = approvalFixture((document) => {
+      document.nodes[1].type = type;
+      return document;
+    });
+    const result = fixture.inspect();
+    assert.equal(
+      evidenceCodes(result).includes("tool_approval_declared_binding_matches"),
+      supported,
+    );
+    if (!supported)
+      assert.ok(
+        result.diagnostics.some(
+          (d) =>
+            d.code === "approval_route_profile_unresolved" ||
+            d.code === "approval_barrier_profile_unresolved",
+        ),
+      );
+  }
+});
 test("A04 same opaque binding is declared coherence with runtime subject and arguments unverified", () => {
   const { inspect } = approvalFixture(),
     result = inspect();

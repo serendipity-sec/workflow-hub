@@ -13,6 +13,27 @@ const hash = z.string().regex(/^[0-9a-f]{64}$/);
 const text = z.string().min(1).max(2048);
 const version = z.string().min(1).max(128);
 const timestamp = z.iso.datetime();
+/** UTC timestamps already admitted by the evidence schema, without millisecond truncation. */
+export function compareEvidenceTimestamps(left: string, right: string): number {
+  const parts = (value: string) => {
+    const match =
+      /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(?::(\d{2})(?:\.(\d+))?)?Z$/.exec(value);
+    if (!match) return undefined;
+    return [
+      match[1] + ":" + (match[2] ?? "00"),
+      (match[3] ?? "").replace(/0+$/, ""),
+    ] as const;
+  };
+  const a = parts(left),
+    b = parts(right);
+  if (!a || !b) return Number.NaN;
+  for (const index of [0, 1] as const) {
+    if (a[index] < b[index]) return -1;
+    if (a[index] > b[index]) return 1;
+  }
+  return 0;
+}
+
 const sourceId = opaque;
 // These describe supplied claims, never trusted runtime approval receipts.
 const declaredApprovalScope = {
@@ -37,9 +58,12 @@ export const declaredApprovalBindingSchema = z
     maxUses: z.number().int().min(1).max(1_000_000),
     retryApproval: z.enum(["same_arguments", "every_attempt"]),
   })
-  .refine((value) => Date.parse(value.issuedAt) < Date.parse(value.expiresAt), {
-    message: "Approval validity interval must be ordered",
-  });
+  .refine(
+    (value) => compareEvidenceTimestamps(value.issuedAt, value.expiresAt) < 0,
+    {
+      message: "Approval validity interval must be ordered",
+    },
+  );
 export const declaredApprovalAttemptSchema = z.strictObject({
   id: opaque,
   sourceId,
@@ -150,7 +174,8 @@ export const assessmentPolicySchema = z.strictObject({
           expiresAt: timestamp,
         })
         .refine(
-          (entry) => Date.parse(entry.approvedAt) < Date.parse(entry.expiresAt),
+          (entry) =>
+            compareEvidenceTimestamps(entry.approvedAt, entry.expiresAt) < 0,
           { message: "Invalid exception interval" },
         ),
     )
@@ -531,8 +556,10 @@ export function parseEvidence(
       attempts.some(
         (value, index) =>
           index > 0 &&
-          Date.parse(value.attemptedAt) <
-            Date.parse(attempts[index - 1]!.attemptedAt),
+          compareEvidenceTimestamps(
+            value.attemptedAt,
+            attempts[index - 1]!.attemptedAt,
+          ) < 0,
       )
     )
       throw new AssessmentEvidenceError("invalid_evidence");

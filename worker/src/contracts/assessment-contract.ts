@@ -229,6 +229,18 @@ export const fileAssessmentSchema = z
       )
     );
   });
+export function countEffectFindings(
+  file: Pick<FileAssessment, "base" | "extensionRules">,
+): number {
+  return [
+    ...(file.base.status === "error" ? [] : file.base.rules),
+    ...file.extensionRules,
+  ]
+    .flatMap((rule) => rule.findings)
+    .filter((finding) =>
+      ["output", "egress", "code_execution", "sql"].includes(finding.category),
+    ).length;
+}
 const header = {
   assessmentVersion: z.enum(["1.0.0", "1.1.0"]),
   engineVersion: z.enum([
@@ -376,7 +388,11 @@ export const assessmentReportSchema = z
                   file.analysisKey === link.childAnalysisKey &&
                   file.inputSha256 === link.childInputSha256 &&
                   file.parentAnalysisKey === link.parentAnalysisKey &&
-                  file.caller?.nodeKey === link.caller.nodeKey,
+                  file.caller?.nodeKey === link.caller.nodeKey &&
+                  (report.engineVersion !== "0.11.2" ||
+                    !link.callSummary ||
+                    link.callSummary.effectFindingCount ===
+                      countEffectFindings(file)),
               )
             : link.childAnalysisKey === null),
       )

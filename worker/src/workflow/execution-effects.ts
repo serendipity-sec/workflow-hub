@@ -261,6 +261,7 @@ export function attemptVaryingKey(value: string): boolean {
 
 function effectProfile(
   node: NormalizedNode,
+  flow: ValueFlow,
 ):
   | { kind: EffectKind; operation: string; paths: RegExp; gaps: string[] }
   | undefined {
@@ -317,14 +318,38 @@ function effectProfile(
             : operation?.status === "parsed"
               ? "write"
               : "unknown";
+    const mappedWrite = ["insert", "update", "upsert"].includes(
+      typeof selectedOperation === "string" ? selectedOperation : "",
+    );
+    const legacyMapping = node.typeVersion < 2.2;
+    const rawMapping = legacyMapping
+      ? p.dataMode
+      : isObject(p.columns)
+        ? p.columns.mappingMode
+        : undefined;
+    const mapping =
+      mappedWrite &&
+      typeof rawMapping === "string" &&
+      rawMapping.startsWith("=")
+        ? flow.resolve(node.key, rawMapping).constant
+        : rawMapping;
+    const mappingUnknown =
+      mappedWrite &&
+      mapping !== "defineBelow" &&
+      mapping !== "autoMapInputData";
     return {
       kind,
       operation: "sql",
       paths:
         selectedOperation === "executeQuery" || kind === "unknown"
-          ? /\/(?:query|queryReplacement)$/
-          : /^$/,
+          ? /\/parameters\/(?:query|options\/queryReplacement)$/
+          : mappedWrite && mapping !== "autoMapInputData"
+            ? legacyMapping
+              ? /\/parameters\/valuesToSend\/values\/\d+\/value(?:\/|$)/
+              : /\/parameters\/columns\/value(?:\/|$)/
+            : /^$/,
       gaps: [
+        ...(mappingUnknown ? ["effect_argument_activation_unresolved"] : []),
         ...([2, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8].includes(
           node.typeVersion,
         )
@@ -389,7 +414,7 @@ export function buildExecutionEffectGraph(
     a.key.localeCompare(b.key),
   )) {
     if (node.disabled) continue;
-    const profile = effectProfile(node);
+    const profile = effectProfile(node, flow);
     if (!profile) continue;
     const effect: NodeEffect = {
       node,
@@ -409,6 +434,19 @@ export function buildExecutionEffectGraph(
       )
       .sort((a, b) => a.pointer.localeCompare(b.pointer));
     for (const field of fields) {
+      if (
+        node.type === ai + "toolWorkflow" &&
+        [2, 2.1, 2.2].includes(node.typeVersion) &&
+        field.pointer.startsWith(
+          node.pointer + "/parameters/workflowInputs/value/",
+        ) &&
+        (node.parameters.workflowInputs === undefined ||
+          (isObject(node.parameters.workflowInputs) &&
+            (node.parameters.workflowInputs.schema === undefined ||
+              (Array.isArray(node.parameters.workflowInputs.schema) &&
+                node.parameters.workflowInputs.schema.length === 0))))
+      )
+        continue;
       const activation = httpEffectParameterState(
         node,
         field.pointer.slice(node.pointer.length),
@@ -431,19 +469,28 @@ export function buildExecutionEffectGraph(
           effect.gaps.push("effect_argument_budget_exceeded");
         continue;
       }
-      const role: EffectArgument["role"] = /\/(url|path)$/.test(field.pointer)
-        ? "destination"
-        : /\/(query|queryReplacement)$/.test(field.pointer)
-          ? "query"
-          : /\/(jsCode|pythonCode)$/.test(field.pointer)
-            ? "source_code"
-            : /\/(toEmail|toRecipients|channel|channelId|chatId)$/.test(
-                  field.pointer,
-                )
-              ? "recipient"
-              : field.pointer.includes("workflowId")
-                ? "resource"
-                : "payload";
+      const mappedPostgresPayload =
+        ["n8n-nodes-base.postgres", "n8n-nodes-base.postgresTool"].includes(
+          node.type,
+        ) &&
+        /\/parameters\/(?:columns\/value|valuesToSend\/values)\//.test(
+          field.pointer,
+        );
+      const role: EffectArgument["role"] = mappedPostgresPayload
+        ? "payload"
+        : /\/(url|path)$/.test(field.pointer)
+          ? "destination"
+          : /\/(query|queryReplacement)$/.test(field.pointer)
+            ? "query"
+            : /\/(jsCode|pythonCode)$/.test(field.pointer)
+              ? "source_code"
+              : /\/(toEmail|toRecipients|channel|channelId|chatId)$/.test(
+                    field.pointer,
+                  )
+                ? "recipient"
+                : field.pointer.includes("workflowId")
+                  ? "resource"
+                  : "payload";
       const value =
         role === "source_code"
           ? flow.resolve(node.key, field.value, { expressionMode: "n8n" })
@@ -532,7 +579,11 @@ export function reaches(context: Context, from: string, to: string): boolean {
     const current = pending.pop()!;
     if (seen.has(current)) continue;
     seen.add(current);
-    for (const edge of context.edges.filter((e) => e.from === current)) {
+    for (const edge of context.edges.filter(
+      (e) =>
+        e.from === current &&
+        (!context.nodeByKey.get(current)?.disabled || e.output === 0),
+    )) {
       if (edge.to === to) return true;
       pending.push(edge.to);
     }

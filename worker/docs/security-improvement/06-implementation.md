@@ -1,4 +1,4 @@
-# D0–D9 구현과 지원 계약 (0.11.0)
+# D0–D9 구현과 지원 계약 (0.11.2)
 
 이 문서는 PR #71 후속 구현의 현재 코드 계약이다. 최종 완료 판단은 [평가 기록](../../validation/security-improvement-20261203/README.md)의 실행 결과·리뷰·외부 한계와 함께 한다. 2026-11-29 설계와 과거 평가 결과는 덮어쓰지 않았다.
 
@@ -15,7 +15,7 @@
 - D6/D7: shallow Merge 선택/충돌/미매칭 후보와 호출별 정의 hash·인자·반환·효과를 연결한다. [고정 소스와 실제 합성 helper conformance](05-semantic-conformance.md)의 지원표를 따른다.
 - D8: 실제 인자 위치의 constant/workflow/model_generated/unknown과 read/write/send/execute/subcall을 구분한다. 검토된 Chat HITL 1.3→Agent 2.2/3.1 경로만 원래 도구 인자에 대해 configured로 표시한다. 다른 경로·도구·retry에 승인을 복사하지 않는다. 모든 configured 결과도 승인 주체·운영 강제는 미확인이다.
 - D9: 명시적 throw의 알려진 데이터만 오류 후보로 연결한다. 잡힌 throw도 가능 효과이므로 uncaught/실전송으로 주장하지 않는다. 일반 provider 오류는 앞선 입력 전체를 자동 복사하지 않는다. 변경 작업 retry·변경/고정 키·선언된 서버 계약·공유 memory·변경 효과가 있는 cycle을 별도로 보고한다.
-- assessment **1.1.0 / engine 0.11.0**, 기존 **1.0.0 / engine 0.3–0.10** decoder를 유지한다. callSummary는 definition_analyzed의 childAnalysisKey와 일치해야 하며 원문 인자·비밀 해시를 포함하지 않는다.
+- assessment **1.1.0 / engine 0.11.2**, 기존 **1.0.0 / engine 0.3–0.10** decoder를 유지한다. callSummary는 definition_analyzed의 childAnalysisKey와 일치해야 하며 원문 인자·비밀 해시를 포함하지 않는다.
 - evidence **1.2.0**은 `declaredApprovalBindings`와 `declaredApprovalAttempts`를 추가한다. opaque 인자·주체·정책 참조, workflow hash·정적 호출 문맥·실제 typed route, 선언된 승인·거절·시간·재사용 한도를 비교한다. 같은 참조는 선언의 일관성만 뜻하며 실제 인자·주체·실행 승인·현재 만료나 철회를 검증하지 않는다. 기존 1.1.0의 `effectPolicies`와 1.0.0 입력을 계속 읽고, 구버전에서는 신규 필드를 거부한다. verified snapshot/observed call 수집기는 이번 지원 범위가 아니다. [세부 경계](05-semantic-conformance.md#a04e06-선언-승인-범위-비교)를 따른다.
 - D2/N06: 겹치는 NLP chunk가 같은 위치에 전체 이름과 가장자리의 잘린 조각을 내면 전체 span의 실제 점수·사유를 보존해 한 후보로 묶는다. 다른 위치·분류·recognizer·role·disposition, 내부의 포함 span과 decoded field-scope 후보는 합치지 않는다. 합성 한글·emoji·겹침·잘린 경계와 독립된 두 위치를 고정 native 모델로 검사하며, 다국어 정확도 보장으로 해석하지 않는다.
 - 별도 AI 보조 검사와 서비스 연동은 이번 정적 작업에서 보류한다. D8은 워크플로에 선언된 AI 도구의 정적 효과 분석을 뜻한다.
@@ -101,3 +101,5 @@
 - n8n 고정 commit `86dff76e10efba250a4d3e57760e4eb5d2bbea25`: [expression parser](https://github.com/n8n-io/n8n/blob/86dff76e10efba250a4d3e57760e4eb5d2bbea25/packages/workflow/src/extensions/expression-parser.ts), [tool 인자 schema](https://github.com/n8n-io/n8n/blob/86dff76e10efba250a4d3e57760e4eb5d2bbea25/packages/core/src/execution-engine/node-execution-context/utils/create-node-as-tool.ts), [HITL 응답 처리](https://github.com/n8n-io/n8n/blob/86dff76e10efba250a4d3e57760e4eb5d2bbea25/packages/@n8n/nodes-langchain/utils/agent-execution/processHitlResponses.ts).
 - [Google Visualization query language](https://developers.google.com/chart/interactive/docs/querylanguage).
 - 실제 설치 n8n 이미지/모듈 hash는 conformance 기록에 별도로 보존한다. 설치 이미지와 위 commit의 동일성을 검증했다고 주장하지 않는다.
+
+승인 선언의 UTC 시각 비교는 입력 schema가 허용한 소수 초 전체 정밀도를 보존한다. 발행·만료 구간과 시도 순서·경계는 같은 비교기를 사용하며, 같은 밀리초라는 이유로 시각을 합치지 않는다. 이는 선언의 시간적 일관성 비교일 뿐 실제 승인자 권한·실행·현재 유효성 증거를 추가하지 않는다.

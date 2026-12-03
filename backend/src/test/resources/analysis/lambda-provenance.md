@@ -4,24 +4,24 @@
 
 Current fixtures contain the same synthetic workflow and the unchanged inspection
 object and versions from the completed real local HTTPS/RIC invocation in
-`output/security-worker-pr71-fixes-20261203/r9/lambda-runtime/state.json`.
-State SHA-256: `b038d7170f5227e9112da3ef879e57c3c5ede4b29ef074ef13f412289213b1af`.
-Image ID: `sha256:1fe24bf0988597eb6bdf05423ad608493c26d3d83e6ab74f23f034729f376d87`.
-Inspection SHA-256: `f428cc8f2264609c44114d8a52e945c7ccbf187d4f98a2670d75711bfba5a742`.
-Versions SHA-256: `5af5f8ea27ac2cef7edb6d3a4237ed7d5741fca82307f1e82ed0ca243c439845`.
+`output/security-worker-pr71-fixes-20261203/r15/lambda-runtime/state.json`.
+State SHA-256: `e735712caae2d9ac4ea13fb1d34ff31e36a897c1d73d58e666a3c02816e009a0`.
+Image ID: `sha256:8451415632dcf889e279d9505ed90ab62e2de81d1069b45681cf7a8b2fdcdc6f`.
+Inspection SHA-256: `4bf7a0ac912be53d2d240fd48cbabdd2481593a39881cf18cafcdcad6a7d71a3`.
+Versions SHA-256: `28915486f3b6b18307cc75a9ef9f15dcbea2d6d1a1f3974585daf4c169d908ed`.
 The workflow bytes and synthetic analysis/node identity hashes below did not
-change. Old S5, r1, r4, r6 and r7 fixtures were preserved outside the checkout before
+change. Old S5, r1, r4, r6, r7, r9, r12 and r14 fixtures were preserved outside the checkout before
 each refresh. The final RIC harness passed six invocations and rejected an untrusted
 CA and a mismatched hostname; this remains local evidence. The final image used
 the default RIC build stage, with the official SDK compiled from its lockfile and
-no root tooling file dependency. Full backend tests passed 482 cases before the
-final fixture refresh; the same Lambda result API test was rechecked afterward.
+no root tooling file dependency. Full backend tests passed 482 cases with the r12 real RIC fixture. The same
+Lambda result API test is rechecked with this final r15 fixture; counts are not added.
 
 The first r7 local harness failed when a Windows bind-mount reader temporarily
 blocked atomic snapshot replacement. Original failed evidence remains in
 `output/security-worker-pr71-fixes-20261203/r7/lambda-runtime/`. The harness now
 retries only replacement PermissionError for at most 100 attempts (99 delays of
-10 ms), then rethrows persistent errors. The final r9 run above passed independently.
+10 ms), then rethrows persistent errors. The final r15 run above passed independently.
 
 ## Historical S5 fixture record
 

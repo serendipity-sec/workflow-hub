@@ -5,6 +5,142 @@ import { createContext } from "../dist/workflow/static-context.js";
 import { analyzeQueryLanguage } from "../dist/rules/query-language.js";
 import { ruleResultSchema } from "../dist/contracts/static-contract.js";
 const fixed = "https://docs.google.com/spreadsheets/d/synthetic/gviz/tq";
+test("PR71 minor: dynamic endpoint paths remain partial without hiding possible tq candidates", () => {
+  for (const [path, gap, possible] of [
+    ["{{ $json.sheet }}", true, true],
+    ["{{ 'fixed' }}", false, true],
+    ["{{ 'team/archive' }}", true, false],
+    ["{{ '..' }}", true, false],
+    ["{{ '.' }}", true, false],
+    ["{{ '%2e%2e' }}", true, false],
+  ]) {
+    const url = "=" + fixed.replace("/synthetic/", "/" + path + "/");
+    for (const query of ["select%20A", "{{ $json.body.query }}"]) {
+      const result = inspect("unused", url + "?tq=" + query);
+      assert.equal(
+        result.diagnostics.some(
+          (d) => d.code === "query_language_endpoint_unresolved",
+        ),
+        gap,
+      );
+      assert.equal(
+        result.findings.length,
+        possible && query.includes("$json") ? 1 : 0,
+      );
+      if (gap)
+        assert.ok(result.coverage.some((entry) => entry.status === "partial"));
+    }
+  }
+  assert.equal(
+    inspect("unused", "=" + fixed + "#note?tq={{ $json.body.query }}").findings
+      .length,
+    0,
+  );
+});
+test("PR71 minor: fixed path delimiters define the actual query without inventing expressions", () => {
+  for (const [piece, found] of [
+    ["synthetic/gviz/tq?ignored=", false],
+    ["synthetic/gviz/tq#fragment", false],
+    ["synthetic/gviz/tq?tq=select%20A&ignored=", false],
+    ["synthetic/gviz/tq?tq=", true],
+    ["synthetic/gviz/tq?t\tq=", true],
+    ["synthetic/gviz/tq?\ttq=", true],
+    ["synthetic/gviz/tq?t\nq=", true],
+    ["synthetic/gviz/tq?tq\r=", true],
+    ["synthetic/gviz/tq?t%09q=", false],
+    [
+      "synthetic/gviz/tq?tq=%7B%7B%20%24json.body.other%20%7D%7D&ignored=",
+      false,
+    ],
+  ]) {
+    const url =
+      "=https://docs.google.com/spreadsheets/d/{{ " +
+      JSON.stringify(piece) +
+      " }}/gviz/tq?tq={{ $json.body.query }}";
+    const r = inspect("unused", url);
+    assert.equal(r.findings.length > 0, found, piece);
+  }
+  const literalControl =
+    "=https://docs.goo\tgle.com/spreadsheets/d/fixed/gviz/tq?t\nq={{ $json.body.query }}";
+  assert.equal(inspect("unused", literalControl).findings.length, 1);
+});
+test("PR71: normalized query names preserve original expression boundaries", () => {
+  for (const control of ["\t", "\r", "\n"]) {
+    const inactiveName = "{" + control + "{ 't' }}{{ 'q' }}";
+    assert.equal(
+      inspect(
+        "unused",
+        "=" + fixed + "?" + inactiveName + "={{ $json.body.query }}",
+      ).findings.length,
+      0,
+    );
+    assert.equal(
+      inspect(
+        "unused",
+        "=" +
+          fixed +
+          "?{{ 't' }}" +
+          control +
+          "{{ 'q' }}={{ $json.body.query }}",
+      ).findings.length,
+      1,
+    );
+    const piece = 'synthetic/gviz/tq?{"t"}';
+    assert.equal(
+      inspect(
+        "unused",
+        "=https://docs.google.com/spreadsheets/d/{{ " +
+          JSON.stringify(piece.replace('{\"t\"}', "{" + control + "{ 't' }}")) +
+          " }}{{ 'q' }}={{ $json.body.query }}",
+      ).findings.length,
+      0,
+    );
+  }
+});
+test("PR71: cached name pieces cannot amplify past the string inference budget", () => {
+  const name = "{{ $json.key }}".repeat(8);
+  const c = createContext(
+    Buffer.from(
+      JSON.stringify({
+        nodes: [
+          {
+            id: "Name",
+            name: "Name",
+            type: "n8n-nodes-base.set",
+            typeVersion: 3.4,
+            parameters: {
+              assignments: {
+                assignments: [
+                  { name: "key", type: "string", value: "x".repeat(16000) },
+                ],
+              },
+            },
+          },
+          {
+            id: "Query",
+            name: "Query",
+            type: "n8n-nodes-base.httpRequest",
+            typeVersion: 4.2,
+            parameters: {
+              url: "=" + fixed + "?" + name + "={{ $json.body.query }}",
+            },
+          },
+        ],
+        connections: {
+          Name: { main: [[{ node: "Query", type: "main", index: 0 }]] },
+        },
+      }),
+    ),
+  );
+  const result = ruleResultSchema.parse(analyzeQueryLanguage(c)[0]);
+  assert.equal(result.findings.length, 0);
+  assert.ok(
+    result.diagnostics.some(
+      (d) => d.code === "query_language_parameter_name_unresolved",
+    ),
+  );
+  assert.ok(result.coverage.some((c) => c.status === "partial"));
+});
 test("PR71: expression-valued query names resolve constants and retain unknown mapping gaps", () => {
   for (const [name, found, gap] of [
     ["={{ 'tq' }}", true, false],

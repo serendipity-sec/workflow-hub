@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {
+  planSubworkflows,
+  buildSubworkflowFlows,
+} from "../dist/assessment/assessment-subworkflows.js";
 import { assessBytes } from "../dist/assessment/assessment-engine.js";
 import { inspectSqlOperation } from "../dist/workflow/sql-semantics.js";
 
@@ -161,4 +165,457 @@ test("PR71: actual SELECT INTO creates a table while ordinary SELECT and quoted 
     inspectSqlOperation("SELECT id INTO audit_copy FROM items").operations,
     ["select", "create"],
   );
+});
+
+test("PR71: ordinary sink budget cannot erase a later child argument", async () => {
+  const child = {
+    nodes: [
+      node(
+        "Trigger",
+        "executeWorkflowTrigger",
+        {
+          inputSource: "workflowInputs",
+          workflowInputs: { values: [{ name: "value", type: "string" }] },
+        },
+        1.1,
+      ),
+      node(
+        "Log",
+        "code",
+        { jsCode: "console.log($json.value);return [{json:{ok:true}}]" },
+        2,
+      ),
+    ],
+    connections: { Trigger: { main: [[edge("Log")]] } },
+  };
+  const sinks = Array.from({ length: 100 }, (_, i) =>
+    node(
+      "Sink" + i,
+      "httpRequest",
+      {
+        method: "POST",
+        url: "https://example.test",
+        sendBody: true,
+        specifyBody: "json",
+        jsonBody:
+          "={{ " +
+          Array.from({ length: 32 }, (_, j) => "$json.body.f" + j).join(" + ") +
+          " + " +
+          i +
+          " }}",
+      },
+      4.2,
+    ),
+  );
+  for (const [value, expected] of [
+    ["={{ $json.body.password }}", true],
+    ["public", false],
+  ]) {
+    const call = node(
+      "Call",
+      "executeWorkflow",
+      {
+        source: "parameter",
+        workflowJson: JSON.stringify(child),
+        mode: "each",
+        workflowInputs: {
+          mappingMode: "defineBelow",
+          value: { value },
+          schema: [{ id: "value", displayName: "value", type: "string" }],
+        },
+        options: {},
+      },
+      1.4,
+    );
+    const document = {
+      nodes: [node("Input", "webhook", {}, 2.1), ...sinks, call],
+      connections: {
+        Input: { main: [[...sinks.map((s) => edge(s.name)), edge("Call")]] },
+      },
+    };
+    const report = await assessBytes(Buffer.from(JSON.stringify(document)), {
+      collectTools: tools,
+    });
+    assert.notEqual(report.status, "error");
+    assert.equal(report.files.length, 2);
+    assert.ok(
+      report.files[0].extensionRules.some((rule) =>
+        rule.diagnostics.some((d) => d.code === "flow_budget_exceeded"),
+      ),
+    );
+    assert.equal(
+      codes(report.files[1]).includes("secret_candidate_transferred"),
+      expected,
+    );
+  }
+});
+
+test("PR71: a call exhausting its own mapping budget remains explicitly partial", async () => {
+  const child = {
+    nodes: [
+      node(
+        "Trigger",
+        "executeWorkflowTrigger",
+        { inputSource: "passthrough" },
+        1.1,
+      ),
+      node(
+        "Log",
+        "code",
+        {
+          jsCode: "console.log($credentials.apiKey);return [{json:{ok:true}}]",
+        },
+        2,
+      ),
+    ],
+    connections: { Trigger: { main: [[edge("Log")]] } },
+  };
+  const value = Object.fromEntries(
+    Array.from({ length: 128 }, (_, i) => [
+      "field" + i,
+      "={{ " +
+        Array.from({ length: 64 }, (_, j) => "$json.body.v" + j).join(" + ") +
+        " + " +
+        i +
+        " }}",
+    ]),
+  );
+  const call = node(
+    "Call",
+    "executeWorkflow",
+    {
+      source: "parameter",
+      workflowJson: JSON.stringify(child),
+      mode: "each",
+      workflowInputs: { mappingMode: "defineBelow", value, schema: [] },
+      options: {},
+    },
+    1.4,
+  );
+  const report = await assessBytes(
+    Buffer.from(
+      JSON.stringify({
+        nodes: [node("Input", "webhook", {}, 2.1), call],
+        connections: { Input: { main: [[edge("Call")]] } },
+      }),
+    ),
+    { collectTools: tools },
+  );
+  assert.notEqual(report.status, "error");
+  const link = report.subworkflows[0];
+  assert.ok(
+    link.callSummary.gaps.includes("subworkflow_argument_flow_budget_exceeded"),
+  );
+  assert.equal(link.callSummary.contextKey, link.childAnalysisKey);
+  const childFile = report.files.find(
+    (file) => file.analysisKey === link.childAnalysisKey,
+  );
+  const coverage = childFile.extensionRules.find(
+    (rule) => rule.ruleId === "N8N_VALUE_FLOW_COVERAGE",
+  );
+  assert.ok(
+    coverage.diagnostics.some(
+      (d) => d.code === "subworkflow_argument_flow_budget_exceeded",
+    ),
+  );
+  assert.ok(coverage.coverage.some((entry) => entry.status === "partial"));
+  assert.ok(codes(childFile).includes("secret_candidate_transferred"));
+});
+
+test("PR71: cyclic call input cannot recursively allocate mapping flows", () => {
+  const child = {
+    nodes: [
+      node(
+        "Trigger",
+        "executeWorkflowTrigger",
+        { inputSource: "passthrough" },
+        1.1,
+      ),
+    ],
+    connections: {},
+  };
+  for (const cycle of [false, true]) {
+    const document = {
+      nodes: [
+        node("Input", "webhook", {}, 2.1),
+        node(
+          "Call",
+          "executeWorkflow",
+          {
+            source: "parameter",
+            workflowJson: JSON.stringify(child),
+            mode: "each",
+            options: {},
+          },
+          1.4,
+        ),
+      ],
+      connections: {
+        Input: { main: [[edge("Call")]] },
+        ...(cycle ? { Call: { main: [[edge("Call")]] } } : {}),
+      },
+    };
+    const { inputs, links } = planSubworkflows(
+      Buffer.from(JSON.stringify(document)),
+    );
+    let flowsBuilt = 0;
+    const graph = buildSubworkflowFlows(inputs, links, () => {
+      flowsBuilt++;
+      return [];
+    });
+    const flow = graph.getFlow(inputs[0]);
+    const key = inputs[0].context.nodeByName.get("Call").key;
+    const value = flow.output(key, "");
+    assert.equal(flowsBuilt, 3);
+    assert.equal(
+      links[0].callSummary.gaps.includes(
+        "subworkflow_argument_cycle_unresolved",
+      ),
+      cycle,
+    );
+    if (cycle) {
+      assert.equal(value.status, "partial");
+      assert.ok(value.origins.some((origin) => origin.kind === "webhook"));
+      assert.ok(
+        links[0].codes.includes("subworkflow_argument_cycle_unresolved"),
+      );
+      assert.ok(
+        graph
+          .getFlow(inputs[1])
+          .diagnostics.some(
+            (d) => d.code === "subworkflow_argument_cycle_unresolved",
+          ),
+      );
+    }
+    flow.output(key, "");
+    assert.equal(flowsBuilt, 3);
+  }
+});
+
+test("PR71: normal nested calls preserve mapped origins without cyclic gaps", async () => {
+  const trigger = () =>
+    node(
+      "Trigger",
+      "executeWorkflowTrigger",
+      {
+        inputSource: "workflowInputs",
+        workflowInputs: { values: [{ name: "value", type: "string" }] },
+      },
+      1.1,
+    );
+  const call = (child, value) =>
+    node(
+      "Call",
+      "executeWorkflow",
+      {
+        source: "parameter",
+        workflowJson: JSON.stringify(child),
+        mode: "each",
+        workflowInputs: {
+          mappingMode: "defineBelow",
+          value: { value },
+          schema: [{ id: "value", displayName: "value", type: "string" }],
+        },
+        options: {},
+      },
+      1.4,
+    );
+  const leaf = {
+    nodes: [
+      trigger(),
+      node(
+        "Log",
+        "code",
+        { jsCode: "console.log($json.value);return [{json:{ok:true}}]" },
+        2,
+      ),
+    ],
+    connections: { Trigger: { main: [[edge("Log")]] } },
+  };
+  const middle = {
+    nodes: [trigger(), call(leaf, "={{ $json.value }}")],
+    connections: { Trigger: { main: [[edge("Call")]] } },
+  };
+  for (const [value, expected] of [
+    ["={{ $json.body.password }}", true],
+    ["public", false],
+  ]) {
+    const document = {
+      nodes: [node("Input", "webhook", {}, 2.1), call(middle, value)],
+      connections: { Input: { main: [[edge("Call")]] } },
+    };
+    const report = await assessBytes(Buffer.from(JSON.stringify(document)), {
+      collectTools: tools,
+    });
+    assert.notEqual(report.status, "error");
+    assert.equal(report.files.length, 3);
+    assert.equal(
+      codes(report.files[2]).includes("secret_candidate_transferred"),
+      expected,
+    );
+    assert.ok(
+      report.subworkflows.every(
+        (link) =>
+          link.callSummary.contextKey === link.childAnalysisKey &&
+          !link.callSummary.gaps.includes(
+            "subworkflow_argument_cycle_unresolved",
+          ),
+      ),
+    );
+  }
+});
+
+test("PR71: late foreign projections synchronize the owning call's budget gap", () => {
+  const child = {
+    nodes: [
+      node(
+        "Trigger",
+        "executeWorkflowTrigger",
+        { inputSource: "passthrough" },
+        1.1,
+      ),
+      node("Sink", "noOp"),
+    ],
+    connections: { Trigger: { main: [[edge("Sink")]] } },
+  };
+  for (const count of [58, 59, 60]) {
+    const value = {
+      obj: "={{ $json.body }}",
+      ...Object.fromEntries(
+        Array.from({ length: count }, (_, i) => [
+          "extra" + i,
+          "={{ " +
+            Array.from({ length: 32 }, (_, j) => "$json.body.f" + j).join(
+              " + ",
+            ) +
+            " + " +
+            i +
+            " }}",
+        ]),
+      ),
+    };
+    const document = {
+      nodes: [
+        node("Input", "webhook", {}, 2.1),
+        node(
+          "Call",
+          "executeWorkflow",
+          {
+            source: "parameter",
+            workflowJson: JSON.stringify(child),
+            mode: "each",
+            workflowInputs: { mappingMode: "defineBelow", value, schema: [] },
+            options: {},
+          },
+          1.4,
+        ),
+      ],
+      connections: { Input: { main: [[edge("Call")]] } },
+    };
+    const { inputs, links } = planSubworkflows(
+      Buffer.from(JSON.stringify(document)),
+    );
+    const graph = buildSubworkflowFlows(inputs, links, () => []),
+      flow = graph.getFlow(inputs[1]);
+    const key = inputs[1].context.nodeByName.get("Sink").key;
+    assert.deepEqual(links[0].callSummary.gaps, []);
+    let lost = false;
+    for (let i = 0; i < 256; i++) {
+      const resolved = flow.resolve(key, "={{ $json.obj.password" + i + " }}");
+      if (i === 0) {
+        assert.ok(resolved.sensitivityClasses.includes("secret_candidate"));
+        assert.ok(resolved.origins.some((origin) => origin.kind === "webhook"));
+      }
+      if (!resolved.sensitivityClasses.includes("secret_candidate"))
+        lost = true;
+    }
+    assert.equal(lost, true);
+    assert.ok(
+      links[0].callSummary.gaps.includes(
+        "subworkflow_argument_flow_budget_exceeded",
+      ),
+    );
+    assert.ok(
+      links[0].codes.includes("subworkflow_argument_flow_budget_exceeded"),
+    );
+    assert.ok(
+      flow.diagnostics.some(
+        (d) => d.code === "subworkflow_argument_flow_budget_exceeded",
+      ),
+    );
+  }
+});
+
+test("PR71: cyclic call preparation preserves actual child report sensitivity", async () => {
+  const child = {
+    nodes: [
+      node(
+        "Trigger",
+        "executeWorkflowTrigger",
+        {
+          inputSource: "workflowInputs",
+          workflowInputs: { values: [{ name: "value", type: "string" }] },
+        },
+        1.1,
+      ),
+      node(
+        "Log",
+        "code",
+        { jsCode: "console.log($json.value);return [{json:{ok:true}}]" },
+        2,
+      ),
+    ],
+    connections: { Trigger: { main: [[edge("Log")]] } },
+  };
+  for (const cycle of [false, true])
+    for (const [value, expected] of [
+      ["={{ $json.body.password }}", true],
+      ["public", false],
+    ]) {
+      const call = node(
+        "Call",
+        "executeWorkflow",
+        {
+          source: "parameter",
+          workflowJson: JSON.stringify(child),
+          mode: "each",
+          workflowInputs: {
+            mappingMode: "defineBelow",
+            value: { value },
+            schema: [{ id: "value", displayName: "value", type: "string" }],
+          },
+          options: {},
+        },
+        1.4,
+      );
+      const document = {
+        nodes: [node("Input", "webhook", {}, 2.1), call],
+        connections: {
+          Input: { main: [[edge("Call")]] },
+          ...(cycle ? { Call: { main: [[edge("Call")]] } } : {}),
+        },
+      };
+      const report = await assessBytes(Buffer.from(JSON.stringify(document)), {
+        collectTools: tools,
+      });
+      assert.notEqual(report.status, "error");
+      assert.equal(
+        codes(report.files[1]).includes("secret_candidate_transferred"),
+        expected,
+      );
+      assert.equal(
+        report.subworkflows[0].callSummary.gaps.includes(
+          "subworkflow_argument_cycle_unresolved",
+        ),
+        cycle,
+      );
+      if (cycle)
+        assert.ok(
+          report.files[1].extensionRules.some((rule) =>
+            rule.diagnostics.some(
+              (d) => d.code === "subworkflow_argument_cycle_unresolved",
+            ),
+          ),
+        );
+    }
 });

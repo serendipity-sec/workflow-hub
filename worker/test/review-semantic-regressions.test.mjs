@@ -641,7 +641,15 @@ test("R124 unresolved call alternatives retain receiver and local argument effec
     leaks(
       "const o={p:'public',mutate:external};o.mutate($json.body.password);o.p='public';console.log(o.p)",
     ),
+    true,
+    "an unresolved method can install a secret non-writable property",
+  );
+  assert.equal(
+    leaks(
+      "const o={p:'public',mutate:function(v){this.p=v}};o.mutate($json.body.password);o.p='public';console.log(o.p)",
+    ),
     false,
+    "a modeled local method leaves the ordinary property writable",
   );
 });
 test("R125 nullish writes snapshot after RHS and compound reads snapshot before RHS", () => {
@@ -774,7 +782,15 @@ test("R120 unknown member calls update the receiver allocation through indirect 
       leaks(
         `const o={p:'public',mutate:external};const a={n:o};${receiver}.mutate($json.body.password);o.p='public';console.log(o.p)`,
       ),
+      true,
+      "an unresolved method may change descriptors through the same alias",
+    );
+    assert.equal(
+      leaks(
+        `const o={p:'public',mutate:function(v){this.p=v}};const a={n:o};${receiver}.mutate($json.body.password);o.p='public';console.log(o.p)`,
+      ),
       false,
+      "modeled local mutation keeps the ordinary overwrite definite",
     );
   }
 });
