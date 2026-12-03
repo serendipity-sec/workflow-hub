@@ -173,7 +173,7 @@ test("metadata NER rejection preserves format results and short names in real da
     ruleResultSchema.parse(rule),
   );
   assert.equal(rules[0].findings.length, 2);
-  assert.equal(rules[0].profileVersion, "1.2.0");
+  assert.equal(rules[0].profileVersion, "1.3.0");
   assert.ok(
     rules[0].diagnostics.some((d) => d.code === "nlp_metadata_formats_only"),
   );

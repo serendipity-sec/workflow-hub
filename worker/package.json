@@ -1,6 +1,6 @@
 {
   "name": "workflow-security-worker",
-  "version": "0.10.0",
+  "version": "0.11.2",
   "private": true,
   "type": "module",
   "engines": {
@@ -12,7 +12,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "build": "node scripts/clean-dist.mjs && tsc",
-    "test": "npm run build && node --test",
+    "test": "npm run build && node --test --test-concurrency=4",
     "verify": "npm run format:check && npm run lint && npm run typecheck && npm test"
   },
   "dependencies": {

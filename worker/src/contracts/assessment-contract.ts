@@ -84,26 +84,53 @@ export const previousAssessmentExtensionRules = [
   "N8N_AI_CONNECTION_CONTRACTS",
   "N8N_AI_PROMPT_DATA",
 ] as const;
-export const assessmentExtensionRules = [
+export const assessment010ExtensionRules = [
   ...previousAssessmentExtensionRules,
   "N8N_AI_VECTOR_DATA",
 ] as const;
-export const subworkflowLinkSchema = z.strictObject({
-  parentAnalysisKey: hash,
-  caller: staticLocationSchema,
-  source: z.enum(["supplied_definition", "inline_definition", "unavailable"]),
-  status: z.enum([
-    "definition_analyzed",
-    "unresolved",
-    "invalid",
-    "limit",
-    "cycle",
-    "disabled",
-  ]),
-  childAnalysisKey: hash.nullable(),
-  childInputSha256: hash.nullable(),
-  codes: z.array(code).min(1).max(8),
-});
+export const assessmentExtensionRules = [
+  ...assessment010ExtensionRules,
+  "GOOGLE_VISUALIZATION_QUERY",
+  "N8N_TOOL_EFFECT_ARGUMENTS",
+  "N8N_EXECUTION_EFFECT_PATHS",
+] as const;
+export const subworkflowLinkSchema = z
+  .strictObject({
+    callSummary: z
+      .strictObject({
+        schemaVersion: z.literal("1.0.0"),
+        contextKey: hash,
+        mode: z.enum(["all_items", "each_item", "unknown"]),
+        waitsForCompletion: z.union([z.boolean(), z.literal("unknown")]),
+        inputBindingCount: z.int().min(0).max(128),
+        returnStatus: z.enum(["connected", "detached", "unresolved"]),
+        effectFindingCount: z.int().min(0).max(100000),
+        evidenceLevel: z.literal("static_possible"),
+        gaps: z.array(code).max(16),
+      })
+      .optional(),
+    parentAnalysisKey: hash,
+    caller: staticLocationSchema,
+    source: z.enum(["supplied_definition", "inline_definition", "unavailable"]),
+    status: z.enum([
+      "definition_analyzed",
+      "unresolved",
+      "invalid",
+      "limit",
+      "cycle",
+      "disabled",
+    ]),
+    childAnalysisKey: hash.nullable(),
+    childInputSha256: hash.nullable(),
+    codes: z.array(code).min(1).max(8),
+  })
+  .refine(
+    (link) =>
+      !link.callSummary ||
+      (link.status === "definition_analyzed" &&
+        link.callSummary.contextKey === link.childAnalysisKey),
+    { message: "Inconsistent call summary context" },
+  );
 export const fileAssessmentSchema = z
   .strictObject({
     analysisKey: hash,
@@ -112,7 +139,7 @@ export const fileAssessmentSchema = z
     parentAnalysisKey: hash.nullable(),
     caller: staticLocationSchema.nullable(),
     base: staticReportSchema,
-    extensionRules: z.array(ruleResultSchema).max(19),
+    extensionRules: z.array(ruleResultSchema).max(24),
     evidence: evidenceSummarySchema,
     dependencies: dependencyResultsSchema,
     policy: policyEvaluationSchema,
@@ -132,6 +159,7 @@ export const fileAssessmentSchema = z
         : file.parentAnalysisKey !== null && file.caller !== null) &&
       [
         assessmentExtensionRules,
+        assessment010ExtensionRules,
         previousAssessmentExtensionRules,
         legacyAssessmentExtensionRules,
       ].some(
@@ -201,8 +229,20 @@ export const fileAssessmentSchema = z
       )
     );
   });
+export function countEffectFindings(
+  file: Pick<FileAssessment, "base" | "extensionRules">,
+): number {
+  return [
+    ...(file.base.status === "error" ? [] : file.base.rules),
+    ...file.extensionRules,
+  ]
+    .flatMap((rule) => rule.findings)
+    .filter((finding) =>
+      ["output", "egress", "code_execution", "sql"].includes(finding.category),
+    ).length;
+}
 const header = {
-  assessmentVersion: z.literal("1.0.0"),
+  assessmentVersion: z.enum(["1.0.0", "1.1.0"]),
   engineVersion: z.enum([
     "0.3.0",
     "0.4.0",
@@ -212,6 +252,9 @@ const header = {
     "0.8.0",
     "0.9.0",
     "0.10.0",
+    "0.11.0",
+    "0.11.1",
+    "0.11.2",
   ]),
   inputSha256: hash,
   execution: z.literal("not_run"),
@@ -252,15 +295,27 @@ export const assessmentReportSchema = z
       Buffer.byteLength(JSON.stringify(report)) > assessmentLimits.resultBytes
     )
       return false;
+    if (
+      ["0.11.0", "0.11.1", "0.11.2"].includes(report.engineVersion) !==
+      (report.assessmentVersion === "1.1.0")
+    )
+      return false;
     if (report.status === "error")
       return !report.inputDiagnosis || report.code === "invalid_input";
+    if (
+      report.assessmentVersion === "1.0.0" &&
+      report.subworkflows.some((link) => link.callSummary)
+    )
+      return false;
     const expectedRules = ["0.3.0", "0.4.0", "0.5.0"].includes(
       report.engineVersion,
     )
       ? legacyAssessmentExtensionRules
       : ["0.6.0", "0.7.0", "0.8.0"].includes(report.engineVersion)
         ? previousAssessmentExtensionRules
-        : assessmentExtensionRules;
+        : ["0.9.0", "0.10.0"].includes(report.engineVersion)
+          ? assessment010ExtensionRules
+          : assessmentExtensionRules;
     if (
       report.files.some(
         (file) =>
@@ -333,7 +388,11 @@ export const assessmentReportSchema = z
                   file.analysisKey === link.childAnalysisKey &&
                   file.inputSha256 === link.childInputSha256 &&
                   file.parentAnalysisKey === link.parentAnalysisKey &&
-                  file.caller?.nodeKey === link.caller.nodeKey,
+                  file.caller?.nodeKey === link.caller.nodeKey &&
+                  (report.engineVersion !== "0.11.2" ||
+                    !link.callSummary ||
+                    link.callSummary.effectFindingCount ===
+                      countEffectFindings(file)),
               )
             : link.childAnalysisKey === null),
       )
@@ -351,8 +410,8 @@ export function assessmentError(
   },
 ): AssessmentReport {
   return {
-    assessmentVersion: "1.0.0",
-    engineVersion: "0.10.0",
+    assessmentVersion: "1.1.0",
+    engineVersion: "0.11.2",
     inputSha256,
     execution: "not_run",
     boundary,

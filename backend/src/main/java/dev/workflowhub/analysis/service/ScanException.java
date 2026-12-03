@@ -157,6 +157,11 @@ public class ScanException extends RuntimeException {
         HttpStatus.CONFLICT, "TASK_NOT_RUNNABLE", "Task attempt is not in a runnable state");
   }
 
+  public static ScanException taskInProgress() {
+    return new ScanException(
+        HttpStatus.CONFLICT, "TASK_IN_PROGRESS", "Task attempt is already running");
+  }
+
   public static ScanException attemptNotActive() {
     return new ScanException(
         HttpStatus.CONFLICT, "ATTEMPT_NOT_ACTIVE", "Task attempt is not currently running");
