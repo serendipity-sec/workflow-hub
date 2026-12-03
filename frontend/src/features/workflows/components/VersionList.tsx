@@ -9,6 +9,7 @@ import {
   ErrorState,
   LoadingState,
 } from '../../../shared/ui/PageStates';
+import { Switch } from '../../../shared/ui/Switch';
 import { Tag } from '../../../shared/ui/Tag';
 import {
   deleteVersion,
@@ -48,7 +49,7 @@ type Actions = {
 };
 
 /**
- * Version history of one workflow: download, stop or allow downloads, delete,
+ * Version history of one workflow: download, allow or block downloads, delete,
  * and restore deleted versions until their deadline. One action runs at a time.
  */
 export function VersionList({
@@ -134,17 +135,15 @@ export function VersionList({
       void run(version, 'download', () => downloadVersion(workflowId, version)),
     toggleDownload: (version) =>
       void run(version, 'availability', async () => {
-        const result = await setDownloadAvailability(
+        await setDownloadAvailability(
           workflowId,
           version.versionId,
           !version.downloadEnabled,
         );
         reload();
-        await onChanged(
-          result.downloadEnabled
-            ? `${version.versionLabel}의 다운로드를 다시 허용했습니다.`
-            : `${version.versionLabel}의 다운로드를 중지했습니다. 조회와 비교에는 계속 쓸 수 있습니다.`,
-        );
+        // The switch shows the new state, so there is no message to read;
+        // only the latest version is read again.
+        await onChanged('');
       }),
     remove: (version, allowWorkflowDelete) =>
       void run(version, 'delete', async () => {
@@ -335,7 +334,7 @@ function VersionRows({
                         <Tag tone="outline">삭제됨</Tag>
                       ) : (
                         !version.downloadEnabled && (
-                          <Tag tone="outline">다운로드 중지</Tag>
+                          <Tag tone="outline">다운로드 차단됨</Tag>
                         )
                       )}
                     </span>
@@ -365,18 +364,18 @@ function VersionRows({
                               ? '내려받는 중…'
                               : 'JSON 다운로드'}
                           </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
+                          <Switch
+                            label="다운로드 허용"
+                            // While the change is on its way the switch already shows
+                            // the new position; a failure puts it back.
+                            checked={
+                              working(version, 'availability')
+                                ? !version.downloadEnabled
+                                : version.downloadEnabled
+                            }
                             disabled={!idle}
-                            onClick={() => actions.toggleDownload(version)}
-                          >
-                            {working(version, 'availability')
-                              ? '바꾸는 중…'
-                              : version.downloadEnabled
-                                ? '다운로드 중지'
-                                : '다운로드 허용'}
-                          </Button>
+                            onChange={() => actions.toggleDownload(version)}
+                          />
                           <Button
                             variant="ghost"
                             size="sm"

@@ -179,7 +179,7 @@ function WorkflowDetail({ workflowId }: { workflowId: string }) {
             )}
             {latest && !latest.downloadEnabled && (
               <Tag tone="outline" className="latest-tag">
-                다운로드 중지
+                다운로드 차단됨
               </Tag>
             )}
           </Card>

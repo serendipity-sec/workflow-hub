@@ -26,7 +26,7 @@ const FEATURES: Feature[] = [
     id: 'download',
     icon: 'download',
     title: '원본 다운로드',
-    body: '버전마다 등록 당시의 파일을 그대로 받습니다. 버전별로 다운로드를 중지할 수도 있습니다.',
+    body: '버전마다 등록 당시의 파일을 그대로 받습니다. 버전별로 다운로드를 차단할 수도 있습니다.',
   },
   {
     id: 'restore',
