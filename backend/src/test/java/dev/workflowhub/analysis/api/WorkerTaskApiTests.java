@@ -130,10 +130,10 @@ class WorkerTaskApiTests {
         .andExpect(status().isOk())
         .andExpect(header().string("X-Input-Sha256", task.inputSha256()));
 
-    // 이미 running인 시도에 GET /file 재호출 -> 409 TASK_NOT_RUNNABLE
+    // 이미 running인 시도에 GET /file 재호출 -> 409 TASK_IN_PROGRESS
     mvc.perform(get(base + "/file").header("Authorization", "Bearer " + PRIMARY_TOKEN))
         .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.code").value("TASK_NOT_RUNNABLE"));
+        .andExpect(jsonPath("$.code").value("TASK_IN_PROGRESS"));
 
     // POST /heartbeat -> 200 OK
     mvc.perform(post(base + "/heartbeat").header("Authorization", "Bearer " + PRIMARY_TOKEN))
@@ -196,6 +196,10 @@ class WorkerTaskApiTests {
         .andExpect(jsonPath("$.data.scanRunId").value(task.scanRunId().toString()))
         .andExpect(jsonPath("$.data.executionStatus").value("completed"))
         .andExpect(jsonPath("$.data.analysisCoverage").value("unsupported"));
+
+    mvc.perform(get(base + "/file").header("Authorization", "Bearer " + PRIMARY_TOKEN))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("TASK_NOT_RUNNABLE"));
 
     // 동일 Idempotency-Key 재전송 -> 200 OK (멱등)
     mvc.perform(

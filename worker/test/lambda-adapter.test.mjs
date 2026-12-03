@@ -223,6 +223,61 @@ test("authentication failure is retained for queue retry", async () => {
     batchItemFailures: [{ itemIdentifier: "record-1" }],
   });
 });
+test("lost claim response keeps an in-progress scan message retryable", async () => {
+  let claims = 0;
+  let analyses = 0;
+  const handler = createSqsHandler({
+    ...options,
+    analyze: async () => {
+      analyses++;
+      return options.analyze();
+    },
+    fetch: async () => {
+      claims++;
+      if (claims === 1) throw new Error("response lost after server claim");
+      return Response.json({ code: "TASK_IN_PROGRESS" }, { status: 409 });
+    },
+  });
+  const failure = { batchItemFailures: [{ itemIdentifier: "record-1" }] };
+  assert.deepEqual(await handler(event(), context), failure);
+  assert.deepEqual(await handler(event(), context), failure);
+  assert.equal(analyses, 0);
+});
+test("lost comparison claim response keeps the message retryable", async () => {
+  const comparison = {
+    contractVersion: "1.0.0",
+    taskKind: "assessment_comparison",
+    taskId: id,
+    attemptId: id,
+    baseScanRunId: id,
+    targetScanRunId: id,
+    baseInputSha256: hash,
+    targetInputSha256: hash,
+    attemptNumber: 1,
+    maxAttempts: 3,
+    enqueuedAt: "2026-12-03T00:00:00Z",
+  };
+  let claims = 0;
+  const handler = createSqsHandler({
+    ...options,
+    fetch: async () => {
+      claims++;
+      if (claims === 1) throw new Error("response lost after server claim");
+      return Response.json({ code: "TASK_IN_PROGRESS" }, { status: 409 });
+    },
+  });
+  const failure = { batchItemFailures: [{ itemIdentifier: "record-1" }] };
+  assert.deepEqual(await handler(event(comparison), context), failure);
+  assert.deepEqual(await handler(event(comparison), context), failure);
+});
+test("a completed duplicate scan message is acknowledged", async () => {
+  const handler = createSqsHandler({
+    ...options,
+    fetch: async () =>
+      Response.json({ code: "TASK_NOT_RUNNABLE" }, { status: 409 }),
+  });
+  assert.deepEqual(await handler(event(), context), { batchItemFailures: [] });
+});
 test("analysis timeout submits timed_out while lease remains active", async () => {
   let result;
   const handler = createSqsHandler({

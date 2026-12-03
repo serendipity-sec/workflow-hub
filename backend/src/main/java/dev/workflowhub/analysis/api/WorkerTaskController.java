@@ -92,7 +92,8 @@ public class WorkerTaskController {
         content = @Content(schema = @Schema(implementation = ApiError.class))),
     @ApiResponse(
         responseCode = "409",
-        description = "취소된 작업(TASK_CANCELLED) 또는 실행 불가 상태(TASK_NOT_RUNNABLE)",
+        description =
+            "취소된 작업(TASK_CANCELLED), 실행 중인 시도(TASK_IN_PROGRESS), 또는 실행 불가 상태(TASK_NOT_RUNNABLE)",
         content = @Content(schema = @Schema(implementation = ApiError.class))),
     @ApiResponse(
         responseCode = "410",

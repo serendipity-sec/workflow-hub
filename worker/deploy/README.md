@@ -47,7 +47,7 @@ Lambda에서 새 설정의 합성 검사와 비교가 모두 수락되는지 확
 
 ## 활성화 순서
 
-1. 팀 계정·리전, 이미지 digest, private route/SG, backend token, 큐 visibility/DLQ를 대조한다. 개인 AWS 계정으로 대체하지 않는다. 큐 활성화 전에 이 변경에 포함된 백엔드 `AssessmentComparisonValidator`의 새 규칙 ID 허용을 배포한다. 기존 백엔드에서는 새 규칙을 포함한 비교 결과가 거절될 수 있다.
+1. 팀 계정·리전, 이미지 digest, private route/SG, backend token, 큐 visibility/DLQ를 대조한다. 개인 AWS 계정으로 대체하지 않는다. 큐 활성화 전에 이 변경의 백엔드를 배포한다. 이 백엔드는 실행 중인 시도의 중복 시작을 `TASK_IN_PROGRESS`로 돌려줘 워커가 SQS 메시지를 재시도하며, `AssessmentComparisonValidator`의 새 규칙 ID도 허용한다. 기존 백엔드는 실행 중인 시도에 `TASK_NOT_RUNNABLE`을 돌려줘 시작 응답 유실 시 메시지가 잘못 확인될 수 있고 새 규칙을 포함한 비교 결과도 거절할 수 있다.
 2. `EnableQueue=false`로 변경 세트를 검토해 배포한다. 이 저장소 작업에서는 AWS 명령을 실행하지 않았다.
 3. 팀의 합성 워크플로만 사용해 내부 API 인증, 파일 hash, 결과 수락·조회, 취소, 중복 전달, timeout 및 비교를 확인한다. 실제 업로드 노드/Code를 실행하지 않는다.
 4. 큐 연결을 활성화하고 기존 프론트 화면에서 검사 요청→상태→근거 표시를 확인한다. 이 연결이 확인된 뒤 추가 프론트 작업을 진행한다.

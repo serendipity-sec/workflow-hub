@@ -57,7 +57,7 @@ public class WorkerComparisonTaskController {
   @Operation(
       summary = "워커용 기준(before) assessment 다운로드 및 비교 시작",
       description =
-          "queued 시도를 running으로 원자적 전환하고 임대(SCAN_LEASE_DURATION, 기본 60초)를 발급한 뒤 기준 검사 실행의 assessment 원문 JSON 바이트를 반환한다. 시작 호출이므로 같은 시도에서 두 번째 호출은 409 TASK_NOT_RUNNABLE이다. 상태를 바꾸므로 HEAD 요청은 405 METHOD_NOT_ALLOWED로 거절한다. 임대 길이는 설정에 따라 다르므로 워커는 응답의 X-Lease-Expires-At을 기준으로 판단한다.")
+          "queued 시도를 running으로 원자적 전환하고 임대(SCAN_LEASE_DURATION, 기본 60초)를 발급한 뒤 기준 검사 실행의 assessment 원문 JSON 바이트를 반환한다. 실행 중인 시도의 두 번째 호출은 409 TASK_IN_PROGRESS이다. 상태를 바꾸므로 HEAD 요청은 405 METHOD_NOT_ALLOWED로 거절한다. 임대 길이는 설정에 따라 다르므로 워커는 응답의 X-Lease-Expires-At을 기준으로 판단한다.")
   @ApiResponses({
     @ApiResponse(
         responseCode = "200",
@@ -98,7 +98,8 @@ public class WorkerComparisonTaskController {
         content = @Content(schema = @Schema(implementation = ApiError.class))),
     @ApiResponse(
         responseCode = "409",
-        description = "취소된 작업(TASK_CANCELLED) 또는 실행 불가 상태(TASK_NOT_RUNNABLE)",
+        description =
+            "취소된 작업(TASK_CANCELLED), 실행 중인 시도(TASK_IN_PROGRESS), 또는 실행 불가 상태(TASK_NOT_RUNNABLE)",
         content = @Content(schema = @Schema(implementation = ApiError.class))),
     @ApiResponse(
         responseCode = "410",
