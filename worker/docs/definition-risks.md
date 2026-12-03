@@ -2,7 +2,7 @@
 
 `analyzeDefinitionRisks(context, valueFlow)`는 입력 JSON과 유한 추상값만 조사한다. 네트워크·디스크·SSH·DB에 접근하지 않는다. `N8N_MAPPED_HTTP_DESTINATION`(SSRF), `N8N_FILE_OPERATION_PATHS`(실행/파일), `N8N_DATABASE_OPERATIONS`(SQL)의 프로파일은 1.0.0이다.
 
-HTTP Request 3/4/4.1–4.5와 같은 등록 버전의 생성형 Tool에서는 URL 전체·authority 입력과 고정 origin 뒤의 동적 경로를 구분한다. Code·Set 등의 지원된 변환 뒤 값도 공통 값 흐름으로 추적한다. 고정 로컬·사설 목적지는 검토 후보이며 DNS 해석·리다이렉트·실제 도달성을 확인한 결과가 아니다. 인코딩이나 경로 조건만으로 목적지 허용을 선언하지 않는다.
+HTTP Request 3/4/4.1–4.5와 같은 등록 버전의 생성형 Tool에서는 URL 전체·authority 입력과 고정 origin 뒤의 동적 경로를 구분한다. Code·Set 등의 지원된 변환 뒤 값도 공통 값 흐름으로 추적한다. 고정 로컬·사설 목적지는 검토 후보이며 DNS 해석·리다이렉트·실제 도달성을 확인한 결과가 아니다. 판정 범위는 SSRF 규칙과 같은 로컬 주소 프로필([흐름 프로파일](flow-profiles.md))을 쓴다(#60). 인코딩이나 경로 조건만으로 목적지 허용을 선언하지 않는다.
 
 Read/Write Files 1/1.1은 생략된 operation을 read로 보고 read의 fileSelector, write의 fileName을 선택한다. Read Binary File 1의 filePath와 Write Binary File 1의 fileName도 조사한다. SSH 1은 command/execute의 cwd, file/upload 또는 download의 path를 각각 구분한다. 동적·외부 입력 경로를 후보로 표시하며 파일 바이트·실제 OS 권한·경로 제한·원격 계정 권한은 미확인이다. 저장된 비활성 작업 필드는 현재 작업의 근거로 사용하지 않는다. 이름에 따라 실제 파일을 열거나 원격 호스트에 접속하지 않는다.
 

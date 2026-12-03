@@ -259,6 +259,11 @@ export function observeInvalidCode(
     )
       uncertainBindings.add(String(token.value));
   }
+  // A property name after `.` or `?.` may be a reserved word (`$env.default`).
+  const propertyName = (candidate: (typeof tokens)[number] | undefined) =>
+    candidate !== undefined &&
+    (candidate.type.label === "name" ||
+      typeof candidate.type.keyword === "string");
   for (let index = 0; index < tokens.length; index++) {
     const token = tokens[index]!;
     if (facts >= 256) {
@@ -272,20 +277,33 @@ export function observeInvalidCode(
       tokens[index + 1]?.type.label !== ":" &&
       ![".", "?."].includes(tokens[index - 1]?.type.label ?? "") &&
       ([".", "["].includes(tokens[index + 1]?.type.label ?? "") ||
+        (tokens[index + 1]?.type.label === "?." &&
+          (propertyName(tokens[index + 2]) ||
+            tokens[index + 2]?.type.label === "[")) ||
         ["=", "return", "=>"].includes(tokens[index - 1]?.type.label ?? ""))
     ) {
       let ast: Ast = { type: "Identifier", name: token.value };
       let cursor = index + 1;
       for (let depth = 0; depth < 32; depth++) {
+        // `?.` reads the same property as `.` when the object exists, which is
+        // the case these facts describe; `?.[` is an optional computed access.
         if (
-          tokens[cursor]?.type.label === "." &&
-          tokens[cursor + 1]?.type.label === "name"
+          tokens[cursor]?.type.label === "?." &&
+          tokens[cursor + 1]?.type.label === "["
+        )
+          cursor++;
+        if (
+          [".", "?."].includes(tokens[cursor]?.type.label ?? "") &&
+          propertyName(tokens[cursor + 1])
         ) {
           ast = {
             type: "MemberExpression",
             computed: false,
             object: ast,
-            property: { type: "Identifier", name: tokens[cursor + 1]!.value },
+            property: {
+              type: "Identifier",
+              name: String(tokens[cursor + 1]!.value),
+            },
           };
           cursor += 2;
         } else if (
