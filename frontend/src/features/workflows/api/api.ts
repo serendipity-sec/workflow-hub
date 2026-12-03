@@ -56,7 +56,7 @@ export async function listVersions(
   return readData(response);
 }
 
-/** Allows or stops downloads of one version. The file itself is kept. */
+/** Allows or blocks downloads of one version. The file itself is kept. */
 export async function setDownloadAvailability(
   workflowId: string,
   versionId: string,

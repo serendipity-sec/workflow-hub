@@ -149,7 +149,7 @@ class WorkflowQueryTests {
 
     String latestVersion =
         """
-        {"versionId":"%s","versionLabel":"v1.10","createdAt":"2026-10-03T00:00:00.123456Z","downloadEnabled":true,"sha256":null,"sizeBytes":null}
+        {"versionId":"%s","versionLabel":"v1.10","createdAt":"2026-10-03T00:00:00.123456Z","downloadEnabled":true,"publicationStatus":"private","sha256":null,"sizeBytes":null}
         """
             .formatted(latest);
     mvc.perform(get(MY_WORKFLOWS).with(user(OWNER)))
@@ -180,7 +180,8 @@ class WorkflowQueryTests {
         .andExpect(jsonPath("$.data.items[0].downloadEnabled").value(true))
         .andExpect(jsonPath("$.data.items[0].sha256").value(nullValue()))
         .andExpect(jsonPath("$.data.items[0].sizeBytes").value(nullValue()))
-        .andExpect(jsonPath("$.data.items[0]", aMapWithSize(6)))
+        .andExpect(jsonPath("$.data.items[0].publicationStatus").value("private"))
+        .andExpect(jsonPath("$.data.items[0]", aMapWithSize(7)))
         .andExpect(jsonPath("$.data.nextCursor").isNotEmpty());
   }
 

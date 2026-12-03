@@ -11,6 +11,7 @@ import { uploadWorkflow } from '../api/api';
 import { describeWorkflowError } from '../lib/errorMessages';
 import {
   UPLOAD_NOTICE,
+  defaultTitleFromFileName,
   validateTitle,
   validateUploadFile,
 } from '../lib/uploadValidation';
@@ -58,7 +59,8 @@ export function WorkflowUploadPage() {
     }
     setSubmitting(true);
     setError('');
-    const submittedTitle = title.trim();
+    // A blank title becomes the file name; a typed title is kept as typed.
+    const submittedTitle = title.trim() || defaultTitleFromFileName(file.name);
     try {
       const result = await uploadWorkflow({
         title: submittedTitle,
@@ -93,7 +95,7 @@ export function WorkflowUploadPage() {
             <input
               type="text"
               value={title}
-              placeholder="비워 두면 워크플로 JSON의 이름을 사용합니다"
+              placeholder="비워 두면 선택한 파일의 이름(.json 제외)을 제목으로 사용합니다"
               onChange={changeTitle}
             />
           </Field>

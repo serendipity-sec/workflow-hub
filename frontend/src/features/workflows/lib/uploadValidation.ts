@@ -31,3 +31,14 @@ export function validateTitle(title: string): string | null {
   }
   return null;
 }
+
+/**
+ * The title used when none is typed: the file name without `.json`, cut to the
+ * maximum length by code points. Empty when nothing is left, so the server falls
+ * back to the name inside the JSON.
+ */
+export function defaultTitleFromFileName(fileName: string): string {
+  const stem = fileName.replace(/\.json$/i, '').trim();
+  // Trim again: the cut can end on a space.
+  return Array.from(stem).slice(0, MAX_TITLE_LENGTH).join('').trimEnd();
+}

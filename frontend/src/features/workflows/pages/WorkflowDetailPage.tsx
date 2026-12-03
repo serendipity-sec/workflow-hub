@@ -110,6 +110,7 @@ function WorkflowDetail({ workflowId }: { workflowId: string }) {
       <PageHeader
         eyebrow="워크플로"
         title={workflow.title}
+        clampTitle
         description={`등록일 ${formatDateTime(workflow.createdAt)}`}
         actions={
           <Button
@@ -178,7 +179,7 @@ function WorkflowDetail({ workflowId }: { workflowId: string }) {
             )}
             {latest && !latest.downloadEnabled && (
               <Tag tone="outline" className="latest-tag">
-                다운로드 중지
+                다운로드 차단됨
               </Tag>
             )}
           </Card>

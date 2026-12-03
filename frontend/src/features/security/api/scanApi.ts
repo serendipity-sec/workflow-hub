@@ -51,4 +51,13 @@ export const scanApi: ScanApi = {
     );
     return readData<ScanReport>(response);
   },
+
+  /** No body and no Idempotency-Key: cancelling a cancelled scan answers 200 again. */
+  async cancelScan(workflowId, versionId, scanRunId) {
+    const response = await authenticatedFetch(
+      `${scanPath(workflowId, versionId, scanRunId)}/cancel`,
+      { method: 'POST' },
+    );
+    return readData<ScanRun>(response);
+  },
 };

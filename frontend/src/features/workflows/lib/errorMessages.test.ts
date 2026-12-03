@@ -48,11 +48,11 @@ describe('describeWorkflowError', () => {
     ).toMatch(/한도/);
   });
 
-  it('explains stopped downloads instead of a generic permission error', () => {
+  it('explains blocked downloads instead of a generic permission error', () => {
     const message = describeWorkflowError(
       new ApiError(403, 'VERSION_DOWNLOAD_DISABLED'),
     );
-    expect(message).toMatch(/다운로드가 중지/);
+    expect(message).toMatch(/다운로드가 차단/);
     expect(message).not.toMatch(/권한/);
   });
 
