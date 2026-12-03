@@ -10,7 +10,7 @@ export type VersionReference = {
 
 /** A version as returned by the version list and workflow detail. */
 export type VersionMetadata = VersionReference & {
-  /** False after the owner stopped downloads. The version can still be viewed and compared. */
+  /** False after the owner blocked downloads. The version can still be viewed and compared. */
   downloadEnabled: boolean;
   /**
    * SHA-256 (lowercase hex) and byte size of the exact bytes the server stored.
