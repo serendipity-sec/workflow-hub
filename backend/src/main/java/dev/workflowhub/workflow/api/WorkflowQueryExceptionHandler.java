@@ -11,7 +11,11 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 @RestControllerAdvice(
-    assignableTypes = {WorkflowQueryController.class, WorkflowDeletionController.class})
+    assignableTypes = {
+      WorkflowQueryController.class,
+      WorkflowDeletionController.class,
+      PublicWorkflowController.class
+    })
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class WorkflowQueryExceptionHandler {
   private static final Logger log = LoggerFactory.getLogger(WorkflowQueryExceptionHandler.class);

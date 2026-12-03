@@ -161,7 +161,7 @@ sequenceDiagram
 | **1. 검사 실행** | `executionStatus`                             | `queued`, `running`, `completed`, `failed`, `timed_out`, `cancelled`, `skipped`                                                 | 비동기 검사 프로세스가 어디까지 수행됐는가. `skipped`는 검사 한도 초과로 시작하지 않은 종료 상태(`skipReason` 참조)                                                              |
 | **2. 분석 범위** | `analysisCoverage`                            | `checked`, `partial`, `unsupported`, `unknown`                                                                                  | 지원 프로파일 안에서 어디까지 확인했고 어디가 미확인인가                                                                                                                         |
 | **3. 정책 판단** | `policy.evaluationStatus` / `policy.decision` | 처리 상태: `not_applicable`, `pending`, `completed`, `failed`<br/>판단 결과: `allow`, `review`, `block`, `inconclusive`, `null` | 서비스 정책 평가 처리 상태와 판단 결과. 1차 정책 엔진 미구현 단계에서는 `evaluationStatus: "not_applicable"`, `decision: null`이며 워커 참고 판정(`advisoryDecision`)과 구분한다 |
-| **4. 공개 상태** | `publicationStatus`                           | `private`, `submitted`, `published`, `withdrawn`                                                                                | 선택한 버전의 배포 상태. 1차 기본값은 `private`                                                                                                                                  |
+| **4. 공개 상태** | `publicationStatus`                           | `private`, `published`, `withdrawn`                                                                                             | 선택한 버전의 현재 공개 상태. 기본값은 `private`                                                                                                                                 |
 
 - **검사 미수행 (`skipped`, #62, V10)**: `scan_runs.skip_reason`(현재 값은 `file_too_large` 하나)은 `skipped`일 때만 값이 있고 그 외에는 `NULL`이며 DB CHECK로 강제한다. `skipped` 행은 `started_at = null`, `finished_at = created_at`, `analysisCoverage = unknown`, `summary = null`, `reportAvailable = false`이고 job·attempt 행이 없다.
 - **LLM 보조 설명 (`llm`)**: `status`는 `not_requested` · `generated` · `failed`를 사용한다. 1차 검사 시 Private Subnet Lambda는 외부 LLM을 호출하지 않으므로 검사 완료 시 기본값은 `not_requested`이며, 사용자가 원할 때 요청하는 온디맨드 생성 API는 후속 이슈에서 추가한다.
@@ -246,7 +246,8 @@ stateDiagram-v2
 ### 5.3 버전 최신 검사 단건 조회
 
 - `GET /api/workflows/{workflowId}/versions/{versionId}/scans/latest`
-- **용도**: 상세 화면 진입 시 선택한 버전의 가장 최근 검사 상태·요약을 한 번의 요청으로 조회한다(DB만 조회, S3 호출 없음).
+- **용도**: 상세 화면 진입 시 선택한 버전의 가장 최근 검사 상태·요약을 한 번의 요청으로 조회한다.
+- **공개 전 개인정보 경고(#73)**: `summary.personalDataWarning`은 검사에서 `medium` 등급 개인정보 후보가 확인되면 `true`, 분석할 수 있는 근거에 해당 후보가 없으면 `false`, 파일별 기본 개인정보 규칙이나 Presidio 규칙이 없거나, 해당 규칙의 검사 범위·결과 구조가 불완전하거나, 원문을 읽을 수 없으면 `null`이다. 새 검사 결과는 판별 결과와 판별 시각을 DB에 저장한다. 판별 시각이 없는 이전 완료 검사에 비공개 `assessment`가 있으면 최신 조회 시 소유권 확인 후 원문을 한 번 읽고, `null`을 포함한 판별 결과와 시각을 같은 검사 행에 저장한다(V15). 이후 조회는 DB만 사용한다. 저장소 읽기에 실패하면 판별 시각을 남기지 않으므로 다음 최신 조회에서 다시 시도한다. V16은 이전 판별에서 저장한 `false`와 그 판별 시각을 한 번 초기화한다. 이전 값에는 판별에 사용한 규칙이 기록돼 있지 않아, 비공개 원문이 남은 검사 결과는 다음 최신 조회에서 다시 판별한다. 프론트는 `true`일 때 공개 전 원본 확인 화면에 “개인정보가 포함됐을 수 있습니다”를 표시한다.
 - **응답**:
   - `200 OK`: `{ "data": ScanRunData | null }` — 아직 검사 이력이 없는 살아 있는 버전은 `200 OK`와 `{ "data": null }`을 반환한다. 이 기능(#62) 이전에 등록된 버전은 일괄 검사하지 않으므로 수동 검사 전까지 `data: null`일 수 있다. 가장 최근 행이 `skipped`이면 그 행을 반환한다.
   - `401 UNAUTHORIZED`
@@ -589,7 +590,8 @@ Idempotency-Key: <sha256-of-raw-request-body>
       "analysisGapCount": 0,
       "sinkReachableGapCount": 0,
       "environmentCheckCount": 1,
-      "securityReviewRequired": false
+      "securityReviewRequired": false,
+      "personalDataWarning": false
     },
     "reportAvailable": true,
     "error": null,
@@ -684,7 +686,8 @@ Idempotency-Key: <sha256-of-raw-request-body>
       "analysisGapCount": 1,
       "sinkReachableGapCount": 1,
       "environmentCheckCount": 0,
-      "securityReviewRequired": true
+      "securityReviewRequired": true,
+      "personalDataWarning": false
     },
     "reportAvailable": true,
     "error": null,

@@ -31,6 +31,18 @@ public class WorkflowQueryException extends RuntimeException {
     return new WorkflowQueryException(HttpStatus.BAD_REQUEST, "INVALID_CURSOR", "Invalid cursor");
   }
 
+  static WorkflowQueryException invalidPublicSort() {
+    return new WorkflowQueryException(
+        HttpStatus.BAD_REQUEST, "INVALID_SORT", "sort must be name, createdAt, or updatedAt");
+  }
+
+  static WorkflowQueryException publicWorkflowVersionNotFound() {
+    return new WorkflowQueryException(
+        HttpStatus.NOT_FOUND,
+        "PUBLIC_WORKFLOW_VERSION_NOT_FOUND",
+        "Public workflow version not found");
+  }
+
   static WorkflowQueryException workflowNotFound() {
     return new WorkflowQueryException(
         HttpStatus.NOT_FOUND, "WORKFLOW_NOT_FOUND", "Workflow not found");

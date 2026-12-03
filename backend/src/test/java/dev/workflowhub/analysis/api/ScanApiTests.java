@@ -50,7 +50,11 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** 소유자용 보안 검사 API, 지연 리포트 조회, 삭제 취소, 정리 통합 테스트(#57). */
-@SpringBootTest
+@SpringBootTest(
+    properties = {
+      "app.analysis.current-engine-version=0.10.0",
+      "app.analysis.current-rules-version=0.10.0"
+    })
 @AutoConfigureMockMvc
 @Import({PostgresTestConfiguration.class, ScanApiTests.TestDoublesConfiguration.class})
 class ScanApiTests {
@@ -95,6 +99,7 @@ class ScanApiTests {
 
   @BeforeEach
   void reset() {
+    jdbc.sql("DELETE FROM workflow_hub.workflow_version_publications").update();
     jdbc.sql("DELETE FROM workflow_hub.scan_request_idempotency_keys").update();
     jdbc.sql("DELETE FROM workflow_hub.analysis_job_attempts").update();
     jdbc.sql("DELETE FROM workflow_hub.analysis_jobs").update();
@@ -309,6 +314,281 @@ class ScanApiTests {
   }
 
   @Test
+  void latestScanWarnsForMediumPersonalDataCandidatesAndAppliesPublicationPolicy()
+      throws Exception {
+    UploadedVersion target = uploadWorkflow(OWNER, "k-personal-data-warning");
+    String base = scansUrl(target);
+    String publishUrl =
+        "/api/workflows/%s/versions/%s/publish".formatted(target.workflowId(), target.versionId());
+    String review =
+        """
+        {"redistributionType":"MIT","sensitiveDataReview":{
+          "noSecrets":true,"noDirectAuthHeaders":true,"noPinData":true,
+          "noPersonalData":true,"noInternalAddresses":true}}
+        """;
+    mvc.perform(post(base).with(user(OWNER))).andExpect(status().isAccepted());
+    ScanTaskMessage first = queue.lastMessage();
+    completeScan(
+        first,
+        "analyzed",
+        "completed",
+        "review_required",
+        "inconclusive",
+        2,
+        1,
+        0,
+        true,
+        """
+        [{
+          "base":{"status":"analyzed","rules":[
+            {"ruleId":"CONTENT_PII_CANDIDATE","category":"pii","coverage":[{"status":"checked"}],
+             "findings":[{"id":"%s","severity":"high","category":"pii","claim":"candidate","evidence":[{"code":"email_candidate"}]}]},
+            {"ruleId":"CONTENT_SECRET_CANDIDATE","category":"secrets","coverage":[{"status":"checked"}],
+             "findings":[{"id":"%s","severity":"medium","category":"secrets","claim":"candidate","evidence":[{"code":"secret_candidate"}]}]}
+          ]},
+          "extensionRules":[{"ruleId":"PRESIDIO_PII_CANDIDATES","category":"pii",
+            "coverage":[{"status":"checked"}],"findings":[]}]
+        }]
+        """
+            .formatted("a".repeat(64), "b".repeat(64)));
+    mvc.perform(get(base + "/latest").with(user(OWNER)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.summary.personalDataWarning").value(false));
+    mvc.perform(
+            post(publishUrl)
+                .with(user(OWNER))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(review))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("PUBLISH_POLICY_BLOCKED"));
+
+    jdbc.sql(
+            """
+            UPDATE workflow_hub.scan_runs
+            SET summary_personal_data_warning = NULL, summary_personal_data_warning_checked_at = NULL
+            WHERE id = :id
+            """)
+        .param("id", first.scanRunId())
+        .update();
+    mvc.perform(get(base + "/latest").with(user(OWNER)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.summary.personalDataWarning").value(false));
+    assertThat(
+            jdbc.sql(
+                    "SELECT summary_personal_data_warning FROM workflow_hub.scan_runs WHERE id = :id")
+                .param("id", first.scanRunId())
+                .query(Boolean.class)
+                .single())
+        .isFalse();
+
+    mvc.perform(post(base).with(user(OWNER))).andExpect(status().isAccepted());
+    ScanTaskMessage latest = queue.lastMessage();
+    completeScan(
+        latest,
+        "analyzed",
+        "completed",
+        "review_required",
+        "inconclusive",
+        1,
+        0,
+        0,
+        true,
+        """
+        [{"base":{"status":"analyzed","rules":[{"findings":[]}]},"extensionRules":[{"findings":[
+          {"id":"%s","severity":"medium","category":"pii","claim":"candidate","evidence":[{"code":"email_candidate"}]}
+        ]}]}]
+        """
+            .formatted("c".repeat(64)));
+    mvc.perform(get(base + "/latest").with(user(OWNER)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.scanRunId").value(latest.scanRunId().toString()))
+        .andExpect(jsonPath("$.data.summary.personalDataWarning").value(true));
+    assertThat(
+            jdbc.sql(
+                    "SELECT summary_personal_data_warning FROM workflow_hub.scan_runs WHERE id = :id")
+                .param("id", latest.scanRunId())
+                .query(Boolean.class)
+                .single())
+        .isTrue();
+
+    jdbc.sql(
+            """
+            UPDATE workflow_hub.scan_runs
+            SET summary_personal_data_warning = NULL, summary_personal_data_warning_checked_at = NULL
+            WHERE id = :id
+            """)
+        .param("id", latest.scanRunId())
+        .update();
+    mvc.perform(get(base + "/latest").with(user(OWNER)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.summary.personalDataWarning").value(true));
+    mvc.perform(
+            post(publishUrl)
+                .with(user(OWNER))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(review.replace("\"noPersonalData\":true,", "")))
+        .andExpect(status().isUnprocessableContent())
+        .andExpect(jsonPath("$.code").value("SENSITIVE_REVIEW_REQUIRED"));
+    mvc.perform(
+            post(publishUrl)
+                .with(user(OWNER))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(review))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.publicationStatus").value("published"));
+
+    String assessmentKey =
+        jdbc.sql("SELECT assessment_s3_key FROM workflow_hub.scan_runs WHERE id = :id")
+            .param("id", latest.scanRunId())
+            .query(String.class)
+            .single();
+    byte[] mediumAssessment = store.get(assessmentKey);
+    store.delete(assessmentKey);
+    // A resolved legacy warning is persisted and does not depend on the assessment on later reads.
+    mvc.perform(get(base + "/latest").with(user(OWNER)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.summary.personalDataWarning").value(true));
+
+    jdbc.sql(
+            """
+            UPDATE workflow_hub.scan_runs
+            SET summary_personal_data_warning = NULL, summary_finding_count = NULL,
+                summary_personal_data_warning_checked_at = NULL
+            WHERE id = :id
+            """)
+        .param("id", latest.scanRunId())
+        .update();
+    store.objects().put(assessmentKey, "{}".getBytes(StandardCharsets.UTF_8));
+    mvc.perform(get(base + "/latest").with(user(OWNER)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.summary.findingCount").value(0))
+        .andExpect(jsonPath("$.data.summary.personalDataWarning").value(nullValue()));
+    // An unknown result is recorded as checked, so later reads do not fetch the assessment again.
+    assertThat(personalDataWarningChecked(latest.scanRunId())).isTrue();
+    store.objects().put(assessmentKey, mediumAssessment);
+    mvc.perform(get(base + "/latest").with(user(OWNER)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.summary.personalDataWarning").value(nullValue()));
+
+    // A storage failure leaves the check open so a later read can retry it.
+    jdbc.sql(
+            """
+            UPDATE workflow_hub.scan_runs SET summary_personal_data_warning_checked_at = NULL
+            WHERE id = :id
+            """)
+        .param("id", latest.scanRunId())
+        .update();
+    store.delete(assessmentKey);
+    mvc.perform(get(base + "/latest").with(user(OWNER)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.summary.personalDataWarning").value(nullValue()));
+    assertThat(personalDataWarningChecked(latest.scanRunId())).isFalse();
+    mvc.perform(get(base + "/latest").with(user(OWNER)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.executionStatus").value("completed"))
+        .andExpect(jsonPath("$.data.publicationStatus").value("published"))
+        .andExpect(jsonPath("$.data.summary.personalDataWarning").value(nullValue()));
+    mvc.perform(post(base).with(user(OWNER)))
+        .andExpect(status().isAccepted())
+        .andExpect(jsonPath("$.data.publicationStatus").value("published"));
+    mvc.perform(
+            post(
+                    "/api/workflows/{workflowId}/versions/{versionId}/withdraw",
+                    target.workflowId(),
+                    target.versionId())
+                .with(user(OWNER)))
+        .andExpect(status().isOk());
+    mvc.perform(get(base + "/latest").with(user(OWNER)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.publicationStatus").value("withdrawn"));
+  }
+
+  @Test
+  void freshWorkerResultWithZeroCountAndMalformedAssessmentKeepsWarningUnknown() throws Exception {
+    UploadedVersion target = uploadWorkflow(OWNER, "k-malformed-warning");
+    String base = scansUrl(target);
+    mvc.perform(post(base).with(user(OWNER))).andExpect(status().isAccepted());
+    ScanTaskMessage task = queue.lastMessage();
+    completeScan(task, "analyzed", "completed", "complete", "allow", 0, 0, 0, false, "[]");
+
+    mvc.perform(get(base + "/latest").with(user(OWNER)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.summary.findingCount").value(0))
+        .andExpect(jsonPath("$.data.summary.personalDataWarning").value(nullValue()));
+    assertThat(
+            jdbc.sql(
+                    """
+                    SELECT summary_personal_data_warning IS NULL
+                    FROM workflow_hub.scan_runs WHERE id = :id
+                    """)
+                .param("id", task.scanRunId())
+                .query(Boolean.class)
+                .single())
+        .isTrue();
+    // The worker already checked this result, so the latest view never re-reads the assessment.
+    assertThat(personalDataWarningChecked(task.scanRunId())).isTrue();
+  }
+
+  @Test
+  void freshAndLegacyResultsWithPartialPresidioCoverageKeepWarningUnknown() throws Exception {
+    UploadedVersion target = uploadWorkflow(OWNER, "k-partial-presidio-warning");
+    String base = scansUrl(target);
+    mvc.perform(post(base).with(user(OWNER))).andExpect(status().isAccepted());
+    ScanTaskMessage task = queue.lastMessage();
+    completeScan(
+        task,
+        "partial",
+        "completed",
+        "review_required",
+        "inconclusive",
+        0,
+        0,
+        1,
+        true,
+        """
+        [{
+          "base":{"status":"analyzed","rules":[{
+            "ruleId":"CONTENT_PII_CANDIDATE","category":"pii",
+            "coverage":[{"status":"checked"}],"findings":[]
+          }]},
+          "extensionRules":[{
+            "ruleId":"PRESIDIO_PII_CANDIDATES","category":"pii",
+            "coverage":[{"status":"partial"}],"findings":[]
+          }]
+        }]
+        """);
+    mvc.perform(get(base + "/latest").with(user(OWNER)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.summary.findingCount").value(0))
+        .andExpect(jsonPath("$.data.summary.personalDataWarning").value(nullValue()));
+    assertThat(personalDataWarningChecked(task.scanRunId())).isTrue();
+
+    jdbc.sql(
+            """
+            UPDATE workflow_hub.scan_runs
+            SET summary_personal_data_warning_checked_at = NULL
+            WHERE id = :id
+            """)
+        .param("id", task.scanRunId())
+        .update();
+    mvc.perform(get(base + "/latest").with(user(OWNER)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.summary.personalDataWarning").value(nullValue()));
+    assertThat(personalDataWarningChecked(task.scanRunId())).isTrue();
+  }
+
+  private boolean personalDataWarningChecked(UUID scanRunId) {
+    return jdbc.sql(
+            """
+            SELECT summary_personal_data_warning_checked_at IS NOT NULL
+            FROM workflow_hub.scan_runs WHERE id = :id
+            """)
+        .param("id", scanRunId)
+        .query(Boolean.class)
+        .single();
+  }
+
+  @Test
   void servesDbOnlySummaryOnDetailAndLazyLoadsServiceReportFromPrivateS3() throws Exception {
     UploadedVersion target = uploadWorkflow(OWNER, "k-report");
     String base = scansUrl(target);
@@ -338,6 +618,7 @@ class ScanApiTests {
     mvc.perform(get(base + "/latest").with(user(OWNER)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.scanRunId").value(task.scanRunId().toString()))
+        .andExpect(jsonPath("$.data.summary.personalDataWarning").value(false))
         .andExpect(jsonPath("$.data.reportAvailable").value(true));
 
     // 자세히 보기: 별도 /report 경로에서 비공개 S3의 serviceReport를 소유권 확인 후 반환
@@ -1140,6 +1421,38 @@ class ScanApiTests {
       int analysisGaps,
       boolean reviewRequired)
       throws Exception {
+    completeScan(
+        task,
+        assessmentStatus,
+        reportExecStatus,
+        analysisStatus,
+        decision,
+        findings,
+        findings,
+        analysisGaps,
+        reviewRequired,
+        """
+        [{
+          "base":{"status":"analyzed","rules":[{"ruleId":"CONTENT_PII_CANDIDATE","category":"pii",
+            "coverage":[{"status":"checked"}],"findings":[]}]},
+          "extensionRules":[{"ruleId":"PRESIDIO_PII_CANDIDATES","category":"pii",
+            "coverage":[{"status":"checked"}],"findings":[]}]
+        }]
+        """);
+  }
+
+  private void completeScan(
+      ScanTaskMessage task,
+      String assessmentStatus,
+      String reportExecStatus,
+      String analysisStatus,
+      String decision,
+      int findings,
+      int highRiskFindings,
+      int analysisGaps,
+      boolean reviewRequired,
+      String assessmentFiles)
+      throws Exception {
     startScan(task);
 
     String body =
@@ -1169,7 +1482,8 @@ class ScanApiTests {
               "inputSha256": "%s",
               "execution": "not_run",
               "status": "%s",
-              "decision": "%s"
+              "decision": "%s",
+              "files": %s
             },
             "serviceReport": {
               "serviceReportVersion": "1.1.0",
@@ -1216,12 +1530,13 @@ class ScanApiTests {
                 task.inputSha256(),
                 assessmentStatus,
                 decision,
+                assessmentFiles,
                 task.inputSha256(),
                 reportExecStatus,
                 analysisStatus,
                 findings,
                 analysisGaps,
-                findings,
+                highRiskFindings,
                 analysisGaps,
                 reviewRequired,
                 task.inputSha256());
