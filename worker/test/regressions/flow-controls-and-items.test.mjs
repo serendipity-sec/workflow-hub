@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createContext } from "../dist/workflow/static-context.js";
-import { buildValueFlow } from "../dist/workflow/value-flow.js";
-import { analyzeExtendedSinks } from "../dist/rules/extended-sinks.js";
+import { createContext } from "../../dist/workflow/static-context.js";
+import { buildValueFlow } from "../../dist/workflow/value-flow.js";
+import { analyzeExtendedSinks } from "../../dist/rules/extended-sinks.js";
 const node = (name, type, parameters = {}, typeVersion = 1) => ({
   id: name,
   name,

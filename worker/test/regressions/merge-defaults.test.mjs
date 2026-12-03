@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createContext } from "../dist/workflow/static-context.js";
-import { buildValueFlow } from "../dist/workflow/value-flow.js";
+import { createContext } from "../../dist/workflow/static-context.js";
+import { buildValueFlow } from "../../dist/workflow/value-flow.js";
 
 // Conformance expectations transcribed from pinned Merge v3 at 86dff76e:
 // combineByPosition, combineByFields and helpers/utils. Synthetic definitions only.

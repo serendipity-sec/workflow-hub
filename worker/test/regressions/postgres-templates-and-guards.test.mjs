@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createContext } from "../dist/workflow/static-context.js";
-import { buildValueFlow } from "../dist/workflow/value-flow.js";
+import { createContext } from "../../dist/workflow/static-context.js";
+import { buildValueFlow } from "../../dist/workflow/value-flow.js";
 import {
   sqlQueryFacts,
   sqlLexicalView,
   inspectSqlOperation,
-} from "../dist/workflow/sql-semantics.js";
-import { analyzeAdvancedRisks } from "../dist/rules/advanced-risks.js";
-import { analyzeStatic } from "../dist/analysis/static-engine.js";
-import { classifyCoverageCause } from "../dist/service/coverage-causes.js";
-import { postgresQueryTemplate } from "../dist/workflow/parameter-template.js";
+} from "../../dist/workflow/sql-semantics.js";
+import { analyzeAdvancedRisks } from "../../dist/rules/advanced-risks.js";
+import { analyzeStatic } from "../../dist/analysis/static-engine.js";
+import { classifyCoverageCause } from "../../dist/service/coverage-causes.js";
+import { postgresQueryTemplate } from "../../dist/workflow/parameter-template.js";
 
 test("an unclosed Postgres template tail leaves only the complete prefix substitutions", () => {
   const complete = "{{ 7 }}";

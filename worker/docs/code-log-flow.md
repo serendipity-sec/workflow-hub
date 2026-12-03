@@ -1,6 +1,6 @@
 # Bounded JavaScript log value flow
 
-`src/workflow/code-log-flow.ts` adds lexical binding and local value tracking to the JavaScript console portion of `N8N_EXTENDED_OUTPUT_DATA`. The current output profile is **1.7.0** and outbound profile is **1.6.0**. Historical output reports keep their original profile and evidence. Comparing different output profiles cannot certify remediation solely from a disappeared finding. The [0.11.0 supported semantics](security-improvement/05-semantic-conformance.md) and [current evaluation](../validation/security-improvement-20261202/README.md) supersede the implementation limits of the dated pilot below.
+`src/workflow/code-log-flow.ts` adds lexical binding and local value tracking to the JavaScript console portion of `N8N_EXTENDED_OUTPUT_DATA`. The current output profile is **1.7.0** and outbound profile is **1.6.0**. Historical output reports keep their original profile and evidence. Comparing different output profiles cannot certify remediation solely from a disappeared finding. The [supported semantics](security-improvement/05-semantic-conformance.md), [S5 evaluation](../validation/security-improvement-20261203/README.md), and [0.11.2 review validation](../validation/security-improvement-20261203/reviews/pr71-review-fixes-20261203.md) describe later work beyond the dated pilot below.
 
 ## Supported observations
 

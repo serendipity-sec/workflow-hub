@@ -4,8 +4,8 @@ import {
   buildValueFlow,
   mappedValue,
   applyValueUncertainty,
-} from "../dist/workflow/value-flow.js";
-import { createContext } from "../dist/workflow/static-context.js";
+} from "../../dist/workflow/value-flow.js";
+import { createContext } from "../../dist/workflow/static-context.js";
 const node = (name, type, parameters = {}, typeVersion = 1) => ({
   id: name,
   name,

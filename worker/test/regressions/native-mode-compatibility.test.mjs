@@ -4,11 +4,11 @@ import test from "node:test";
 
 // Trusted process fixture: malformed NLP output must not erase valid Python evidence.
 const nativeUrl = new URL(
-  "../dist/runtime/native-inspection.js",
+  "../../dist/runtime/native-inspection.js",
   import.meta.url,
 ).href;
 const contextUrl = new URL(
-  "../dist/workflow/static-context.js",
+  "../../dist/workflow/static-context.js",
   import.meta.url,
 ).href;
 test("PR71: missing v2 NLP metadata fails only that mode; v1 decoding is preserved", () => {

@@ -3,9 +3,9 @@ import test from "node:test";
 import {
   planSubworkflows,
   buildSubworkflowFlows,
-} from "../dist/assessment/assessment-subworkflows.js";
-import { assessBytes } from "../dist/assessment/assessment-engine.js";
-import { inspectSqlOperation } from "../dist/workflow/sql-semantics.js";
+} from "../../dist/assessment/assessment-subworkflows.js";
+import { assessBytes } from "../../dist/assessment/assessment-engine.js";
+import { inspectSqlOperation } from "../../dist/workflow/sql-semantics.js";
 
 const node = (name, type, parameters = {}, typeVersion = 1) => ({
   id: name,

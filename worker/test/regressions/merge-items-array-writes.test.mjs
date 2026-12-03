@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createContext } from "../dist/workflow/static-context.js";
-import { buildValueFlow } from "../dist/workflow/value-flow.js";
-import { analyzeExtendedSinks } from "../dist/rules/extended-sinks.js";
-import { selectItem } from "../dist/workflow/item-proofs.js";
+import { createContext } from "../../dist/workflow/static-context.js";
+import { buildValueFlow } from "../../dist/workflow/value-flow.js";
+import { analyzeExtendedSinks } from "../../dist/rules/extended-sinks.js";
+import { selectItem } from "../../dist/workflow/item-proofs.js";
 import {
   candidateWrite,
   maskCandidateWrites,
   mapCandidateWrites,
   remapArrayWriteKeys,
-} from "../dist/workflow/code-write-partitions.js";
+} from "../../dist/workflow/code-write-partitions.js";
 const secret = (v) => v.sensitivityClasses.includes("secret_candidate");
 const node = (name, type, parameters = {}, typeVersion = 1) => ({
   id: name,

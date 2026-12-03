@@ -1,0 +1,17 @@
+# Independent N06 native boundary review
+
+The candidate helper SHA-256 `8decfec5d720b6cfa6f89d76105a651e79a1d05a7bba54528887e97859215e35` matches the checked-out Python helper and the file inside candidate image `sha256:58c55dc212e806f7faaa6578438cdd9c74bfe40a2b03045e0bc56e6a6de175e8`. Image rootfs inspection found the frozen B6 base layers plus one layer whose history says it copies the helper.
+
+The owner's actual isolated Presidio/spaCy run, external `native-boundary-conformance-n06-r1.json`, passed four synthetic cases: Unicode prefix, two distinct occurrences, overlapping chunks and a split boundary. The previously observed split had a clipped candidate and a complete candidate at the same start; after repair the complete UTF-16 span alone was retained. This is a real NLP model run, but a finite English-profile sample, not evidence of general NER quality.
+
+An independent deterministic probe extracted the actual trusted helper's `finding` closure and supplied **simulated** recognizer results. All 11 checks passed: selection of the full contained span and its score in both arrival orders; preservation of disjoint and partially overlapping non-contained spans, differing recognizer, role, disposition, field and code, field-scoped decoded results and same-window spans. Sanitized output is external `native-n06-candidate/independent-consolidation-stub.json`; the later [r2 reproduction script](../../scripts/security-evaluation-20261202/native-consolidation-synthetic.py) runs the expanded 13-case suite. This is helper logic testing, not another real NLP run.
+
+Historical r1 limitation: the helper merged contained same-identity spans from distinct overlapping windows without checking that the shorter span actually touches a window boundary. Those conditions fix the observed clipped example but do not by themselves distinguish every pair of independently meaningful nested entities. A stronger edge criterion or an explicit conservative disclosure should be considered before claiming all duplicate/entity distinctions are correct. No workflow or Code was executed.
+
+## Narrowed r2 candidate
+
+The r1 interior-containment concern prompted a narrower rule. Candidate image `sha256:a650a367d0d638dc8cc7e4db42ed38cd7be2506793ddc4c39438daec9e107c22` contains the same helper SHA-256 as reviewed source, `082b45838333c51eadab1147049d74743016b2a37257c241ff318e730941249d`. The owner-run real pinned NLP report `native-boundary-conformance-n06-r2.json` passes the same four cases.
+
+Independent deterministic tests of the actual extracted r2 helper closure with simulated recognizer outputs pass 13/13, saved as `native-n06-candidate/independent-consolidation-stub-r2.json`. Edge-fragment containment collapses to the full-span metadata in both arrival orders; an interior-contained pair remains separate; equal cross-window spans choose the higher observed score. Distinct fields, codes, recognizers, roles, dispositions, decoded field scope, same-window spans, disjoint spans and non-contained overlaps remain separate. The actual NLP and deterministic stub observations remain distinct, and this finite suite does not establish general NER correctness.
+
+The script executes the extracted `finding` function, so its input must be the trusted repository helper. Its `helperSha256` hashes text after newline normalization and can differ from the raw file hash on a CRLF checkout. It creates the output file exclusively and does not overwrite an existing result.
