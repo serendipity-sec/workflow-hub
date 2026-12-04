@@ -44,47 +44,28 @@
   font-size: 1.25rem;
   font-weight: 650;
 }
-.scan-report {
-  display: grid;
-  gap: 18px;
-}
-.scan-section h3 {
-  margin: 0 0 8px;
-  font-size: 1rem;
-}
-.scan-cards {
+.scan-summary {
   display: grid;
   gap: 10px;
+}
+.scan-summary-list {
+  display: grid;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-.scan-card {
-  display: grid;
-  gap: 6px;
-  padding: 14px 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: var(--surface);
+.scan-summary-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
 }
-.scan-card p {
-  margin: 0;
-}
-.scan-card-title {
+.scan-summary-title {
   font-weight: 650;
 }
 .scan-card-where {
   overflow-wrap: anywhere;
-}
-.scan-evidence {
-  display: grid;
-  gap: 6px;
-  margin: 0;
-  padding: 0 0 0 16px;
-}
-.scan-evidence li {
-  display: grid;
-  gap: 2px;
 }
 .scan-severity {
   display: inline-block;

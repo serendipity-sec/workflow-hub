@@ -20,8 +20,8 @@ import {
   compareFileHash,
   shouldPoll,
 } from '../lib/scanView';
-import { ScanReportDetail } from './ScanReportDetail';
 import { ScanReportDialog } from './ScanReportDialog';
+import { ScanReportSummary } from './ScanReportSummary';
 import { useScanRun } from './useScanRun';
 import '../security.css';
 
@@ -176,6 +176,15 @@ function ScanState({
     );
   }
 
+  const openReport = () =>
+    navigate(
+      {
+        pathname: location.pathname,
+        search: location.search,
+        hash: location.hash,
+      },
+      { state: { scanReport: run.scanRunId } },
+    );
   const inProgress = kind === 'queued' || kind === 'running';
   const fileMatch = compareFileHash(run.inputSha256, version.sha256);
   // Only a scan that produced a result says anything about the file.
@@ -275,20 +284,7 @@ function ScanState({
             >
               {showReport ? '접기' : '자세히 보기'}
             </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() =>
-                navigate(
-                  {
-                    pathname: location.pathname,
-                    search: location.search,
-                    hash: location.hash,
-                  },
-                  { state: { scanReport: run.scanRunId } },
-                )
-              }
-            >
+            <Button variant="secondary" size="sm" onClick={openReport}>
               상세 보고서
             </Button>
           </div>
@@ -308,10 +304,11 @@ function ScanState({
             />
           )}
           {showReport && (
-            <ScanReportDetail
+            <ScanReportSummary
               workflowId={workflowId}
               versionId={version.versionId}
               scanRunId={run.scanRunId}
+              onOpenReport={openReport}
             />
           )}
         </>
