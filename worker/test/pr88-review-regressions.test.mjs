@@ -338,6 +338,20 @@ test("locale exemptions require a proven builtin receiver and unshadowed constru
       false,
     ],
     ['class Date {} new Date().toLocaleString("ko-KR")', false],
+    [
+      'const d = new Date(); Object.assign(d, { toLocaleString(v) { return v; } }); d.toLocaleString("ko-KR")',
+      false,
+    ],
+    [
+      'let d = new Date(); [d] = [{ toLocaleString(v) { return v; } }]; d.toLocaleString("ko-KR")',
+      false,
+    ],
+    ['const d = new Date(); mutate(d); d.toLocaleString("ko-KR")', false],
+    ['new Intl.DateTimeFormat("ko-KR").format(new Date())', true],
+    [
+      'new Intl.DateTimeFormat("ko-KR", { timeZone: mutate() }).format(new Date())',
+      false,
+    ],
   ])
     assert.equal(
       programLiteralSegments(source).segments.find((s) => s.text === "ko-KR")

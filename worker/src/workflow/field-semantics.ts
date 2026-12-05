@@ -3,6 +3,8 @@ import type { NormalizedNode } from "./n8n.js";
 import type { Context, ScalarField } from "./static-context.js";
 import { parameterTemplate } from "./parameter-template.js";
 import { builtinProofs } from "./js-builtin-proofs.js";
+import { screenCodeEffects } from "./code-effect-screen.js";
+import { isObject } from "./static-context.js";
 
 export const fieldSemanticsVersion = "1.0.0";
 export const fieldSourceRevision = "86dff76e10efba250a4d3e57760e4eb5d2bbea25";
@@ -377,6 +379,102 @@ const intlLocaleCtors = new Set([
 ]);
 const bcp47LocaleTag = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3}$/;
 
+function intlConstructor(
+  node: unknown,
+  proofs: ReturnType<typeof builtinProofs>,
+): string | undefined {
+  if (
+    !isObject(node) ||
+    !["CallExpression", "NewExpression"].includes(String(node.type)) ||
+    !isObject(node.callee) ||
+    !Array.isArray(node.arguments)
+  )
+    return;
+  const callee = node.callee;
+  if (
+    callee.type !== "MemberExpression" ||
+    !isObject(callee.object) ||
+    !isObject(callee.property)
+  )
+    return;
+  const method =
+    callee.computed === true ? callee.property.value : callee.property.name;
+  const obj = callee.object;
+  const intl =
+    (obj.type === "Identifier" && obj.name === "Intl") ||
+    (obj.type === "MemberExpression" &&
+      obj.computed !== true &&
+      isObject(obj.object) &&
+      obj.object.type === "Identifier" &&
+      obj.object.name === "globalThis" &&
+      isObject(obj.property) &&
+      obj.property.type === "Identifier" &&
+      obj.property.name === "Intl");
+  return intl &&
+    proofs.isGlobal("Intl") &&
+    proofs.isGlobal("globalThis") &&
+    typeof method === "string" &&
+    intlLocaleCtors.has(method)
+    ? method
+    : undefined;
+}
+
+/** Reuse the whole-program effect proof; only known Intl calls are transparent here. */
+function localeEffectsKnown(
+  ast: unknown,
+  proofs: ReturnType<typeof builtinProofs>,
+): boolean {
+  let remaining = 10000;
+  const normalize = (node: unknown, depth: number): unknown => {
+    if (--remaining < 0 || depth > 48) throw new Error("locale_proof_limit");
+    if (Array.isArray(node))
+      return node.map((child) => normalize(child, depth + 1));
+    if (!isObject(node)) return node;
+    const callee = node.callee;
+    const formatter =
+      node.type === "CallExpression" &&
+      isObject(callee) &&
+      callee.type === "MemberExpression" &&
+      callee.computed !== true &&
+      isObject(callee.property) &&
+      callee.property.name === "format" &&
+      [
+        "DateTimeFormat",
+        "NumberFormat",
+        "ListFormat",
+        "RelativeTimeFormat",
+      ].includes(intlConstructor(callee.object, proofs) ?? "");
+    if (
+      (intlConstructor(node, proofs) || formatter) &&
+      Array.isArray(node.arguments)
+    ) {
+      // Keep every argument and the receiver's arguments visible to the effect proof.
+      return {
+        type: "ArrayExpression",
+        start: node.start,
+        end: node.end,
+        elements: [
+          ...(formatter && isObject(callee)
+            ? [normalize(callee.object, depth + 1)]
+            : []),
+          ...node.arguments.map((arg) => normalize(arg, depth + 1)),
+        ],
+      };
+    }
+    return Object.fromEntries(
+      Object.entries(node).map(([key, child]) => [
+        key,
+        normalize(child, depth + 1),
+      ]),
+    );
+  };
+  try {
+    return screenCodeEffects(normalize(ast, 0)).pureDataOnly;
+  } catch {
+    return false;
+  }
+}
+
 function localeArgumentLiteral(
   callNode: Record<string, unknown>,
   proofs: ReturnType<typeof builtinProofs>,
@@ -418,24 +516,7 @@ function localeArgumentLiteral(
     (kind === "date" || (method === "toLocaleString" && kind === "number"))
   )
     return arg0;
-  const isIntlObject =
-    (obj?.type === "Identifier" && obj.name === "Intl") ||
-    (obj?.type === "MemberExpression" &&
-      obj.computed !== true &&
-      (obj.object as Record<string, unknown> | undefined)?.type ===
-        "Identifier" &&
-      (obj.object as Record<string, unknown> | undefined)?.name ===
-        "globalThis" &&
-      (obj.property as Record<string, unknown> | undefined)?.type ===
-        "Identifier" &&
-      (obj.property as Record<string, unknown> | undefined)?.name === "Intl");
-  if (
-    isIntlObject &&
-    proofs.isGlobal("Intl") &&
-    proofs.isGlobal("globalThis") &&
-    intlLocaleCtors.has(method)
-  )
-    return arg0;
+  if (intlConstructor(callNode, proofs)) return arg0;
   return undefined;
 }
 /** AST parsing only. Decoded escapes are field-scoped rather than fictional exact spans. */
@@ -453,6 +534,7 @@ export function programLiteralSegments(source: string): {
     });
     const pending: unknown[] = [ast];
     const proofs = builtinProofs(ast);
+    const effectsKnown = localeEffectsKnown(ast, proofs);
     const localeLiterals = new Set<Record<string, unknown>>();
     const segments: LiteralSegment[] = [];
     let budget = 10000;
@@ -460,7 +542,9 @@ export function programLiteralSegments(source: string): {
       const item = pending.pop();
       if (!item || typeof item !== "object") continue;
       const n = item as Record<string, unknown>;
-      const localeArg = localeArgumentLiteral(n, proofs);
+      const localeArg = effectsKnown
+        ? localeArgumentLiteral(n, proofs)
+        : undefined;
       if (localeArg) localeLiterals.add(localeArg);
       if (
         n.type === "Literal" &&
