@@ -6,6 +6,7 @@ import { locationFor, stableId } from "../contracts/static-contract.js";
 import type { Finding, RuleResult } from "../contracts/static-contract.js";
 import { buildValueFlow, isExternalValue } from "../workflow/value-flow.js";
 import type { AbstractValue, ValueFlow } from "../workflow/value-flow.js";
+import { screenCodeEffects } from "../workflow/code-effect-screen.js";
 import { isStructuredPostgres } from "./definition-risks.js";
 
 import {
@@ -594,10 +595,6 @@ function javascriptRules(context: Context, flow: ValueFlow): RuleResult {
       scope.finish();
       continue;
     }
-    if (!toolCode) {
-      const body = flow.output(node.key, "");
-      for (const code of body.diagnosticCodes) scope.diagnostic(code);
-    }
     const textFor = (ast: Record<string, unknown>): string =>
       typeof ast.start === "number" && typeof ast.end === "number"
         ? source.slice(ast.start, ast.end)
@@ -784,6 +781,7 @@ function javascriptRules(context: Context, flow: ValueFlow): RuleResult {
         return childModule(moduleFor(ast.object, bindings), member(ast));
       }
     };
+    let pureDataOnly = false;
     const visit = (
       ast: Record<string, unknown>,
       bindings: Map<string, Binding>,
@@ -962,7 +960,7 @@ function javascriptRules(context: Context, flow: ValueFlow): RuleResult {
                 : undefined,
           });
         }
-        scope.diagnostic("javascript_control_flow_partial");
+        if (!pureDataOnly) scope.diagnostic("javascript_control_flow_partial");
         return;
       }
       if (
@@ -1003,7 +1001,7 @@ function javascriptRules(context: Context, flow: ValueFlow): RuleResult {
                 : undefined,
           });
         }
-        scope.diagnostic("javascript_control_flow_partial");
+        if (!pureDataOnly) scope.diagnostic("javascript_control_flow_partial");
         return;
       }
       if (
@@ -1150,7 +1148,10 @@ function javascriptRules(context: Context, flow: ValueFlow): RuleResult {
         allowReturnOutsideFunction: true,
         allowAwaitOutsideFunction: true,
       }) as unknown;
-      if (isObject(ast)) visit(ast, env);
+      if (isObject(ast)) {
+        pureDataOnly = !toolCode && screenCodeEffects(ast).pureDataOnly;
+        visit(ast, env);
+      }
       scope.diagnostic("javascript_semantics_partially_analyzed");
     } catch {
       scope.diagnostic("javascript_parse_unavailable");

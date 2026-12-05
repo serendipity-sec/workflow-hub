@@ -1,5 +1,6 @@
 import type { AbstractValue } from "./value-flow.js";
 import type { BoundedCodeHost } from "./bounded-code.js";
+import { screenCodeEffects } from "./code-effect-screen.js";
 import {
   candidateWrite,
   candidateWritesAt,
@@ -4015,6 +4016,8 @@ export function analyzeCodeLogs(
   const top = new Map<string, Value>();
   if (!Array.isArray(program.body))
     return { arguments: [], diagnostics: ["code_logging_scope_unresolved"] };
+  if (screenCodeEffects(program).pureDataOnly)
+    return { arguments: [], throws: [], diagnostics: [] };
   declarations(program.body, top, top);
   const escaped: AbruptCompletion[] = [];
   walk(program.body, [top], 0, escaped);

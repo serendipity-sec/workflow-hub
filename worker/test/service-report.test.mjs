@@ -347,15 +347,67 @@ test("missing child definitions are explicit gaps and analyzed child findings re
 });
 
 test("large reports disclose omitted diagnostics while retaining full totals and review-required status", async () => {
-  const report = await assess(doc(node("Start", "manualTrigger")));
+  const report = await assess(
+    doc(
+      node("Start", "manualTrigger"),
+      ...Array.from({ length: 15 }, (_, n) => node(`Pass${n}`, "noOp")),
+    ),
+  );
+  const summaryNodes = report.files[0].functionSummary.nodes;
+  const codeSets = [
+    [
+      "code_loop_summary_partial",
+      "code_closure_capture_unresolved",
+      "code_closure_mutation_unresolved",
+      "code_parameter_binding_unresolved",
+      "code_identifier_unresolved",
+      "code_expression_unresolved",
+      "code_object_key_unresolved",
+      "code_prototype_semantics_unresolved",
+      "code_assignment_target_unresolved",
+      "code_nested_alias_mutation_unresolved",
+      "code_callback_mutation_unresolved",
+      "code_call_effect_unresolved",
+      "code_expression_profile_unresolved",
+      "code_statement_profile_unresolved",
+      "code_finally_semantics_unresolved",
+      "code_function_profile_unresolved",
+    ],
+    [
+      "code_return_shape_unresolved",
+      "code_effects_partially_analyzed",
+      "code_item_mode_unresolved",
+      "code_mapping_unsupported",
+      "code_parse_unavailable",
+      "code_program_unavailable",
+      "code_source_size_limit",
+      "code_ast_profile_limit",
+      "code_transfer_budget_exceeded",
+      "code_value_shape_limit",
+      "code_statement_depth_limit",
+      "code_collection_cardinality_unverified",
+      "code_collection_shape_unverified",
+      "code_collection_index_unverified",
+      "code_spread_shape_unverified",
+      "code_array_spread_shape_unverified",
+    ],
+  ];
   for (const [index, rule] of report.files[0].extensionRules
     .slice(0, 2)
     .entries()) {
-    rule.diagnostics = Array.from({ length: 256 }, (_, i) => ({
-      id: hash(`synthetic-${index}-${i}`),
-      code: "code_loop_summary_partial",
-      location: { nodeKey: null, pointer: "" },
-    }));
+    const codes = codeSets[index];
+    rule.diagnostics = Array.from({ length: 256 }, (_, i) => {
+      const nodeIdx = Math.floor(i / 16);
+      const code = codes[i % 16];
+      return {
+        id: hash(`synthetic-${index}-${i}`),
+        code,
+        location: {
+          nodeKey: summaryNodes[nodeIdx].nodeKey,
+          pointer: `/nodes/${nodeIdx}`,
+        },
+      };
+    });
     rule.coverage = [
       {
         location: { nodeKey: null, pointer: "" },

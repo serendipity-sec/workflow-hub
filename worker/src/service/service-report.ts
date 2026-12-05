@@ -1417,6 +1417,7 @@ export function buildServiceReport(input: unknown): ServiceReport {
   const reachabilityScoped = scoped && report.engineVersion !== "0.9.0";
   const extendedDiagnostics =
     scoped && !["0.9.0", "0.10.0"].includes(report.engineVersion);
+  const groupAnalysisGaps = report.engineVersion === "0.12.0";
   const output: ServiceReport = {
     serviceReportVersion: scoped ? "1.1.0" : "1.0.0",
     inputSha256: report.inputSha256,
@@ -1594,6 +1595,15 @@ export function buildServiceReport(input: unknown): ServiceReport {
       ...(file.base.status === "error" ? [] : file.base.rules),
       ...file.extensionRules,
     ];
+    const groupedAnalysisGaps = new Map<
+      string,
+      {
+        card: z.infer<typeof diagnosticCardSchema>;
+        categories: Set<string>;
+        count: number;
+        sinkBound: boolean;
+      }
+    >();
     for (const rule of rules) {
       // Extent and sensitivity are separate raw facts but describe one transfer.
       // Keep original assessment IDs for comparisons; combine only display cards.
@@ -1696,27 +1706,79 @@ export function buildServiceReport(input: unknown): ServiceReport {
                 action: cause.nextStep,
               }
             : (legacyDescription ?? unknownDiagnostic);
-        addDiagnostic(
-          group,
-          {
-            id: digest([file.analysisKey, "diagnostic", diagnostic.id]),
-            reference: {
-              analysisKey: file.analysisKey,
-              inputSha256: file.inputSha256,
-              kind: "diagnostic",
-              id: diagnostic.id,
-            },
-            location: displayLocation(diagnostic.location),
-            code: known ? diagnostic.code : "unrecognized_diagnostic",
-            title: description.title,
-            explanation: description.explanation,
-            action: description.action,
-          },
+        const location = displayLocation(diagnostic.location);
+        const canonicalCode = known
+          ? diagnostic.code
+          : "unrecognized_diagnostic";
+        const sinkBound =
+          (!groupAnalysisGaps || canonicalCode !== "opaque_node_effects") &&
           ["request_auth", "output", "transport", "dependencies"].includes(
             rule.category,
-          ),
-        );
+          );
+        const card = {
+          id: digest([file.analysisKey, "diagnostic", diagnostic.id]),
+          reference: {
+            analysisKey: file.analysisKey,
+            inputSha256: file.inputSha256,
+            kind: "diagnostic" as const,
+            id: diagnostic.id,
+          },
+          location,
+          code: canonicalCode,
+          title: description.title,
+          explanation: description.explanation,
+          action: description.action,
+        };
+        if (groupAnalysisGaps && group === "analysisGaps") {
+          const gapKey = `${file.analysisKey}:${location.nodeKey ?? ""}:${canonicalCode}`;
+          const existing = groupedAnalysisGaps.get(gapKey);
+          const categoryLabel = categoryNames[rule.category];
+          if (!existing) {
+            groupedAnalysisGaps.set(gapKey, {
+              card,
+              categories: new Set([categoryLabel]),
+              count: 1,
+              sinkBound,
+            });
+          } else {
+            existing.categories.add(categoryLabel);
+            existing.count++;
+            existing.sinkBound = existing.sinkBound || sinkBound;
+          }
+          continue;
+        }
+        addDiagnostic(group, card, sinkBound);
       }
+    }
+    for (const entry of groupedAnalysisGaps.values()) {
+      if (entry.count === 1) {
+        addDiagnostic("analysisGaps", entry.card, entry.sinkBound);
+        continue;
+      }
+      const suffix = ` (영향 검사 영역: ${[...entry.categories].join(", ")})`;
+      const baseExplanation =
+        entry.card.explanation.length + suffix.length <= 512
+          ? entry.card.explanation
+          : entry.card.explanation.slice(
+              0,
+              Math.max(1, 512 - suffix.length - 1),
+            ) + "…";
+      const explanation = baseExplanation + suffix;
+      addDiagnostic(
+        "analysisGaps",
+        {
+          ...entry.card,
+          id: digest([
+            file.analysisKey,
+            "diagnostic_group",
+            entry.card.location.nodeKey ?? "",
+            entry.card.code,
+          ]),
+          explanation:
+            explanation.length <= 512 ? explanation : explanation.slice(0, 512),
+        },
+        entry.sinkBound,
+      );
     }
   }
   for (const link of report.subworkflows) {

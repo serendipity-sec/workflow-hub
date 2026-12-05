@@ -1677,8 +1677,7 @@ class ValueFlowAnalyzer implements ValueFlow {
       else constantOverflow = true;
     }
     const preserveAggregate =
-      kind === "serialization" &&
-      merged.fullObject &&
+      (kind === "serialization" || kind === "concatenation") &&
       !values.some(
         (value) => transferExtentOf(value).kind === "whole_origin",
       ) &&
@@ -1694,7 +1693,9 @@ class ValueFlowAnalyzer implements ValueFlow {
               originRefs: unique(
                 merged.origins.map((origin) => origin.nodeKey),
               ),
-              serialized: true,
+              serialized:
+                kind === "serialization" ||
+                values.some((value) => transferExtentOf(value).serialized),
               completeness: merged.status === "resolved" ? "known" : "partial",
             },
           }
@@ -5119,7 +5120,9 @@ class ValueFlowAnalyzer implements ValueFlow {
         return this.project(output, path, node.key, depth + 1);
       };
       if (
-        (node.parameters.mode ?? "runOnceForAllItems") !== "runOnceForAllItems"
+        !["runOnceForAllItems", "runOnceForEachItem"].includes(
+          String(node.parameters.mode ?? "runOnceForAllItems"),
+        )
       )
         return finish(
           observeInvalidCode(
@@ -5211,7 +5214,11 @@ class ValueFlowAnalyzer implements ValueFlow {
       typeof node.parameters.jsCode !== "string"
     )
       return this.unknown(node.key, "code_language_unresolved");
-    if ((node.parameters.mode ?? "runOnceForAllItems") !== "runOnceForAllItems")
+    if (
+      !["runOnceForAllItems", "runOnceForEachItem"].includes(
+        String(node.parameters.mode ?? "runOnceForAllItems"),
+      )
+    )
       return this.unknown(node.key, "code_item_mode_unresolved");
     const simpleFrame = new Set<string>();
     this.pushTouches(simpleFrame);
