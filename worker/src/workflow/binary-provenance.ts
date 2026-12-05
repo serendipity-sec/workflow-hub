@@ -225,7 +225,17 @@ export function binaryInputProvenance(
   });
   const join = (values: BinaryProvenance[]): BinaryProvenance => {
     if (!values.length) return unknown(consumer);
-    const inputs = values.flatMap((value) => value.inputs);
+    const inputs: BinaryInput[] = [];
+    for (const input of values.flatMap((value) => value.inputs))
+      if (
+        !inputs.some(
+          (existing) =>
+            existing.nodeKey === input.nodeKey &&
+            existing.pointer === input.pointer &&
+            existing.value === input.value,
+        )
+      )
+        inputs.push(input);
     const limited = inputs.length > 64;
     return {
       state:

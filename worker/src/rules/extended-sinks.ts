@@ -96,7 +96,17 @@ class Scope {
         ? `transfer_${itemScope}_item_scope`
         : undefined;
     const existing = this.rule.findings.find((item) => item.id === id);
+    const touchesDisabled =
+      this.node.disabled ||
+      value?.paths.some((path) =>
+        path.some((key) => this.context?.nodeByKey.get(key)?.disabled),
+      );
     if (existing) {
+      if (
+        touchesDisabled &&
+        !existing.assumptions.includes("node_disabled_in_file")
+      )
+        existing.assumptions.push("node_disabled_in_file");
       if (
         itemCode &&
         existing.evidence.length < 16 &&
@@ -172,7 +182,7 @@ class Scope {
         "static_definition_only",
         "runtime_values_unverified",
         "transfer_not_proof_of_leak",
-        ...(this.node.disabled ? ["node_disabled_in_file"] : []),
+        ...(touchesDisabled ? ["node_disabled_in_file"] : []),
       ],
       remediation: {
         code: "review_destination_and_minimize_data",

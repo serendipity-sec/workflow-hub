@@ -701,6 +701,7 @@ function rule(ruleId: string, category: Category): RuleResult {
 let activeDiagnostics: Set<string> | undefined;
 
 function evaluate(
+  context: FlowContext,
   result: RuleResult,
   node: NormalizedNode,
   suffix: string,
@@ -722,11 +723,17 @@ function evaluate(
   const findings = result.findings.filter(
     (item) => !previousFindings.has(item.id),
   );
-  if (node.disabled) {
-    for (const item of findings)
-      if (!item.assumptions.includes("node_disabled_in_file"))
-        item.assumptions.push("node_disabled_in_file");
-  }
+  for (const item of findings)
+    if (
+      (node.disabled ||
+        item.evidence.some(
+          (evidence) =>
+            evidence.location.nodeKey !== null &&
+            context.nodeByKey.get(evidence.location.nodeKey)?.disabled,
+        )) &&
+      !item.assumptions.includes("node_disabled_in_file")
+    )
+      item.assumptions.push("node_disabled_in_file");
   const diagnostics = result.diagnostics
     .filter((item) => !previousDiagnostics.has(item.id))
     .map((item) => item.id);
@@ -970,6 +977,7 @@ function httpRules(
   for (const node of context.nodes.filter((item) => item.type === http)) {
     for (const result of [egress, ssrf]) {
       evaluate(
+        context,
         result,
         node,
         result === egress ? "/parameters" : "/parameters/url",
@@ -1052,7 +1060,7 @@ function httpRules(
 function sqlRule(context: FlowContext, result: RuleResult): void {
   const flow = buildValueFlow(context);
   for (const node of context.nodes.filter((item) => item.type === pg)) {
-    evaluate(result, node, "/parameters/query", () => {
+    evaluate(context, result, node, "/parameters/query", () => {
       const location = locationFor(node, "/parameters/query");
       if (!pgVersions.has(node.typeVersion)) {
         diagnostic(result, location, "unsupported_node_version");
@@ -1147,7 +1155,7 @@ function outputRule(context: FlowContext, result: RuleResult): void {
       item.type === respond ||
       (item.type === webhook && item.parameters.responseMode === "lastNode"),
   )) {
-    evaluate(result, node, "/parameters", () => {
+    evaluate(context, result, node, "/parameters", () => {
       const location = locationFor(node, "/parameters");
       if (node.type === webhook) {
         if (!webhookVersions.has(node.typeVersion)) {
@@ -1226,7 +1234,7 @@ function outputRule(context: FlowContext, result: RuleResult): void {
     });
   }
   for (const node of context.nodes.filter((item) => item.type === codeNode)) {
-    evaluate(result, node, "/parameters/jsCode", () => {
+    evaluate(context, result, node, "/parameters/jsCode", () => {
       const location = locationFor(node, "/parameters/jsCode");
       if (![1, 2].includes(node.typeVersion)) {
         diagnostic(result, location, "unsupported_code_profile");
@@ -1283,7 +1291,7 @@ function errorOutputRule(context: FlowContext, result: RuleResult): void {
   for (const node of context.nodes.filter(
     (item) => item.type === stopAndError,
   )) {
-    evaluate(result, node, "/parameters", () => {
+    evaluate(context, result, node, "/parameters", () => {
       const location = locationFor(node, "/parameters");
       if (node.typeVersion !== 1) {
         diagnostic(result, location, "unsupported_error_output_profile");

@@ -2,7 +2,6 @@ import type { NormalizedNode } from "./n8n.js";
 import type { Context } from "./static-context.js";
 import { hasExtendedSinkProfile } from "../rules/extended-sinks.js";
 import { isReviewedAiNode } from "../rules/ai-flow.js";
-import { matchCatalogServiceSource } from "./node-catalog.js";
 
 export type BuiltinCapabilityProfile = {
   versions: ReadonlySet<number>;
@@ -157,17 +156,15 @@ export function isExtensionReviewedNode(
   node: NormalizedNode,
 ): boolean {
   if (hasExtendedSinkProfile(node)) return true;
-  if (extensionReviewedExtras.get(node.type)?.has(node.typeVersion))
+  if (
+    extensionReviewedExtras.get(node.type)?.has(node.typeVersion) &&
+    hasStandardExecution(node)
+  )
     return true;
   const hasUnsupportedEdge = context.unsupportedEdges.some(
     (edge) => edge.from === node.key || edge.to === node.key,
   );
-  if (
-    matchCatalogServiceSource(node) !== undefined &&
-    hasStandardExecution(node) &&
-    !hasUnsupportedEdge
-  )
-    return true;
+  // A catalog response-origin profile does not inspect the request's effects.
   if (
     reviewedExternalTriggerProfiles.get(node.type)?.has(node.typeVersion) &&
     hasStandardExecution(node) &&

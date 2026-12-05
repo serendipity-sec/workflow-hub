@@ -2,6 +2,7 @@ import { parse } from "acorn";
 import type { NormalizedNode } from "./n8n.js";
 import type { Context, ScalarField } from "./static-context.js";
 import { parameterTemplate } from "./parameter-template.js";
+import { builtinProofs } from "./js-builtin-proofs.js";
 
 export const fieldSemanticsVersion = "1.0.0";
 export const fieldSourceRevision = "86dff76e10efba250a4d3e57760e4eb5d2bbea25";
@@ -274,7 +275,8 @@ export function classifyFieldRole(
     )
       return semantics("enum_or_selector", "branch_mode_selector");
     if (
-      path === "/parameters/fallbackOutput" &&
+      (path === "/parameters/fallbackOutput" ||
+        path === "/parameters/options/fallbackOutput") &&
       ["none", "extra", "renameOutput"].includes(field.value)
     )
       return semantics("enum_or_selector", "switch_fallback_selector");
@@ -377,7 +379,9 @@ const bcp47LocaleTag = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3}$/;
 
 function localeArgumentLiteral(
   callNode: Record<string, unknown>,
+  proofs: ReturnType<typeof builtinProofs>,
 ): Record<string, unknown> | undefined {
+  if (proofs.hasMemberWrites) return undefined;
   if (
     (callNode.type !== "CallExpression" && callNode.type !== "NewExpression") ||
     !callNode.callee ||
@@ -406,9 +410,14 @@ function localeArgumentLiteral(
         ? prop.name
         : undefined;
   if (!method) return undefined;
-  if (callNode.type === "CallExpression" && localeMethodNames.has(method))
-    return arg0;
   const obj = callee.object as Record<string, unknown> | undefined;
+  const kind = proofs.fact(obj).kind;
+  if (
+    callNode.type === "CallExpression" &&
+    localeMethodNames.has(method) &&
+    (kind === "date" || (method === "toLocaleString" && kind === "number"))
+  )
+    return arg0;
   const isIntlObject =
     (obj?.type === "Identifier" && obj.name === "Intl") ||
     (obj?.type === "MemberExpression" &&
@@ -420,7 +429,13 @@ function localeArgumentLiteral(
       (obj.property as Record<string, unknown> | undefined)?.type ===
         "Identifier" &&
       (obj.property as Record<string, unknown> | undefined)?.name === "Intl");
-  if (isIntlObject && intlLocaleCtors.has(method)) return arg0;
+  if (
+    isIntlObject &&
+    proofs.isGlobal("Intl") &&
+    proofs.isGlobal("globalThis") &&
+    intlLocaleCtors.has(method)
+  )
+    return arg0;
   return undefined;
 }
 /** AST parsing only. Decoded escapes are field-scoped rather than fictional exact spans. */
@@ -437,6 +452,7 @@ export function programLiteralSegments(source: string): {
       allowReturnOutsideFunction: true,
     });
     const pending: unknown[] = [ast];
+    const proofs = builtinProofs(ast);
     const localeLiterals = new Set<Record<string, unknown>>();
     const segments: LiteralSegment[] = [];
     let budget = 10000;
@@ -444,7 +460,7 @@ export function programLiteralSegments(source: string): {
       const item = pending.pop();
       if (!item || typeof item !== "object") continue;
       const n = item as Record<string, unknown>;
-      const localeArg = localeArgumentLiteral(n);
+      const localeArg = localeArgumentLiteral(n, proofs);
       if (localeArg) localeLiterals.add(localeArg);
       if (
         n.type === "Literal" &&

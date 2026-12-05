@@ -446,8 +446,18 @@ test("Code dataflow refinements handle runOnceForEachItem, clean RSS formatting 
     "code_log_heap_refresh_limit",
     "code_log_deferred_candidate_limit",
     "code_return_shape_unresolved",
-    "opaque_node_effects",
   ]);
+  // RSS output provenance is modeled, but its outbound request effects are not.
+  const rssContext = createContext(Buffer.from(JSON.stringify(rssDoc)));
+  const opaque = allDiagnostics(rssReport).filter(
+    (item) => item.code === "opaque_node_effects",
+  );
+  assert.ok(opaque.length > 0);
+  assert.ok(
+    opaque.every(
+      (item) => item.location.nodeKey === rssContext.nodeByName.get("RSS").key,
+    ),
+  );
   assert.equal(
     allDiagnostics(rssReport).some((item) => suppressedCodes.has(item.code)),
     false,

@@ -1,4 +1,5 @@
 import { isObject } from "./static-context.js";
+import { builtinProofs } from "./js-builtin-proofs.js";
 
 const maxAstNodes = 2048;
 const maxDepth = 48;
@@ -71,6 +72,9 @@ const reservedGlobals = new Set([
   "$now",
   "$today",
   "undefined",
+  "parseInt",
+  "parseFloat",
+  "encodeURIComponent",
 ]);
 
 const bannedPropertyNames = new Set([
@@ -162,6 +166,7 @@ export function screenCodeEffects(ast: unknown): { pureDataOnly: boolean } {
   if (!isObject(ast) || ast.type !== "Program" || !Array.isArray(ast.body))
     return { pureDataOnly: false };
   let visited = 0;
+  const proofs = builtinProofs(ast);
   const budget = (depth: number): boolean =>
     depth <= maxDepth && ++visited <= maxAstNodes;
 
@@ -258,6 +263,7 @@ export function screenCodeEffects(ast: unknown): { pureDataOnly: boolean } {
     if (callee.type === "Identifier") {
       if (
         typeof callee.name !== "string" ||
+        !proofs.isGlobal(callee.name) ||
         ![
           "String",
           "Number",
@@ -322,6 +328,46 @@ export function screenCodeEffects(ast: unknown): { pureDataOnly: boolean } {
         );
       if (pureMethods.has(prop)) {
         if (!checkExpression(obj, depth + 1)) return false;
+        const kind = proofs.fact(obj).kind;
+        const arrayMethods = new Set([
+          "map",
+          "filter",
+          "slice",
+          "join",
+          "concat",
+          "includes",
+          "indexOf",
+          "flat",
+          "flatMap",
+          "find",
+          "some",
+          "every",
+        ]);
+        const dateMethods = new Set([
+          "toDateString",
+          "toISOString",
+          "toUTCString",
+          "toJSON",
+          "toLocaleDateString",
+          "toLocaleString",
+          "toLocaleTimeString",
+          "getFullYear",
+          "getMonth",
+          "getDate",
+          "getHours",
+          "getMinutes",
+          "getSeconds",
+          "getTime",
+        ]);
+        if (!(
+          (kind === "array" && arrayMethods.has(prop)) ||
+          (kind === "date" && dateMethods.has(prop)) ||
+          (kind === "string" &&
+            !higherOrderMethods.has(prop) &&
+            !dateMethods.has(prop) &&
+            !["flat", "join", "toFormat", "toISO", "toISODate"].includes(prop))
+        ))
+          return false;
         if (higherOrderMethods.has(prop)) {
           if (node.arguments.length !== 1) return false;
           const arg = node.arguments[0];
@@ -396,6 +442,8 @@ export function screenCodeEffects(ast: unknown): { pureDataOnly: boolean } {
         );
       case "MemberExpression": {
         if (!checkExpression(node.object, depth + 1)) return false;
+        if (["unknown", "nullish"].includes(proofs.fact(node.object).kind))
+          return false;
         if (!isObject(node.property)) return false;
         if (node.computed === true) {
           return (

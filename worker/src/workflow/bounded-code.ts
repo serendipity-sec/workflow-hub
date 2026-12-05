@@ -1314,6 +1314,7 @@ export function analyzeBoundedCode(
           knownCollection(receiver)
         ) {
           const joined = unknown("code_bounded_flow_partial", [
+            receiver,
             element(receiver),
             ...args,
           ]);
