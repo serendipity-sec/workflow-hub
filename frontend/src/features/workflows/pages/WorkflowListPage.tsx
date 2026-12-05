@@ -86,7 +86,7 @@ export function WorkflowListPage() {
         title="등록한 워크플로"
         description="내가 등록한 n8n 워크플로와 최신 버전입니다."
         actions={
-          <ButtonLink to="/workflows/new">
+          <ButtonLink to="/my/new">
             <Icon name="plus" size={16} />새 워크플로 등록
           </ButtonLink>
         }
@@ -145,7 +145,7 @@ function WorkflowRows({
               <p className="muted">
                 n8n에서 내보낸 JSON 파일을 올려 시작해 보세요.
               </p>
-              <ButtonLink to="/workflows/new">첫 워크플로 등록</ButtonLink>
+              <ButtonLink to="/my/new">첫 워크플로 등록</ButtonLink>
             </EmptyState>
           ))}
       </div>
@@ -168,10 +168,7 @@ function WorkflowRows({
                     onRestore={() => onRestore(workflow)}
                   />
                 ) : (
-                  <Link
-                    className="row-card"
-                    to={`/workflows/${workflow.workflowId}`}
-                  >
+                  <Link className="row-card" to={`/my/${workflow.workflowId}`}>
                     <span className="row-icon">
                       <Icon name="file" size={20} />
                     </span>

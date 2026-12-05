@@ -13,13 +13,13 @@ const NAV: {
 }[] = [
   { to: '/', label: '홈', short: 'Home', icon: 'home', end: true },
   {
-    to: '/workflows',
+    to: '/my',
     label: '내 워크플로',
-    short: 'Workflows',
+    short: 'My',
     icon: 'folder',
     end: true,
   },
-  { to: '/workflows/new', label: '등록', short: 'Upload', icon: 'plus' },
+  { to: '/my/new', label: '등록', short: 'Upload', icon: 'plus' },
 ];
 
 export function Layout() {

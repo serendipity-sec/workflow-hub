@@ -74,11 +74,11 @@ export function HomePage() {
             수 있습니다.
           </p>
           <div className="hero-actions">
-            <ButtonLink to="/workflows/new">
+            <ButtonLink to="/my/new">
               워크플로 등록하기
               <Icon name="arrow-right" size={16} />
             </ButtonLink>
-            <ButtonLink to="/workflows" variant="secondary">
+            <ButtonLink to="/my" variant="secondary">
               내 워크플로 보기
             </ButtonLink>
           </div>
@@ -155,11 +155,11 @@ export function HomePage() {
           <h2 id="cta-heading">첫 워크플로를 등록해 보세요</h2>
           <p>n8n 편집기에서 내보낸 JSON 파일 하나면 충분합니다.</p>
           <div className="cta-actions">
-            <ButtonLink to="/workflows/new">
+            <ButtonLink to="/my/new">
               워크플로 등록하기
               <Icon name="arrow-right" size={16} />
             </ButtonLink>
-            <ButtonLink to="/workflows" variant="ghost">
+            <ButtonLink to="/my" variant="ghost">
               내 워크플로 보기
             </ButtonLink>
           </div>
