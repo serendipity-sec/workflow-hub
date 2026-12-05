@@ -453,6 +453,14 @@ register(
       "먼저 목적지·데이터 출처 해석을 확인하고 실제로 부족한 수신·공유 정책 근거를 운영자에게 확인하세요.",
   },
 );
+registerExtended("definition_evidence_limit", {
+  kind: "analyzer_extension",
+  scopeOnly: false,
+  explanation:
+    "검사 결과의 크기 한도 때문에 일부 경로 근거 위치의 표시를 생략했습니다. 탐지 결과와 비활성 노드 가정은 유지합니다.",
+  nextStep:
+    "표시된 탐지 위치와 원본 워크플로의 경로를 함께 검토하세요. 근거 표시의 생략을 경로 부재로 해석하지 않습니다.",
+});
 const unknownCause: Cause = {
   kind: "unclassified",
   scopeOnly: false,

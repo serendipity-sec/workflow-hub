@@ -1377,6 +1377,12 @@ function errorOutputRule(context: FlowContext, result: RuleResult): void {
             severity,
           );
           if (!added) continue;
+          if (
+            value.paths.some((path) =>
+              path.some((key) => context.nodeByKey.get(key)?.disabled),
+            )
+          )
+            added.assumptions.push("node_disabled_in_file");
           added.assumptions.push(
             "error_storage_visibility_unverified",
             "sensitivity_candidate_not_confirmed_content",

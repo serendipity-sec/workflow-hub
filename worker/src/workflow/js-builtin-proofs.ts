@@ -224,7 +224,8 @@ export function builtinProofs(ast: unknown) {
           (field) =>
             isObject(field) &&
             isObject(field.key) &&
-            (field.key.name ?? field.key.value) === prop,
+            (field.key.name ?? field.key.value) !== undefined &&
+            String(field.key.name ?? field.key.value) === prop,
         );
         if (isObject(field) && field.kind === "init" && field.method !== true)
           return fact(field.value, depth + 1);

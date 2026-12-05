@@ -7,6 +7,8 @@ import { spawnSync } from "node:child_process";
 import { parse } from "acorn";
 import { assessBytes } from "../dist/assessment/assessment-engine.js";
 import { analyzeFlow } from "../dist/rules/static-flow.js";
+import { analyzeStatic } from "../dist/analysis/static-engine.js";
+import { boundStaticEvidence } from "../dist/analysis/static-evidence-budget.js";
 import { analyzeAiFlow } from "../dist/rules/ai-flow.js";
 import { createContext } from "../dist/workflow/static-context.js";
 import { buildValueFlow } from "../dist/workflow/value-flow.js";
@@ -19,7 +21,12 @@ import {
 import { isExtensionReviewedNode } from "../dist/workflow/node-registry.js";
 import { inspectionSchema } from "../dist/service/inspection.js";
 import { buildServiceReport } from "../dist/service/service-report.js";
-import { ruleResultSchema } from "../dist/contracts/static-contract.js";
+import {
+  ruleResultSchema,
+  stableId,
+  staticLimits,
+  staticReportSchema,
+} from "../dist/contracts/static-contract.js";
 
 const node = (name, type, typeVersion = 1, parameters = {}, raw = {}) => ({
   id: name,
@@ -459,10 +466,14 @@ test("rereview: every direct-reference trace contributes disabled assumptions in
         });
         const candidates = analyzeFlow(ctx)
           .map((rule) => ruleResultSchema.parse(rule))
-          .flatMap((rule) => rule.findings)
-          .filter((finding) => finding.claim === "supported_path");
-        assert.ok(candidates.length, sink.type);
-        for (const candidate of candidates) {
+          .flatMap((rule) => rule.findings);
+        if (sink.type === "n8n-nodes-base.httpRequest")
+          assertHttpPathFindings(candidates);
+        const supported = candidates.filter(
+          (f) => f.claim === "supported_path",
+        );
+        assert.ok(supported.length, sink.type);
+        for (const candidate of supported) {
           assert.equal(
             candidate.assumptions.includes("node_disabled_in_file"),
             disabled,
@@ -502,10 +513,11 @@ test("rereview: every direct-reference trace contributes disabled assumptions in
   });
   const candidates = analyzeFlow(ctx)
     .map((rule) => ruleResultSchema.parse(rule))
-    .flatMap((rule) => rule.findings)
-    .filter((finding) => finding.claim === "supported_path");
-  assert.ok(candidates.length);
-  for (const candidate of candidates) {
+    .flatMap((rule) => rule.findings);
+  assertHttpPathFindings(candidates);
+  for (const candidate of candidates.filter(
+    (f) => f.claim === "supported_path",
+  )) {
     assert.ok(candidate.assumptions.includes("node_disabled_in_file"));
     assert.equal(
       new Set(candidate.evidence.map((e) => e.location.nodeKey)).size,
@@ -514,6 +526,19 @@ test("rereview: every direct-reference trace contributes disabled assumptions in
     assert.equal(candidate.evidence.length, ctx.nodes.length + 1);
   }
 });
+
+function assertHttpPathFindings(candidates) {
+  for (const [ruleId, code] of [
+    ["N8N_HTTP_EGRESS", "dynamic_request_destination"],
+    ["N8N_HTTP_SSRF", "dynamic_request_authority"],
+  ]) {
+    const finding = candidates.find(
+      (f) => f.ruleId === ruleId && hasCode(f, code),
+    );
+    assert.ok(finding, `${ruleId}: ${code}`);
+    assert.equal(finding.claim, "supported_path", code);
+  }
+}
 
 const assertGeneralExceptionAnalysis = (source) => {
   assert.equal(screenCodeEffects(ast(source)).pureDataOnly, false, source);
@@ -591,4 +616,165 @@ test("rereview: proven Number locale calls keep Date context and check argument 
       source,
     );
   }
+});
+
+test("final rereview: numeric and string object keys use the last equivalent definition", () => {
+  for (const source of [
+    'const row = ({ "0": null, "0": [], 0: null })["0"]; return row.value;',
+    'const row = ({ 0: [], "0": null })[0]; return row.value;',
+  ])
+    assertGeneralExceptionAnalysis(source);
+  for (const source of [
+    'const row = ({ "0": null, 0: [] })["0"]; return row.length;',
+    'const row = ({ 0: null, "0": [] })[0]; return row.length;',
+  ])
+    assert.equal(screenCodeEffects(ast(source)).pureDataOnly, true, source);
+});
+
+test("final rereview: error payloads retain disabled intermediate path assumptions", () => {
+  for (const type of ["noOp", "set"])
+    for (const disabled of [true, false]) {
+      const ctx = context(
+        chain(
+          node("Hook", "webhook", 2.1),
+          node(
+            "Pass",
+            type,
+            type === "set" ? 3.4 : 1,
+            type === "set" ? { includeOtherFields: true } : {},
+            { disabled },
+          ),
+          node("Fail", "stopAndError", 1, { errorMessage: "={{ $json }}" }),
+        ),
+      );
+      const found = analyzeFlow(ctx)
+        .flatMap((r) => r.findings)
+        .find((f) => hasCode(f, "whole_input_in_error_payload"));
+      assert.ok(found, type);
+      assert.equal(
+        found.assumptions.includes("node_disabled_in_file"),
+        disabled,
+        type,
+      );
+    }
+});
+
+test("final rereview: bounded reports preserve all findings and disclose omitted path evidence", async () => {
+  const sources = [node("A", "webhook", 2.1), node("B", "webhook", 2.1)];
+  const passes = Array.from({ length: 60 }, (_, i) =>
+    node(`Pass${i}`, "noOp", 1, {}, { disabled: i === 59 }),
+  );
+  const sinks = Array.from({ length: 60 }, (_, i) =>
+    node(`Send${i}`, "httpRequest", 4.2, {
+      url: "={{ $('A').first().json.body }}{{ $('B').first().json.body }}",
+    }),
+  );
+  const doc = {
+    nodes: [...sources, ...passes, ...sinks],
+    connections: wiring([
+      ...passes.slice(1).map((pass, i) => [passes[i].name, pass.name]),
+      ["B", "Pass0"],
+      ["A", "Pass59"],
+      ...sinks.map((sink) => ["Pass59", sink.name]),
+    ]),
+  };
+  const bytes = Buffer.from(JSON.stringify(doc));
+  const ctx = createContext(bytes);
+  const before = analyzeFlow(ctx).flatMap((r) => r.findings);
+  assert.equal(before.length, 120);
+  const report = analyzeStatic(bytes, {
+    tool: "gitleaks",
+    version: "8.30.1",
+    status: "completed",
+    findings: [],
+  });
+  assert.notEqual(report.status, "error", JSON.stringify(report));
+  staticReportSchema.parse(report);
+  assert.ok(
+    Buffer.byteLength(JSON.stringify(report)) <= staticLimits.resultBytes,
+  );
+  const after = report.rules.flatMap((r) => r.findings);
+  for (const original of before) {
+    const retained = after.find((f) => f.id === original.id);
+    assert.ok(retained, original.id);
+    assert.equal(retained.claim, original.claim);
+    assert.equal(retained.severity, original.severity);
+    assert.deepEqual(retained.assumptions, original.assumptions);
+    assert.ok(retained.assumptions.includes("node_disabled_in_file"));
+    assert.deepEqual(retained.evidence[0], original.evidence[0]);
+  }
+  for (const rule of report.rules.filter((r) =>
+    ["egress", "ssrf"].includes(r.category),
+  )) {
+    const limited = rule.diagnostics.filter(
+      (d) => d.code === "definition_evidence_limit",
+    );
+    assert.equal(limited.length, 1);
+    for (const coverage of rule.coverage.filter((c) => c.findingIds.length)) {
+      assert.equal(coverage.status, "partial");
+      assert.ok(coverage.diagnosticIds.includes(limited[0].id));
+    }
+  }
+  const unchanged = structuredClone(report);
+  boundStaticEvidence(unchanged);
+  assert.deepEqual(unchanged, report);
+  assert.deepEqual(
+    analyzeStatic(bytes, {
+      tool: "gitleaks",
+      version: "8.30.1",
+      status: "completed",
+      findings: [],
+    }),
+    report,
+  );
+
+  // A full diagnostic budget must remain schema-consistent when evidence
+  // omission needs its own diagnostic, with or without an existing summary.
+  for (const existingSummary of [false, true]) {
+    const saturated = structuredClone(report);
+    for (const rule of saturated.rules.filter((r) =>
+      ["egress", "ssrf"].includes(r.category),
+    )) {
+      for (const finding of rule.findings)
+        finding.evidence = before.find((f) => f.id === finding.id).evidence;
+      const location = { nodeKey: null, pointer: "/nodes" };
+      rule.diagnostics = Array.from({ length: 256 }, (_, i) => {
+        const code =
+          existingSummary && i === 255
+            ? "definition_diagnostic_limit"
+            : `test_diagnostic_${i}`;
+        return { id: stableId(rule.ruleId, location, code), code, location };
+      });
+      for (const [index, scope] of rule.coverage.entries()) {
+        scope.diagnosticIds =
+          index === 0 ? rule.diagnostics.map((d) => d.id) : [];
+        scope.status = index === 0 ? "partial" : "checked";
+      }
+      ruleResultSchema.parse(rule);
+    }
+    boundStaticEvidence(saturated);
+    staticReportSchema.parse(saturated);
+    for (const rule of saturated.rules.filter((r) =>
+      ["egress", "ssrf"].includes(r.category),
+    )) {
+      assert.equal(rule.diagnostics.length, 256);
+      for (const code of [
+        "definition_evidence_limit",
+        "definition_diagnostic_limit",
+      ])
+        assert.equal(rule.diagnostics.filter((d) => d.code === code).length, 1);
+    }
+  }
+  const assessment = await assess(doc);
+  assert.notEqual(assessment.status, "error", JSON.stringify(assessment));
+  assert.ok(
+    assessment.files[0].base.rules
+      .flatMap((r) => r.diagnostics)
+      .some((d) => d.code === "definition_evidence_limit"),
+  );
+  assert.ok(
+    buildServiceReport(assessment).analysisGaps.some(
+      (gap) => gap.code === "definition_evidence_limit",
+    ),
+  );
 });
