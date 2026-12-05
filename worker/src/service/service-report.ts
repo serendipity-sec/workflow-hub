@@ -1429,8 +1429,10 @@ export function buildServiceReport(input: unknown): ServiceReport {
   // Reproduce historical artifacts and their LLM binding with their old semantics.
   const scoped = !legacyServiceReportVersions.has(report.engineVersion);
   const reachabilityScoped = scoped && report.engineVersion !== "0.9.0";
-  const extendedDiagnostics = report.engineVersion === "0.12.0";
-  const groupAnalysisGaps = report.engineVersion === "0.12.0";
+  const extendedDiagnostics = ["0.12.0", "0.12.1"].includes(
+    report.engineVersion,
+  );
+  const groupAnalysisGaps = extendedDiagnostics;
   const output: ServiceReport = {
     serviceReportVersion: scoped ? "1.1.0" : "1.0.0",
     inputSha256: report.inputSha256,

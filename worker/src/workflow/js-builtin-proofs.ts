@@ -19,6 +19,9 @@ export function builtinProofs(ast: unknown) {
   const bindings = new Map<string, Record<string, unknown>>();
   const ambiguous = new Set<string>();
   const written = new Set<string>();
+  const mutable = new Set<string>();
+  const writes = new Map<string, Record<string, unknown>[]>();
+  const unsupportedWrites = new Set<string>();
   const callbacks = new Map<
     Record<string, unknown>,
     {
@@ -41,13 +44,18 @@ export function builtinProofs(ast: unknown) {
   let hasMemberWrites = false;
   const pending = [ast];
   let remaining = 10000;
-  const bind = (pattern: unknown, initializer?: Record<string, unknown>) => {
+  const bind = (
+    pattern: unknown,
+    initializer?: Record<string, unknown>,
+    canWrite = false,
+  ) => {
     const parts = [pattern];
     while (parts.length && --remaining > 0) {
       const part = parts.pop();
       if (!isObject(part)) continue;
       if (part.type === "Identifier" && typeof part.name === "string") {
         if (bindings.has(part.name)) ambiguous.add(part.name);
+        if (canWrite) mutable.add(part.name);
         bindings.set(
           part.name,
           part === pattern ? (initializer ?? part) : part,
@@ -55,9 +63,44 @@ export function builtinProofs(ast: unknown) {
       } else parts.push(...Object.values(part).flat());
     }
   };
+  const uncertainWrite = (target: unknown): void => {
+    const targets = [target];
+    while (targets.length && --remaining > 0) {
+      const part = targets.pop();
+      if (!isObject(part)) continue;
+      if (part.type === "Identifier" && typeof part.name === "string") {
+        written.add(part.name);
+        unsupportedWrites.add(part.name);
+      } else if (part.type === "MemberExpression") {
+        hasMemberWrites = true;
+        targets.push(part.object);
+      } else if (part.type === "ArrayPattern" && Array.isArray(part.elements))
+        targets.push(...part.elements);
+      else if (
+        part.type === "ObjectPattern" &&
+        Array.isArray(part.properties)
+      ) {
+        for (const property of part.properties)
+          if (isObject(property))
+            targets.push(property.value ?? property.argument);
+      } else if (part.type === "RestElement") targets.push(part.argument);
+      else if (part.type === "AssignmentPattern") targets.push(part.left);
+    }
+  };
   while (pending.length && --remaining > 0) {
     const node = pending.pop();
     if (!isObject(node)) continue;
+    if (
+      node.type === "VariableDeclaration" &&
+      node.kind === "let" &&
+      Array.isArray(node.declarations)
+    )
+      for (const declaration of node.declarations)
+        if (isObject(declaration) && isObject(declaration.id)) {
+          const id = declaration.id;
+          if (id.type === "Identifier" && typeof id.name === "string")
+            mutable.add(id.name);
+        }
     if (node.type === "VariableDeclarator")
       bind(
         node.id,
@@ -76,20 +119,24 @@ export function builtinProofs(ast: unknown) {
     ) {
       if (node.id) bind(node.id);
       if (Array.isArray(node.params))
-        node.params.forEach((param) => bind(param));
+        node.params.forEach((param) => bind(param, undefined, true));
     }
-    if (node.type === "CatchClause") bind(node.param);
+    if (node.type === "CatchClause") bind(node.param, undefined, true);
     if (
       node.type === "AssignmentExpression" ||
       node.type === "UpdateExpression"
     ) {
-      let target = node.left ?? node.argument;
-      if (isObject(target) && target.type === "MemberExpression")
-        hasMemberWrites = true;
-      while (isObject(target) && target.type === "MemberExpression")
-        target = target.object;
-      if (isObject(target) && typeof target.name === "string")
+      const target = node.left ?? node.argument;
+      if (
+        isObject(target) &&
+        target.type === "Identifier" &&
+        typeof target.name === "string"
+      ) {
         written.add(target.name);
+        const values = writes.get(target.name) ?? [];
+        values.push(node);
+        writes.set(target.name, values);
+      } else uncertainWrite(target);
     }
     if (node.type === "CallExpression" && Array.isArray(node.arguments)) {
       const fn = node.arguments[0];
@@ -115,6 +162,19 @@ export function builtinProofs(ast: unknown) {
   }
   const isGlobal = (name: string) =>
     remaining > 0 && !bindings.has(name) && !written.has(name);
+  const initializedReference = (node: Record<string, unknown>): boolean => {
+    if (remaining <= 0 || typeof node.name !== "string") return false;
+    const binding = bindings.get(node.name);
+    return (
+      binding !== undefined &&
+      !ambiguous.has(node.name) &&
+      typeof binding.end === "number" &&
+      typeof node.start === "number" &&
+      binding.end <= node.start
+    );
+  };
+  const writableReference = (node: Record<string, unknown>): boolean =>
+    initializedReference(node) && mutable.has(String(node.name));
   const property = (node: Record<string, unknown>): string | undefined => {
     if (!isObject(node.property)) return;
     return node.computed === true
@@ -126,6 +186,7 @@ export function builtinProofs(ast: unknown) {
         : undefined;
   };
   let proofBudget = 10000;
+  const provingStrings = new Set<string>();
   const mergeFacts = (values: Fact[], depth: number): Fact => {
     if (--proofBudget <= 0 || depth > 32 || values.length === 0) return unknown;
     const kind = values[0]!.kind;
@@ -160,6 +221,13 @@ export function builtinProofs(ast: unknown) {
         : unknown;
     }
     if (node.type === "TemplateLiteral") return { kind: "string" };
+    if (node.type === "BinaryExpression" && node.operator === "+") {
+      const left = fact(node.left, depth + 1);
+      const right = fact(node.right, depth + 1);
+      if (left.kind === "string" || right.kind === "string")
+        return { kind: "string" };
+      return unknown;
+    }
     if (node.type === "ObjectExpression") return { kind: "object" };
     if (node.type === "ArrayExpression" && Array.isArray(node.elements)) {
       const elements = node.elements.map((element) => fact(element, depth + 1));
@@ -170,12 +238,13 @@ export function builtinProofs(ast: unknown) {
     }
     if (node.type === "Identifier" && typeof node.name === "string") {
       const name = node.name;
-      if (written.has(name) || ambiguous.has(name)) return unknown;
+      if (ambiguous.has(name)) return unknown;
       const binding = bindings.get(name);
       if (binding) {
         const callback = callbacks.get(binding);
         if (
           callback &&
+          !written.has(name) &&
           typeof node.start === "number" &&
           typeof callback.body.start === "number" &&
           typeof callback.body.end === "number" &&
@@ -197,6 +266,29 @@ export function builtinProofs(ast: unknown) {
           binding.end > node.start
         )
           return unknown;
+        if (written.has(name)) {
+          if (!mutable.has(name) || unsupportedWrites.has(name)) return unknown;
+          if (provingStrings.has(name)) return { kind: "string" };
+          if (fact(binding, depth + 1).kind !== "string") return unknown;
+          provingStrings.add(name);
+          try {
+            // Prove a type invariant, not a concrete value or execution order.
+            // Every write must preserve the initialized primitive string.
+            const preservesString = (writes.get(name) ?? []).every(
+              (write) =>
+                write.type === "AssignmentExpression" &&
+                typeof write.start === "number" &&
+                typeof binding.end === "number" &&
+                write.start >= binding.end &&
+                (write.operator === "+=" ||
+                  (write.operator === "=" &&
+                    fact(write.right, depth + 1).kind === "string")),
+            );
+            return preservesString ? { kind: "string" } : unknown;
+          } finally {
+            provingStrings.delete(name);
+          }
+        }
         return binding === node ? unknown : fact(binding, depth + 1);
       }
       if (["$json", "$input", "$env", "$credentials"].includes(name))
@@ -345,5 +437,11 @@ export function builtinProofs(ast: unknown) {
     }
     return unknown;
   };
-  return { isGlobal, fact, hasMemberWrites };
+  return {
+    isGlobal,
+    fact,
+    hasMemberWrites,
+    initializedReference,
+    writableReference,
+  };
 }

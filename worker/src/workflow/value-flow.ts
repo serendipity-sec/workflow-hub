@@ -4973,7 +4973,21 @@ class ValueFlowAnalyzer implements ValueFlow {
       }
       return result;
     };
-    if (value.fieldsComplete === false && !value.fields) return unresolved();
+    const runtimeShapeOnly =
+      value.status === "partial" &&
+      value.fullObject &&
+      !value.fields &&
+      value.transforms.length === 0 &&
+      value.origins.length > 0 &&
+      value.origins.every(
+        (origin) => origin.kind !== "literal" && !origin.projectionUnknown,
+      ) &&
+      value.diagnosticCodes.length > 0 &&
+      value.diagnosticCodes.every((code) =>
+        runtimeOnlyShapeDiagnostics.has(code),
+      );
+    if (value.fieldsComplete === false && !value.fields && !runtimeShapeOnly)
+      return unresolved();
     if (value.fields) {
       // A bounded prefix does not establish absence, and a later expression
       // property may overwrite an earlier key. Preserve the aggregate's known
@@ -5021,7 +5035,8 @@ class ValueFlowAnalyzer implements ValueFlow {
           "subworkflow_argument_cycle_unresolved",
         ].includes(code),
       );
-    if (value.status !== "resolved" && !lineageOnly) return unresolved();
+    if (value.status !== "resolved" && !lineageOnly && !runtimeShapeOnly)
+      return unresolved();
     if (typeof value.constant === "string") {
       const key = path[0]!;
       const index = /^(?:0|[1-9]\d*)$/.test(key) ? Number(key) : -1;
@@ -5077,11 +5092,33 @@ class ValueFlowAnalyzer implements ValueFlow {
     const result = join(
       projected,
       nodeKey,
-      value.status !== "resolved" ? "field_projection_partial" : undefined,
+      value.status !== "resolved" && !runtimeShapeOnly
+        ? "field_projection_partial"
+        : undefined,
       true,
     );
+    const runtimeClasses = runtimeShapeOnly
+      ? unique([
+          ...result.sensitivityClasses,
+          ...value.sensitivityClasses,
+        ]).sort((a, b) => severity(b) - severity(a))
+      : result.sensitivityClasses;
     return {
       ...result,
+      ...(runtimeShapeOnly
+        ? {
+            status: "partial" as const,
+            presence: "unknown" as const,
+            trust: value.trust === "external" ? value.trust : result.trust,
+            sensitivity: runtimeClasses[0]!,
+            sensitivityClasses: runtimeClasses,
+            sensitivityBasis: unique([
+              ...result.sensitivityBasis,
+              ...value.sensitivityBasis,
+            ]),
+            guards: [],
+          }
+        : {}),
       paths: unique([...result.paths, ...value.paths]).slice(
         0,
         valueFlowLimits.alternatives,

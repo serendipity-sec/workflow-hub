@@ -2,6 +2,7 @@ import type { AbstractValue } from "./value-flow.js";
 import { preserveValueShape } from "./value-shape.js";
 import { createHash } from "node:crypto";
 import { tokenizer, type Token } from "acorn";
+import { builtinProofs } from "./js-builtin-proofs.js";
 
 type Ast = Record<string, unknown>;
 const object = (value: unknown): value is Ast =>
@@ -375,6 +376,27 @@ export function analyzeBoundedCode(
     if (sourceFacts.length < 256) sourceFacts.push(value);
     else observationLimited = true;
   };
+  const inputHelperCall = (value: Ast): Ast | undefined => {
+    let current: unknown = value;
+    for (let depth = 0; depth < 32 && object(current); depth++) {
+      const callee = current.callee;
+      if (
+        current.type === "CallExpression" &&
+        object(callee) &&
+        callee.type === "MemberExpression" &&
+        callee.computed !== true &&
+        object(callee.object) &&
+        callee.object.type === "Identifier" &&
+        callee.object.name === "$input" &&
+        ["all", "first", "last"].includes(keyOf(callee) ?? "") &&
+        Array.isArray(current.arguments) &&
+        current.arguments.length === 0
+      )
+        return current;
+      current = object(current.object) ? current.object : current.callee;
+    }
+    return undefined;
+  };
   while (pending.length) {
     const frame = pending.pop()!;
     const value = frame.value;
@@ -398,7 +420,15 @@ export function analyzeBoundedCode(
         )
       ) {
         if (shadowed.has(String(root.name))) bindingUnresolved = true;
-        else fact(value);
+        else {
+          const call =
+            frame.field === "callee" && frame.parent?.type === "CallExpression"
+              ? inputHelperCall(frame.parent)
+              : undefined;
+          // Observe the input data, not the callable .all/.map member. The
+          // transfer interpreter still handles unsupported calls separately.
+          fact(call ?? value);
+        }
       }
     } else if (
       value.type === "Literal" &&
@@ -512,6 +542,7 @@ export function analyzeBoundedCode(
     );
   }
   let opaque = false;
+  const typeProofs = builtinProofs(program);
   let objectMutation = false;
   let exceptionFlow = false;
   let steps = 0;
@@ -1231,6 +1262,29 @@ export function analyzeBoundedCode(
         return madeObject({ json: host.input() });
       const receiver = expression(ast.object, state, depth + 1);
       const key = keyOf(ast);
+      if (
+        key === "length" &&
+        ["array", "string"].includes(typeProofs.fact(ast.object).kind)
+      ) {
+        // A proven intrinsic length is scalar metadata, not a projected data
+        // field. Preserve its source sensitivity and uncertainty, never a
+        // concrete count, guard, or representative collection element.
+        return {
+          ...receiver,
+          constant: undefined,
+          fields: undefined,
+          fieldsComplete: false,
+          fullObject: false,
+          representativeElement: undefined,
+          representativeSelection: undefined,
+          projectionAlternatives: undefined,
+          projectionDependencies: undefined,
+          guards: [],
+          valueId: createHash("sha256")
+            .update(JSON.stringify(["code_intrinsic_length", receiver.valueId]))
+            .digest("hex"),
+        };
+      }
       if (key !== undefined) return projectField(receiver, key);
       const index = object(ast.property)
         ? expression(ast.property, state, depth + 1)

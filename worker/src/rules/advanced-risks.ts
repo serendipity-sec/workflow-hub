@@ -820,7 +820,6 @@ function javascriptRules(context: Context, flow: ValueFlow): RuleResult {
         return childModule(moduleFor(ast.object, bindings), member(ast));
       }
     };
-    let pureDataOnly = false;
     const visit = (
       ast: Record<string, unknown>,
       bindings: Map<string, Binding>,
@@ -999,7 +998,7 @@ function javascriptRules(context: Context, flow: ValueFlow): RuleResult {
                 : undefined,
           });
         }
-        if (!pureDataOnly) scope.diagnostic("javascript_control_flow_partial");
+        scope.diagnostic("javascript_control_flow_partial");
         return;
       }
       if (
@@ -1040,7 +1039,7 @@ function javascriptRules(context: Context, flow: ValueFlow): RuleResult {
                 : undefined,
           });
         }
-        if (!pureDataOnly) scope.diagnostic("javascript_control_flow_partial");
+        scope.diagnostic("javascript_control_flow_partial");
         return;
       }
       if (
@@ -1188,8 +1187,10 @@ function javascriptRules(context: Context, flow: ValueFlow): RuleResult {
         allowAwaitOutsideFunction: true,
       }) as unknown;
       if (isObject(ast)) {
-        pureDataOnly = !toolCode && screenCodeEffects(ast).pureDataOnly;
-        visit(ast, env);
+        // The whole-program proof excludes effectful calls and unsafe reads.
+        // Rewalking proven local formatting through the expression-only flow
+        // engine otherwise creates gaps for bindings it does not interpret.
+        if (toolCode || !screenCodeEffects(ast).pureDataOnly) visit(ast, env);
       }
       scope.diagnostic("javascript_semantics_partially_analyzed");
     } catch {
