@@ -36,9 +36,9 @@ n8n의 템플릿 심사·보안 감사·버전 리뷰, 제3자 공유 경로, �
 
 제품 범위·우선순위·결정 상태는 [개발 계획](docs/PLAN.md), 검사 방식과 지원 범위는 [보안 설계안](docs/SECURITY_DESIGN.md)에서 관리합니다.
 
-[#8](https://github.com/serendipity-sec/workflow-hub/issues/8)·[#10](https://github.com/serendipity-sec/workflow-hub/pull/10)에 따라 새 워크플로는 `v1`에서 시작하고, 작은 업데이트는 `v1.1`, `v1.2`, 주요 업데이트는 `v2`처럼 다음 정수 버전으로 올립니다. 파생 기능을 도입하면 파생본은 독립 워크플로의 `v1`이며, 부모·자식 버전 트리는 현재 DB 모델에 포함하지 않습니다. 수정 기준과 결과 버전, 출처·검사 이력의 연결은 후속 보안 확장 제안입니다.
+[#8](https://github.com/serendipity-sec/workflow-hub/issues/8)·[#10](https://github.com/serendipity-sec/workflow-hub/pull/10)에 따라 새 워크플로는 `v1`에서 시작하고, [#85](https://github.com/serendipity-sec/workflow-hub/issues/85)부터 화면에서는 수정본을 등록할 때마다 작은 수정·큰 수정 구분 없이 `v2`, `v3`처럼 다음 정수 버전으로 올립니다. 파생 기능을 도입하면 파생본은 독립 워크플로의 `v1`이며, 부모·자식 버전 트리는 현재 DB 모델에 포함하지 않습니다. 수정 기준과 결과 버전, 출처·검사 이력의 연결은 후속 보안 확장 제안입니다.
 
-[#27](https://github.com/serendipity-sec/workflow-hub/issues/27)의 `MINOR`는 선택한 계열의 최신 버전에서 올립니다. `v2` 등록 후에도 `v1.1`에서 `v1.2`를 만들 수 있습니다. `MAJOR`는 번호가 가장 높은 계열의 최신 버전에서 올립니다. 다운로드를 차단한 버전은 소유자가 다시 허용할 수 있습니다.
+[#27](https://github.com/serendipity-sec/workflow-hub/issues/27)의 서버 API는 `MINOR`(선택한 계열의 최신 버전에서 `v1.1`, `v1.2`처럼 증가)와 `MAJOR`(번호가 가장 높은 계열의 최신 버전에서 다음 정수로 증가)를 지원하지만, 화면은 `MAJOR`만 사용합니다. 이미 등록된 `v1.1` 같은 번호는 그대로 표시됩니다. 다운로드를 차단한 버전은 소유자가 다시 허용할 수 있습니다.
 
 [#37](https://github.com/serendipity-sec/workflow-hub/issues/37)의 삭제는 버전을 지우지 않고 삭제 표시만 해서 즉시 조회·다운로드·비교에서 제외하며, 삭제한 번호는 다시 쓰지 않습니다. 소유자는 삭제 후 유예 기간(`WORKFLOW_DELETE_GRACE`, 기본 7일) 안에 복구할 수 있습니다. 실제 복구 기한은 삭제 응답의 `restoreUntil`로 확인하며, 유예 기간이 지나면 S3 원본을 지우므로 복구할 수 없습니다. 살아 있는 버전이 하나뿐일 때 그 버전을 삭제하면 워크플로 전체가 삭제됩니다. 화면에서 워크플로 삭제 경고 없이 확인한 버전 삭제는 `allowWorkflowDelete=false`를 보내므로, 그사이 다른 곳에서 나머지 버전이 지워졌다면 서버가 `409 LAST_VERSION_REMAINING`으로 거절하고 화면이 다시 불러온 목록을 기준으로 워크플로 전체 삭제를 다시 묻습니다([#46](https://github.com/serendipity-sec/workflow-hub/issues/46)). 삭제된 항목은 목록의 `includeDeleted=true`로 조회합니다.
 

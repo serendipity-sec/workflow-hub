@@ -12,7 +12,7 @@ const IDLE: Copy = { state: 'idle', at: 0 };
 /**
  * The server-recorded SHA-256 and size of one version's original file, so the
  * owner can check a downloaded file against it. The full hash can be copied.
- * `name` tells the copy buttons apart, e.g. "v1.1" or "최신 버전 v2".
+ * `name` tells the copy buttons apart, e.g. "v2" or "최신 버전 v3".
  */
 export function FileIdentity({
   name,
