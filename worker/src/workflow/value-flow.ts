@@ -2651,15 +2651,23 @@ class ValueFlowAnalyzer implements ValueFlow {
     parameters: unknown,
     depth: number,
   ): AbstractValue[] {
-    if (depth > 24) return [];
+    if (depth > 24) {
+      this.note(nodeKey, "parameter_expression_limit");
+      return [this.unknown(nodeKey, "parameter_expression_limit", [])];
+    }
     const results: AbstractValue[] = [];
     const pending: { value: unknown; walkDepth: number }[] = [
       { value: parameters, walkDepth: 0 },
     ];
     let visited = 0;
-    while (pending.length > 0 && visited++ < 256 && results.length < 32) {
+    let truncated = false;
+    while (pending.length > 0 && visited < 256 && results.length < 32) {
+      visited++;
       const { value, walkDepth } = pending.pop()!;
-      if (walkDepth > 16) continue;
+      if (walkDepth > 16) {
+        truncated = true;
+        continue;
+      }
       if (
         typeof value === "string" &&
         value.startsWith("=") &&
@@ -2667,12 +2675,20 @@ class ValueFlowAnalyzer implements ValueFlow {
       ) {
         results.push(this.resolveValue(nodeKey, value, {}, depth + 1));
       } else if (Array.isArray(value)) {
+        if (value.length > 64) truncated = true;
         for (const item of value.slice(0, 64))
           pending.push({ value: item, walkDepth: walkDepth + 1 });
       } else if (isObject(value)) {
-        for (const item of Object.values(value).slice(0, 64))
+        const entries = Object.values(value);
+        if (entries.length > 64) truncated = true;
+        for (const item of entries.slice(0, 64))
           pending.push({ value: item, walkDepth: walkDepth + 1 });
       }
+    }
+    if (pending.length > 0) truncated = true;
+    if (truncated) {
+      this.note(nodeKey, "parameter_expression_limit");
+      results.push(this.unknown(nodeKey, "parameter_expression_limit", []));
     }
     return results;
   }
@@ -3042,6 +3058,19 @@ class ValueFlowAnalyzer implements ValueFlow {
           node.parameters,
           depth + 1,
         );
+        const applyParamLimit = (base: AbstractValue): AbstractValue =>
+          paramValues.some((val) =>
+            val.diagnosticCodes.includes("parameter_expression_limit"),
+          )
+            ? partialValue(
+                join(
+                  [base, ...paramValues],
+                  nodeKey,
+                  "parameter_expression_limit",
+                ),
+                "parameter_expression_limit",
+              )
+            : base;
         if (
           localCatalog.kind === "passthrough" &&
           incoming.length === 1 &&
@@ -3049,22 +3078,20 @@ class ValueFlowAnalyzer implements ValueFlow {
           outgoing.every((edge) => edge.output === 0)
         ) {
           result = this.input(nodeKey, path, depth + 1);
-          if (
-            paramValues.some((val) =>
-              val.diagnosticCodes.includes("direct_reference_unconnected"),
-            )
-          ) {
-            result = this.unknown(nodeKey, "direct_reference_unconnected", [
-              result,
-              ...paramValues,
-            ]);
-          }
+          result = paramValues.some((val) =>
+            val.diagnosticCodes.includes("direct_reference_unconnected"),
+          )
+            ? this.unknown(nodeKey, "direct_reference_unconnected", [
+                result,
+                ...paramValues,
+              ])
+            : applyParamLimit(result);
         } else if (
           localCatalog.kind === "append_merge" &&
           incoming.every((edge) => edge.input < localCatalog.inputs) &&
           outgoing.every((edge) => edge.output === 0)
         ) {
-          result = this.mergeValue(node, path, depth + 1);
+          result = applyParamLimit(this.mergeValue(node, path, depth + 1));
         } else {
           result = this.unknown(nodeKey, "node_transform_unsupported", [
             this.source(node, path, "node_output", depth + 1),

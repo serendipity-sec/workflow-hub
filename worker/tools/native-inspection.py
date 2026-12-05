@@ -288,7 +288,16 @@ def run(mode, fields):
                 diagnostic("native_field_size_limit", index)
                 continue
             try:
-                tree = ast.parse(source, mode="exec")
+                try:
+                    tree = ast.parse(source, mode="exec")
+                except (RecursionError, MemoryError):
+                    diagnostic("python_ast_limit", index)
+                    continue
+                except SyntaxError as error:
+                    if "too many nested" in str(error.msg):
+                        diagnostic("python_ast_limit", index)
+                        continue
+                    raise
                 nodes = list(ast.walk(tree))
                 if len(nodes) > 10000:
                     diagnostic("python_ast_limit", index)
@@ -309,12 +318,18 @@ def run(mode, fields):
                         aliases.pop(item.name, None)
 
                 def name_of(item):
-                    if isinstance(item, ast.Name):
-                        return aliases.get(item.id, "")
-                    if isinstance(item, ast.Attribute):
-                        parent = name_of(item.value)
-                        return parent + "." + item.attr if parent else ""
-                    return ""
+                    # Iterative resolution prevents RecursionError on deep chains
+                    # (`a.a.a...`) from dropping downstream sink findings.
+                    attributes = []
+                    while isinstance(item, ast.Attribute):
+                        attributes.append(item.attr)
+                        item = item.value
+                    if not isinstance(item, ast.Name):
+                        return ""
+                    base = aliases.get(item.id, "")
+                    if not base:
+                        return ""
+                    return ".".join([base, *reversed(attributes)])
 
                 def external(item):
                     return any(isinstance(part, ast.Name) and part.id in tainted for part in ast.walk(item))

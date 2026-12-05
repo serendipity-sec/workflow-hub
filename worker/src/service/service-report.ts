@@ -181,6 +181,7 @@ describe(
     "definition_finding_limit",
     "definition_origin_limit",
     "flow_budget_exceeded",
+    "parameter_expression_limit",
     "sql_template_limit",
     "expression_template_limit",
     "native_field_size_limit",

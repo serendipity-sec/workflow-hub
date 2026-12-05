@@ -2,6 +2,7 @@ import { buildValueFlow } from "../workflow/value-flow.js";
 import { parameterTemplate } from "../workflow/parameter-template.js";
 import { parse } from "acorn";
 import { parseReference } from "../workflow/n8n.js";
+import { fixedHttpOriginPrefix } from "./local-destination.js";
 import type { NormalizedNode } from "../workflow/n8n.js";
 import { isObject } from "../workflow/static-context.js";
 import type { Context, JsonObject } from "../workflow/static-context.js";
@@ -303,6 +304,27 @@ function transportSettings(context: Context): RuleResult {
       : "/parameters";
     if (typeof rawUrl !== "string" || rawUrl.startsWith("=")) {
       scope.diagnostic("transport_url_unresolved", urlLocation);
+      if (typeof rawUrl === "string") {
+        if (rawUrl.slice(1).toLowerCase().startsWith("http://")) {
+          scope.finding(
+            "plaintext_http_url",
+            urlLocation,
+            "medium",
+            "configuration",
+            ["deployment_network_context_unverified"],
+          );
+        }
+        const fixed = fixedHttpOriginPrefix(rawUrl);
+        if (fixed && (fixed.username || fixed.password)) {
+          scope.finding(
+            "url_contains_authentication_material",
+            urlLocation,
+            "high",
+            "configuration",
+            ["credential_validity_not_checked"],
+          );
+        }
+      }
     } else {
       const url = URL.parse(rawUrl);
       if (!url || !["http:", "https:"].includes(url.protocol)) {

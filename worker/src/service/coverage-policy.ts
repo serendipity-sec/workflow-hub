@@ -206,6 +206,7 @@ register(
 );
 register(
   `flow_budget_exceeded sql_template_limit expression_template_limit constant_inference_size_limit native_input_scope_limit
+   parameter_expression_limit
    code_ast_profile_limit code_source_observation_limit code_source_size_limit code_token_observation_incomplete
    code_transfer_budget_exceeded code_value_shape_limit database_mapping_limit definition_diagnostic_limit
    definition_finding_limit definition_origin_limit native_field_size_limit native_total_text_limit native_finding_limit
