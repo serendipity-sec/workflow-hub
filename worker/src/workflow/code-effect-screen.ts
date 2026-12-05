@@ -362,6 +362,7 @@ export function screenCodeEffects(ast: unknown): { pureDataOnly: boolean } {
         if (!(
           (kind === "array" && arrayMethods.has(prop)) ||
           (kind === "date" && dateMethods.has(prop)) ||
+          (kind === "number" && prop === "toLocaleString") ||
           (kind === "string" &&
             !higherOrderMethods.has(prop) &&
             !dateMethods.has(prop) &&

@@ -835,13 +835,20 @@ function finding(
   return added;
 }
 
-function traceEvidence(found: Trace | undefined): Finding["evidence"] {
-  return found
-    ? found.path.map((node, index) => ({
-        code: index === 0 ? "webhook_input_source" : "declared_main_path",
-        location: locationFor(node),
-      }))
-    : [];
+function traceEvidence(
+  found: Trace | Trace[] | undefined,
+): Finding["evidence"] {
+  const traces = Array.isArray(found) ? found : found ? [found] : [];
+  // Bound evidence by distinct nodes while preserving every referenced path.
+  const evidence = new Map<string, Finding["evidence"][number]>();
+  for (const trace of traces)
+    for (const [index, node] of trace.path.entries())
+      if (index === 0 || !evidence.has(node.key))
+        evidence.set(node.key, {
+          code: index === 0 ? "webhook_input_source" : "declared_main_path",
+          location: locationFor(node),
+        });
+  return [...evidence.values()];
 }
 
 function dynamicEvidence(
@@ -1024,7 +1031,7 @@ function httpRules(
               dynamic
                 ? "dynamic_request_destination"
                 : "configured_request_destination",
-              traceEvidence(traced?.traces[0]),
+              traceEvidence(traced?.traces),
               traced?.complete ? "supported_path" : "configuration",
               "info",
             );
@@ -1039,7 +1046,7 @@ function httpRules(
               dynamic && !literalUrl
                 ? "dynamic_request_authority"
                 : "configured_nonpublic_destination",
-              traceEvidence(!literalUrl ? traced?.traces[0] : undefined),
+              traceEvidence(!literalUrl ? traced?.traces : undefined),
               dynamic && !literalUrl
                 ? traced?.complete
                   ? "supported_path"
@@ -1127,7 +1134,7 @@ function sqlRule(context: FlowContext, result: RuleResult): void {
           result,
           location,
           "dynamic_sql_text",
-          traceEvidence(traced.traces[0]),
+          traceEvidence(traced.traces),
           traced.complete ? "supported_path" : "candidate",
           "high",
         );
@@ -1217,7 +1224,7 @@ function outputRule(context: FlowContext, result: RuleResult): void {
               result,
               locationFor(node, "/parameters/responseBody"),
               "whole_input_response_expression",
-              traceEvidence(traced.traces[0]),
+              traceEvidence(traced.traces),
               traced.complete ? "supported_path" : "candidate",
               "medium",
             );

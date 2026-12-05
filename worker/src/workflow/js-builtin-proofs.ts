@@ -125,6 +125,20 @@ export function builtinProofs(ast: unknown) {
         : undefined;
   };
   let proofBudget = 10000;
+  const mergeFacts = (values: Fact[], depth: number): Fact => {
+    if (--proofBudget <= 0 || depth > 32 || values.length === 0) return unknown;
+    const kind = values[0]!.kind;
+    if (values.some((value) => value.kind !== kind)) return unknown;
+    return kind === "array"
+      ? {
+          kind,
+          element: mergeFacts(
+            values.map((value) => value.element ?? unknown),
+            depth + 1,
+          ),
+        }
+      : { kind };
+  };
   const fact = (node: unknown, depth = 0): Fact => {
     if (--proofBudget <= 0 || remaining <= 0 || depth > 32 || !isObject(node))
       return unknown;
@@ -139,13 +153,9 @@ export function builtinProofs(ast: unknown) {
     if (node.type === "ObjectExpression") return { kind: "object" };
     if (node.type === "ArrayExpression" && Array.isArray(node.elements)) {
       const elements = node.elements.map((element) => fact(element, depth + 1));
-      const first = elements[0];
       return {
         kind: "array",
-        element:
-          first && elements.every((element) => element.kind === first.kind)
-            ? first
-            : unknown,
+        element: mergeFacts(elements, depth + 1),
       };
     }
     if (node.type === "Identifier" && typeof node.name === "string") {
@@ -210,7 +220,7 @@ export function builtinProofs(ast: unknown) {
         node.object.type === "ObjectExpression" &&
         Array.isArray(node.object.properties)
       ) {
-        const field = node.object.properties.find(
+        const field = node.object.properties.findLast(
           (field) =>
             isObject(field) &&
             isObject(field.key) &&
@@ -248,8 +258,23 @@ export function builtinProofs(ast: unknown) {
       }
       const receiver = fact(owner, depth + 1);
       if (receiver.kind === "array") {
-        if (prop === "filter" || prop === "slice" || prop === "concat")
-          return receiver;
+        if (prop === "filter" || prop === "slice") return receiver;
+        if (prop === "concat" && Array.isArray(node.arguments))
+          return {
+            kind: "array",
+            element: mergeFacts(
+              [
+                receiver.element ?? unknown,
+                ...node.arguments.map((arg) => {
+                  const value = fact(arg, depth + 1);
+                  return value.kind === "array"
+                    ? (value.element ?? unknown)
+                    : value;
+                }),
+              ],
+              depth + 1,
+            ),
+          };
         if (["map", "flat", "flatMap"].includes(prop ?? ""))
           return { kind: "array" };
         if (prop === "join") return { kind: "string" };
@@ -289,6 +314,8 @@ export function builtinProofs(ast: unknown) {
         )
           return { kind: "string" };
       }
+      if (receiver.kind === "number" && prop === "toLocaleString")
+        return { kind: "string" };
     }
     return unknown;
   };

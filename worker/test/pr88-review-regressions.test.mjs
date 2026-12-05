@@ -19,6 +19,7 @@ import {
 import { isExtensionReviewedNode } from "../dist/workflow/node-registry.js";
 import { inspectionSchema } from "../dist/service/inspection.js";
 import { buildServiceReport } from "../dist/service/service-report.js";
+import { ruleResultSchema } from "../dist/contracts/static-contract.js";
 
 const node = (name, type, typeVersion = 1, parameters = {}, raw = {}) => ({
   id: name,
@@ -421,4 +422,173 @@ test("actual 0.11.2 saved inspections preserve JSON projection, coverage CLI and
   const tampered = structuredClone(saved);
   tampered.serviceReport.headline = "changed";
   assert.equal(inspectionSchema.safeParse(tampered).success, false);
+});
+
+test("rereview: every direct-reference trace contributes disabled assumptions in HTTP, SQL and responses", () => {
+  for (const disabled of [true, false]) {
+    for (const sources of [
+      ["A", "B"],
+      ["B", "A"],
+    ]) {
+      const values = sources.map(
+        (name) => `{{ $('${name}').first().json.body }}`,
+      );
+      for (const sink of [
+        node("Send", "httpRequest", 4.2, { url: "=" + values.join("") }),
+        node("Send", "postgres", 2.6, {
+          operation: "executeQuery",
+          query: "SELECT " + values.join(" || "),
+        }),
+        node("Send", "respondToWebhook", 1.4, {
+          respondWith: "text",
+          responseBody: "=" + values.join(""),
+        }),
+      ]) {
+        const ctx = context({
+          nodes: [
+            node("A", "webhook", 2.1),
+            node("B", "webhook", 2.1),
+            node("Pass", "noOp", 1, {}, { disabled }),
+            sink,
+          ],
+          connections: wiring([
+            ["A", "Send"],
+            ["B", "Pass"],
+            ["Pass", "Send"],
+          ]),
+        });
+        const candidates = analyzeFlow(ctx)
+          .map((rule) => ruleResultSchema.parse(rule))
+          .flatMap((rule) => rule.findings)
+          .filter((finding) => finding.claim === "supported_path");
+        assert.ok(candidates.length, sink.type);
+        for (const candidate of candidates) {
+          assert.equal(
+            candidate.assumptions.includes("node_disabled_in_file"),
+            disabled,
+            `${sink.type}: ${sources}`,
+          );
+          for (const name of ["A", "B", "Pass"])
+            assert.ok(
+              candidate.evidence.some(
+                (e) => e.location.nodeKey === ctx.nodeByName.get(name).key,
+              ),
+              name,
+            );
+        }
+      }
+    }
+  }
+  const sources = Array.from({ length: 12 }, (_, i) =>
+    node(`Source${i}`, "webhook", 2.1),
+  );
+  const passes = Array.from({ length: 12 }, (_, i) =>
+    node(`Pass${i}`, "noOp", 1, {}, { disabled: i === 6 }),
+  );
+  const send = node("Send", "httpRequest", 4.2, {
+    url:
+      "=" +
+      sources
+        .map((source) => `{{ $('${source.name}').first().json.body }}`)
+        .join(""),
+  });
+  const ctx = context({
+    nodes: [...sources, ...passes, send],
+    connections: wiring([
+      ...sources.map((source) => [source.name, "Pass0"]),
+      ...passes.slice(1).map((pass, i) => [passes[i].name, pass.name]),
+      ["Pass11", "Send"],
+    ]),
+  });
+  const candidates = analyzeFlow(ctx)
+    .map((rule) => ruleResultSchema.parse(rule))
+    .flatMap((rule) => rule.findings)
+    .filter((finding) => finding.claim === "supported_path");
+  assert.ok(candidates.length);
+  for (const candidate of candidates) {
+    assert.ok(candidate.assumptions.includes("node_disabled_in_file"));
+    assert.equal(
+      new Set(candidate.evidence.map((e) => e.location.nodeKey)).size,
+      ctx.nodes.length,
+    );
+    assert.equal(candidate.evidence.length, ctx.nodes.length + 1);
+  }
+});
+
+const assertGeneralExceptionAnalysis = (source) => {
+  assert.equal(screenCodeEffects(ast(source)).pureDataOnly, false, source);
+  const ctx = context(chain(node("Code", "code", 2, { jsCode: source })));
+  const result = buildValueFlow(ctx).inspectCodeLogs(ctx.nodes[0].key, source);
+  assert.ok(result.throws.length > 0, JSON.stringify(result.diagnostics));
+};
+
+test("rereview: nested arrays merge element facts recursively before accepting member reads", () => {
+  assertGeneralExceptionAnalysis(
+    "const rows = [[{}], [null]]; rows.map(items => items.map(row => row.value)); return [];",
+  );
+  assertGeneralExceptionAnalysis(
+    "const rows = [[[{}]], [[null]]]; rows.map(groups => groups.map(items => items.map(row => row.value))); return [];",
+  );
+  assert.equal(
+    screenCodeEffects(
+      ast(
+        "const rows = [[{}], [{}]]; rows.map(items => items.map(row => row.value)); return []; ",
+      ),
+    ).pureDataOnly,
+    true,
+  );
+});
+
+test("rereview: duplicate object properties follow the last static definition", () => {
+  assertGeneralExceptionAnalysis(
+    "const row = ({ x: [], x: null }).x; return row.value;",
+  );
+  for (const source of [
+    "const row = ({ x: [] }).x; return row.length;",
+    "const row = ({ x: null, x: [] }).x; return row.length;",
+  ])
+    assert.equal(screenCodeEffects(ast(source)).pureDataOnly, true, source);
+});
+
+test("rereview: concat merges array and scalar argument element facts", () => {
+  assertGeneralExceptionAnalysis(
+    "const rows = [{}].concat([null]); rows.map(row => row.value); return [];",
+  );
+  assertGeneralExceptionAnalysis(
+    "const rows = [{}].concat(null); rows.map(row => row.value); return [];",
+  );
+  assertGeneralExceptionAnalysis(
+    "const rows = [[{}]].concat([[null]]); rows.map(items => items.map(row => row.value)); return [];",
+  );
+  for (const source of [
+    "const rows = [{}].concat([{}]); rows.map(row => row.value); return [];",
+    "const rows = [{}].concat({}); rows.map(row => row.value); return [];",
+  ])
+    assert.equal(screenCodeEffects(ast(source)).pureDataOnly, true, source);
+});
+
+test("rereview: proven Number locale calls keep Date context and check argument effects", () => {
+  const clean =
+    'const number = (123).toLocaleString("en-US"); const date = new Date().toLocaleString("ko-KR"); return [number, date];';
+  assert.equal(screenCodeEffects(ast(clean)).pureDataOnly, true);
+  const segments = programLiteralSegments(clean).segments;
+  for (const text of ["en-US", "ko-KR"])
+    assert.equal(
+      segments.find((s) => s.text === text)?.context,
+      "js_locale_argument",
+      text,
+    );
+  for (const source of [
+    '(123).toLocaleString("en-US", { style: mutate() });',
+    'const number = formatter; number.toLocaleString("en-US");',
+    'Number = formatter; Number(123).toLocaleString("en-US");',
+  ]) {
+    assert.equal(screenCodeEffects(ast(source)).pureDataOnly, false, source);
+    assert.equal(
+      programLiteralSegments(source).segments.find((s) => s.text === "en-US")
+        ?.context,
+      undefined,
+      source,
+    );
+  }
 });
