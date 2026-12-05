@@ -952,3 +952,60 @@ test("self review: execution findings retain disabled route and value nodes", ()
     assert.equal(found.assumptions.includes("node_disabled_in_file"), disabled);
   }
 });
+
+test("self review follow-up: local aliases and composite network values retain disabled paths", () => {
+  for (const disabled of [false, true])
+    for (const source of [
+      'const x = $json.body.path; fetch("https://example.invalid/" + x);',
+      "const x = $json.body.path; fetch(`https://example.invalid/${x}`);",
+      'const x = $json.body.path; const target = "https://example.invalid/" + x; fetch(target);',
+    ]) {
+      const ctx = context(
+        chain(
+          node("Hook", "webhook", 2.1),
+          node("Pass", "noOp", 1, {}, { disabled }),
+          node("Code", "code", 2, { jsCode: source }),
+        ),
+      );
+      const results = analyzeAdvancedRisks(ctx, buildValueFlow(ctx)).map((r) =>
+        ruleResultSchema.parse(r),
+      );
+      const found = results
+        .flatMap((r) => r.findings)
+        .find((f) => hasCode(f, "javascript_dynamic_network_input"));
+      assert.ok(found, source);
+      assert.equal(
+        found.assumptions.includes("node_disabled_in_file"),
+        disabled,
+        source,
+      );
+      assert.equal(new Set(found.assumptions).size, found.assumptions.length);
+    }
+});
+
+test("self review follow-up: resolved composite shortcuts preserve local external values", () => {
+  for (const disabled of [false, true])
+    for (const external of [false, true]) {
+      const source = `const x = ${external ? "$json.body.path" : '"public"'}; fetch(["https://example.invalid/", x, x].join(""));`;
+      const ctx = context(
+        chain(
+          node("Hook", "webhook", 2.1),
+          node("Pass", "noOp", 1, {}, { disabled }),
+          node("Code", "code", 2, { jsCode: source }),
+        ),
+      );
+      const results = analyzeAdvancedRisks(ctx, buildValueFlow(ctx)).map((r) =>
+        ruleResultSchema.parse(r),
+      );
+      const found = results
+        .flatMap((r) => r.findings)
+        .find((f) => hasCode(f, "javascript_dynamic_network_input"));
+      assert.equal(!!found, external, source);
+      if (found)
+        assert.equal(
+          found.assumptions.includes("node_disabled_in_file"),
+          disabled,
+          source,
+        );
+    }
+});

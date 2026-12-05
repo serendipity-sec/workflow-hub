@@ -692,9 +692,15 @@ function javascriptRules(context: Context, flow: ValueFlow): RuleResult {
         return flow.resolveExpression(node.key, textFor(ast));
       const pending: unknown[] = [ast];
       let shadowsGlobal = false;
+      let hasBoundValue = false;
       while (pending.length) {
         const item = pending.pop();
         if (!isObject(item)) continue;
+        if (
+          item.type === "Identifier" &&
+          bindings.get(String(item.name))?.value
+        )
+          hasBoundValue = true;
         if (
           item.type === "Identifier" &&
           ["$json", "$input", "$node", "$"].includes(String(item.name)) &&
@@ -716,16 +722,37 @@ function javascriptRules(context: Context, flow: ValueFlow): RuleResult {
       );
       // A completely resolved literal already includes its nested fields and
       // sensitivity. Rewalking that constant tree wastes the bounded flow budget.
-      if (direct.status === "resolved" && direct.origins.length === 0)
+      if (
+        direct.status === "resolved" &&
+        direct.origins.length === 0 &&
+        !hasBoundValue
+      )
         return direct;
       const nested = valueChildren(ast).map((child) =>
         valueFor(child, bindings, depth + 1),
       );
       const inherited = nested.filter(hasExternal);
       if (!inherited.length) return direct;
+      const paths = [
+        ...new Map(
+          [...direct.paths, ...inherited.flatMap((value) => value.paths)].map(
+            (path) => [JSON.stringify(path), path],
+          ),
+        ).values(),
+      ];
+      if (paths.length > 64) {
+        scope.diagnostic("flow_alternative_limit");
+        const disabled = (path: string[]) =>
+          Number(path.some((key) => context.nodeByKey.get(key)?.disabled));
+        // Preserve a known disabled alternative when bounding local joins.
+        paths.sort((left, right) => disabled(right) - disabled(left));
+      }
       return {
         ...direct,
-        status: direct.status === "resolved" ? "resolved" : "partial",
+        status:
+          direct.status === "resolved" && paths.length <= 64
+            ? "resolved"
+            : "partial",
         trust: "external",
         origins: [
           ...new Map(
@@ -735,11 +762,13 @@ function javascriptRules(context: Context, flow: ValueFlow): RuleResult {
             ].map((origin) => [JSON.stringify(origin), origin]),
           ).values(),
         ].slice(0, 64),
+        paths: paths.slice(0, 64),
         guards: [],
         diagnosticCodes: [
           ...new Set([
             ...direct.diagnosticCodes,
             "javascript_alias_flow_candidate",
+            ...(paths.length > 64 ? ["flow_alternative_limit"] : []),
           ]),
         ],
       };
