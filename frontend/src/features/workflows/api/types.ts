@@ -8,8 +8,15 @@ export type VersionReference = {
   createdAt: string;
 };
 
+/**
+ * Publication state of one of the owner's versions. Only `published` is public;
+ * `private` (never published) and `withdrawn` both show as not public.
+ */
+export type PublicationStatus = 'private' | 'published' | 'withdrawn';
+
 /** A version as returned by the version list and workflow detail. */
 export type VersionMetadata = VersionReference & {
+  publicationStatus: PublicationStatus;
   /** False after the owner blocked downloads. The version can still be viewed and compared. */
   downloadEnabled: boolean;
   /**
@@ -67,6 +74,34 @@ export type UploadResult = {
 };
 
 export type UpdateType = 'MINOR' | 'MAJOR';
+
+export type RedistributionType =
+  'MIT' | 'CC_BY_4_0' | 'PERSONAL_USE_ONLY' | 'CUSTOM';
+
+/** The owner confirms each item by reading the original JSON of the version. */
+export type SensitiveDataReview = {
+  noSecrets: boolean;
+  noDirectAuthHeaders: boolean;
+  noPinData: boolean;
+  noPersonalData: boolean;
+  noInternalAddresses: boolean;
+};
+
+/** Body of the publish request. Optional text is left out when empty. */
+export type PublishInput = {
+  authorDisplayName?: string;
+  sourceUrl?: string;
+  redistributionType: RedistributionType;
+  redistributionNote?: string;
+  sensitiveDataReview: SensitiveDataReview;
+};
+
+/** Answer of publish and withdraw: the state the server now holds. */
+export type PublicationResult = {
+  workflowId: string;
+  versionId: string;
+  publicationStatus: PublicationStatus;
+};
 
 export type ChangeKind =
   | 'NODE_ADDED'

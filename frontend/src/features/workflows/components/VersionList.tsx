@@ -15,8 +15,10 @@ import {
   deleteVersion,
   downloadVersion,
   listVersions,
+  publishVersion,
   restoreVersion,
   setDownloadAvailability,
+  withdrawVersion,
 } from '../api/api';
 import {
   allowsWorkflowDelete,
@@ -34,12 +36,22 @@ import {
 import type { LastVersionRisk } from '../lib/deletion';
 import { describeWorkflowError } from '../lib/errorMessages';
 import { formatBytes } from '../lib/fileIdentityView';
+import { publicationLabel, publicationNotice } from '../lib/publication';
 import { HashCopyButton } from './FileIdentity';
-import type { DeletionResult, VersionMetadata } from '../api/types';
+import { PublishPanel } from './PublishPanel';
+import type {
+  DeletionResult,
+  PublishInput,
+  VersionMetadata,
+} from '../api/types';
 import '../workflows.css';
 
-type Action = 'download' | 'availability' | 'delete' | 'restore';
+type Action =
+  'download' | 'availability' | 'delete' | 'restore' | 'publish' | 'withdraw';
 type Busy = { versionId: string; action: Action; target?: boolean };
+
+/** The publish form or the withdraw question open under one version. */
+type Panel = { versionId: string; kind: 'publish' | 'withdraw' };
 
 type Actions = {
   download: (version: VersionMetadata) => void;
@@ -47,11 +59,15 @@ type Actions = {
   /** `allowWorkflowDelete` is true only when the user confirmed that outcome. */
   remove: (version: VersionMetadata, allowWorkflowDelete: boolean) => void;
   restore: (version: VersionMetadata) => void;
+  /** Rejects with the error the publish form shows; a stale version is shown above the list. */
+  publish: (version: VersionMetadata, input: PublishInput) => Promise<void>;
+  withdraw: (version: VersionMetadata) => void;
 };
 
 /**
- * Version history of one workflow: download, allow or block downloads, delete,
- * and restore deleted versions until their deadline. One action runs at a time.
+ * Version history of one workflow: download, allow or block downloads, publish
+ * or withdraw, delete, and restore deleted versions until their deadline. One
+ * action runs at a time.
  */
 export function VersionList({
   workflowId,
@@ -84,6 +100,7 @@ export function VersionList({
   // Kept here, not in the rows, so a reload or toggle cannot drop the lock.
   const [busy, setBusy] = useState<Busy | null>(null);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [panel, setPanel] = useState<Panel | null>(null);
   // The version the server reported as the last one after a version-only delete.
   // Kept whole, not by ID, because its row may be on a page that is not loaded.
   const [lastVersion, setLastVersion] = useState<VersionMetadata | null>(null);
@@ -102,6 +119,7 @@ export function VersionList({
 
   function closeConfirm() {
     setConfirmingId(null);
+    setPanel(null);
     setLastVersion(null);
   }
 
@@ -185,6 +203,34 @@ export function VersionList({
         reload();
         await onChanged(restoreNotice(result, version.versionLabel));
       }),
+    publish: async (version, input) => {
+      updateBusy({ versionId: version.versionId, action: 'publish' });
+      setActionError('');
+      try {
+        const result = await publishVersion(
+          workflowId,
+          version.versionId,
+          input,
+        );
+        reload();
+        await onChanged(publicationNotice(result, version.versionLabel));
+      } catch (error) {
+        // The form shows what the server refused; only a version that is gone
+        // is reported above the list, where the reload leaves no form behind.
+        if (!isStaleError(error)) throw error;
+        setActionError(describeWorkflowError(error));
+        reload();
+        await onStale();
+      } finally {
+        updateBusy(null);
+      }
+    },
+    withdraw: (version) =>
+      void run(version, 'withdraw', async () => {
+        const result = await withdrawVersion(workflowId, version.versionId);
+        reload();
+        await onChanged(publicationNotice(result, version.versionLabel));
+      }),
   };
 
   const idle = busy === null && !locked;
@@ -221,11 +267,22 @@ export function VersionList({
         busy={busy}
         idle={idle}
         confirmingId={confirmingId}
+        panel={panel}
         lastVersion={lastVersion}
         onConfirmToggle={(versionId) => {
           setLastVersion(null);
+          setPanel(null);
           setConfirmingId((current) =>
             current === versionId ? null : versionId,
+          );
+        }}
+        onPanelToggle={(versionId, kind) => {
+          setLastVersion(null);
+          setConfirmingId(null);
+          setPanel((current) =>
+            current?.versionId === versionId && current.kind === kind
+              ? null
+              : { versionId, kind },
           );
         }}
         onLastVersionCancel={() => {
@@ -248,8 +305,10 @@ function VersionRows({
   busy,
   idle,
   confirmingId,
+  panel,
   lastVersion,
   onConfirmToggle,
+  onPanelToggle,
   onLastVersionCancel,
   onLastVersionStale,
   actions,
@@ -259,8 +318,10 @@ function VersionRows({
   busy: Busy | null;
   idle: boolean;
   confirmingId: string | null;
+  panel: Panel | null;
   lastVersion: VersionMetadata | null;
   onConfirmToggle: (versionId: string) => void;
+  onPanelToggle: (versionId: string, kind: Panel['kind']) => void;
   onLastVersionCancel: () => void;
   /** The list could not be reloaded or no longer supports asking again. */
   onLastVersionStale: () => void;
@@ -322,145 +383,219 @@ function VersionRows({
               onCancel={onLastVersionCancel}
             />
           )}
-          <table className="version-table">
-            <thead>
-              <tr>
-                <th scope="col">버전</th>
-                <th scope="col">등록일</th>
-                <th scope="col">크기</th>
-                <th scope="col">다운로드 허용</th>
-                <th scope="col">작업</th>
-              </tr>
-            </thead>
-            {state.items.map((version) => {
-              const deleted = isDeleted(version);
-              const confirming = !deleted && confirmingId === version.versionId;
-              const deadline =
-                deleted && version.restoreUntil
-                  ? restoreDeadline(version.restoreUntil)
-                  : null;
-              return (
-                <tbody
-                  key={version.versionId}
-                  className={deleted ? 'is-deleted' : undefined}
-                >
-                  <tr>
-                    <th scope="row" className="version-label">
-                      {version.versionLabel}
-                      {deleted && <Tag tone="outline">삭제됨</Tag>}
-                    </th>
-                    <td data-label="등록일" className="muted version-nowrap">
-                      {formatDateTime(version.createdAt)}
-                    </td>
-                    <td
-                      data-label="크기"
-                      className="version-nowrap"
-                      title={
-                        version.sizeBytes === null
-                          ? '파일 크기가 기록되기 전에 등록된 버전'
-                          : undefined
-                      }
-                    >
-                      {version.sizeBytes === null
-                        ? '—'
-                        : formatBytes(version.sizeBytes)}
-                    </td>
-                    <td data-label="다운로드 허용">
-                      {deleted ? (
-                        <span className="muted">—</span>
-                      ) : (
-                        <Switch
-                          label="다운로드 허용"
-                          // The visible text is the same in every row; the name read
-                          // aloud says which version the switch belongs to.
-                          ariaLabel={`${version.versionLabel} 다운로드 허용`}
-                          // While the change is on its way the switch already shows
-                          // the new position; a failure puts it back.
-                          checked={
-                            working(version, 'availability')
-                              ? (busy?.target ?? version.downloadEnabled)
-                              : version.downloadEnabled
-                          }
-                          disabled={!idle}
-                          onChange={() => actions.toggleDownload(version)}
-                        />
-                      )}
-                    </td>
-                    <td>
-                      <div className="version-actions">
+          <div className="version-table-wrap">
+            <table className="version-table">
+              <thead>
+                <tr>
+                  <th scope="col">버전</th>
+                  <th scope="col">등록일</th>
+                  <th scope="col">크기</th>
+                  <th scope="col">공개</th>
+                  <th scope="col">다운로드 허용</th>
+                  <th scope="col">작업</th>
+                </tr>
+              </thead>
+              {state.items.map((version) => {
+                const deleted = isDeleted(version);
+                const confirming =
+                  !deleted && confirmingId === version.versionId;
+                const open = !deleted && panel?.versionId === version.versionId;
+                const published = version.publicationStatus === 'published';
+                const deadline =
+                  deleted && version.restoreUntil
+                    ? restoreDeadline(version.restoreUntil)
+                    : null;
+                return (
+                  <tbody
+                    key={version.versionId}
+                    className={deleted ? 'is-deleted' : undefined}
+                  >
+                    <tr>
+                      <th scope="row" className="version-label">
+                        {version.versionLabel}
+                        {deleted && <Tag tone="outline">삭제됨</Tag>}
+                      </th>
+                      <td data-label="등록일" className="muted version-nowrap">
+                        {formatDateTime(version.createdAt)}
+                      </td>
+                      <td
+                        data-label="크기"
+                        className="version-nowrap"
+                        title={
+                          version.sizeBytes === null
+                            ? '파일 크기가 기록되기 전에 등록된 버전'
+                            : undefined
+                        }
+                      >
+                        {version.sizeBytes === null
+                          ? '—'
+                          : formatBytes(version.sizeBytes)}
+                      </td>
+                      <td data-label="공개">
                         {deleted ? (
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            disabled={!idle}
-                            onClick={() => actions.restore(version)}
-                          >
-                            <Icon name="refresh" size={16} />
-                            {working(version, 'restore')
-                              ? '복구하는 중…'
-                              : '복구'}
-                          </Button>
+                          <span className="muted">—</span>
                         ) : (
-                          <>
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              disabled={!idle || !version.downloadEnabled}
-                              onClick={() => actions.download(version)}
-                            >
-                              <Icon name="download" size={16} />
-                              {working(version, 'download')
-                                ? '내려받는 중…'
-                                : 'JSON 다운로드'}
-                            </Button>
-                            <HashCopyButton
-                              name={version.versionLabel}
-                              sha256={version.sha256}
-                            />
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              disabled={!idle}
-                              aria-expanded={confirmingId === version.versionId}
-                              onClick={() => onConfirmToggle(version.versionId)}
-                            >
-                              삭제
-                            </Button>
-                          </>
+                          <Tag tone={published ? 'dark' : 'outline'}>
+                            {publicationLabel(version.publicationStatus)}
+                          </Tag>
                         )}
-                      </div>
-                    </td>
-                  </tr>
-                  {(deadline || confirming) && (
-                    <tr className="version-detail">
-                      <td colSpan={5}>
-                        {deadline && (
-                          <p className="muted version-note">{deadline}</p>
-                        )}
-                        {confirming && (
-                          <DeleteConfirm
-                            versionLabel={version.versionLabel}
-                            risk={lastVersionRisk(
-                              version,
-                              state.items,
-                              state.nextCursor !== null,
-                              includeDeleted,
-                            )}
-                            deleting={working(version, 'delete')}
-                            disabled={!idle}
-                            onConfirm={(allowWorkflowDelete) =>
-                              actions.remove(version, allowWorkflowDelete)
+                      </td>
+                      <td data-label="다운로드 허용">
+                        {deleted ? (
+                          <span className="muted">—</span>
+                        ) : (
+                          <Switch
+                            label="다운로드 허용"
+                            // The visible text is the same in every row; the name read
+                            // aloud says which version the switch belongs to.
+                            ariaLabel={`${version.versionLabel} 다운로드 허용`}
+                            // While the change is on its way the switch already shows
+                            // the new position; a failure puts it back.
+                            checked={
+                              working(version, 'availability')
+                                ? (busy?.target ?? version.downloadEnabled)
+                                : version.downloadEnabled
                             }
-                            onCancel={() => onConfirmToggle(version.versionId)}
+                            disabled={!idle}
+                            onChange={() => actions.toggleDownload(version)}
                           />
                         )}
                       </td>
+                      <td>
+                        <div className="version-actions">
+                          {deleted ? (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              disabled={!idle}
+                              onClick={() => actions.restore(version)}
+                            >
+                              <Icon name="refresh" size={16} />
+                              {working(version, 'restore')
+                                ? '복구하는 중…'
+                                : '복구'}
+                            </Button>
+                          ) : (
+                            <>
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                disabled={!idle || !version.downloadEnabled}
+                                onClick={() => actions.download(version)}
+                              >
+                                <Icon name="download" size={16} />
+                                {working(version, 'download')
+                                  ? '내려받는 중…'
+                                  : 'JSON 다운로드'}
+                              </Button>
+                              <HashCopyButton
+                                name={version.versionLabel}
+                                sha256={version.sha256}
+                              />
+                              {published ? (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  disabled={!idle}
+                                  aria-expanded={
+                                    open && panel?.kind === 'withdraw'
+                                  }
+                                  onClick={() =>
+                                    onPanelToggle(version.versionId, 'withdraw')
+                                  }
+                                >
+                                  공개 철회
+                                </Button>
+                              ) : (
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  disabled={!idle}
+                                  aria-expanded={
+                                    open && panel?.kind === 'publish'
+                                  }
+                                  onClick={() =>
+                                    onPanelToggle(version.versionId, 'publish')
+                                  }
+                                >
+                                  공개하기
+                                </Button>
+                              )}
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                disabled={!idle}
+                                aria-expanded={
+                                  confirmingId === version.versionId
+                                }
+                                onClick={() =>
+                                  onConfirmToggle(version.versionId)
+                                }
+                              >
+                                삭제
+                              </Button>
+                            </>
+                          )}
+                        </div>
+                      </td>
                     </tr>
-                  )}
-                </tbody>
-              );
-            })}
-          </table>
+                    {(deadline || confirming || open) && (
+                      <tr className="version-detail">
+                        <td colSpan={6}>
+                          {deadline && (
+                            <p className="muted version-note">{deadline}</p>
+                          )}
+                          {confirming && (
+                            <DeleteConfirm
+                              versionLabel={version.versionLabel}
+                              risk={lastVersionRisk(
+                                version,
+                                state.items,
+                                state.nextCursor !== null,
+                                includeDeleted,
+                              )}
+                              deleting={working(version, 'delete')}
+                              disabled={!idle}
+                              onConfirm={(allowWorkflowDelete) =>
+                                actions.remove(version, allowWorkflowDelete)
+                              }
+                              onCancel={() =>
+                                onConfirmToggle(version.versionId)
+                              }
+                            />
+                          )}
+                          {open && panel?.kind === 'publish' && (
+                            <PublishPanel
+                              workflowId={workflowId}
+                              version={version}
+                              disabled={!idle}
+                              onSubmit={(input) =>
+                                actions.publish(version, input)
+                              }
+                              onCancel={() =>
+                                onPanelToggle(version.versionId, 'publish')
+                              }
+                            />
+                          )}
+                          {open && panel?.kind === 'withdraw' && (
+                            <WithdrawConfirm
+                              versionLabel={version.versionLabel}
+                              withdrawing={working(version, 'withdraw')}
+                              disabled={!idle}
+                              onConfirm={() => actions.withdraw(version)}
+                              onCancel={() =>
+                                onPanelToggle(version.versionId, 'withdraw')
+                              }
+                            />
+                          )}
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                );
+              })}
+            </table>
+          </div>
           {state.error != null && (
             <p role="alert">{describeWorkflowError(state.error)}</p>
           )}
@@ -485,6 +620,47 @@ const RISK_WARNINGS: Record<LastVersionRisk, string> = {
   'maybe-last': '남은 버전이 이 버전뿐이면 워크플로 전체가 삭제됩니다.',
   'not-last': '',
 };
+
+function WithdrawConfirm({
+  versionLabel,
+  withdrawing,
+  disabled,
+  onConfirm,
+  onCancel,
+}: {
+  versionLabel: string;
+  withdrawing: boolean;
+  disabled: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div
+      className="confirm-box"
+      role="group"
+      aria-label={`${versionLabel} 공개 철회 확인`}
+    >
+      <p>
+        철회하면 이 버전이 공개 목록과 상세에서 바로 사라지고 새 다운로드도
+        막힙니다. 이미 내려받은 파일, 이 버전의 원본과 이력은 그대로 남습니다.
+        다시 공개하려면 확인 항목과 재배포 조건을 다시 입력해야 합니다.
+      </p>
+      <div className="confirm-actions">
+        <Button size="sm" disabled={disabled} onClick={onConfirm}>
+          {withdrawing ? '철회하는 중…' : `${versionLabel} 공개 철회`}
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={disabled}
+          onClick={onCancel}
+        >
+          취소
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 function DeleteConfirm({
   versionLabel,

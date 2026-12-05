@@ -9,6 +9,8 @@ export class ApiError extends Error {
     public readonly requestId?: string,
     /** Only set by `409 LATEST_VERSION_CHANGED`: the version that is newest now. */
     public readonly latestVersion?: LatestVersion,
+    /** Only set by `422 PUBLICATION_METADATA_TOO_LONG`: the field and its limit. */
+    public readonly field?: { name: string; maxLength?: number },
   ) {
     super(`API request failed (${status})`);
     this.name = 'ApiError';
@@ -16,6 +18,21 @@ export class ApiError extends Error {
 }
 
 export type LatestVersion = { versionId: string; versionLabel: string };
+
+const FIELD_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9]{0,63}$/;
+
+function readField(
+  details: unknown,
+): { name: string; maxLength?: number } | undefined {
+  if (typeof details !== 'object' || details === null) return undefined;
+  const { field, maxLength } = details as Record<string, unknown>;
+  if (typeof field !== 'string' || !FIELD_NAME_PATTERN.test(field)) {
+    return undefined;
+  }
+  return Number.isInteger(maxLength) && (maxLength as number) > 0
+    ? { name: field, maxLength: maxLength as number }
+    : { name: field };
+}
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -41,6 +58,7 @@ async function readErrorDetails(response: Response): Promise<{
   code?: string;
   requestId?: string;
   latestVersion?: LatestVersion;
+  field?: { name: string; maxLength?: number };
 }> {
   try {
     const body: unknown = JSON.parse(await response.text());
@@ -48,6 +66,7 @@ async function readErrorDetails(response: Response): Promise<{
     const { code, requestId, details } = body as Record<string, unknown>;
     return {
       latestVersion: readLatestVersion(details),
+      field: readField(details),
       code:
         typeof code === 'string' && ERROR_CODE_PATTERN.test(code)
           ? code
@@ -84,9 +103,15 @@ export function createApiClient(
     });
     // No independent refresh/retry loop: Supabase owns token refresh.
     if (!response.ok) {
-      const { code, requestId, latestVersion } =
+      const { code, requestId, latestVersion, field } =
         await readErrorDetails(response);
-      throw new ApiError(response.status, code, requestId, latestVersion);
+      throw new ApiError(
+        response.status,
+        code,
+        requestId,
+        latestVersion,
+        field,
+      );
     }
     return response;
   };

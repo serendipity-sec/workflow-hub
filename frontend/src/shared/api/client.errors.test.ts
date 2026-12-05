@@ -39,6 +39,48 @@ describe('API error details', () => {
     expect(error).toHaveProperty('requestId', undefined);
   });
 
+  it('keeps the field and the limit of a text that is too long', async () => {
+    const request = failingClient(
+      new Response(
+        JSON.stringify({
+          code: 'PUBLICATION_METADATA_TOO_LONG',
+          message: 'too long',
+          details: { field: 'sourceUrl', maxLength: 2048 },
+        }),
+        { status: 422 },
+      ),
+    );
+    const error = (await request('/api/workflows').catch(
+      (e: unknown) => e,
+    )) as ApiError;
+    expect(error.field).toEqual({ name: 'sourceUrl', maxLength: 2048 });
+  });
+
+  it('ignores a field name or limit that does not look right', async () => {
+    const strange = async (details: unknown): Promise<ApiError> => {
+      const request = failingClient(
+        new Response(
+          JSON.stringify({ code: 'PUBLICATION_METADATA_TOO_LONG', details }),
+          { status: 422 },
+        ),
+      );
+      try {
+        await request('/api/workflows');
+      } catch (error) {
+        return error as ApiError;
+      }
+      throw new Error('the request should have been refused');
+    };
+
+    expect((await strange({ field: '<b>x</b>', maxLength: 5 })).field).toBe(
+      undefined,
+    );
+    expect(
+      (await strange({ field: 'sourceUrl', maxLength: -1 })).field,
+    ).toEqual({ name: 'sourceUrl' });
+    expect((await strange('text')).field).toBe(undefined);
+  });
+
   it('does not expose the server message text', async () => {
     const request = failingClient(
       new Response(

@@ -134,6 +134,10 @@
 .version-nowrap {
   white-space: nowrap;
 }
+/* The table scrolls sideways instead of being cut off if a row ever needs more room. */
+.version-table-wrap {
+  overflow-x: auto;
+}
 .version-actions {
   display: flex;
   flex-wrap: wrap;
@@ -221,7 +225,7 @@
 }
 /* Keep this block identical to the @media block above: CSS cannot join a media
    and a container query into one rule. */
-@container version-card (max-width: 520px) {
+@container version-card (max-width: 600px) {
   .version-table,
   .version-table tbody,
   .version-table tr,
@@ -504,4 +508,68 @@
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+/* ---------- Publish form (under a version row) ---------- */
+.publish-panel {
+  width: 100%;
+  box-sizing: border-box;
+}
+.publish-fields {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.publish-fields p {
+  margin: 0;
+}
+.publish-checks {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  min-width: 0;
+}
+.publish-checks legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+.publish-checks label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-weight: 400;
+}
+.publish-panel select,
+.publish-panel textarea {
+  font: inherit;
+  font-weight: 400;
+  padding: 12px 14px;
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+.publish-panel select:focus,
+.publish-panel textarea:focus {
+  border-color: var(--accent-text);
+  background: var(--surface-3);
+}
+.publish-panel textarea {
+  resize: vertical;
+}
+.publish-panel [aria-invalid='true'] {
+  border-color: var(--danger);
+}
+.field-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.88rem;
+  font-weight: 600;
 }
