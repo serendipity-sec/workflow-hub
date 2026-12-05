@@ -1,4 +1,4 @@
-import type { ScanRun } from '../api/types';
+import type { FindingCard, ScanRun, ServiceReport } from '../api/types';
 
 /**
  * What the screen shows for a scan (docs/SCAN_API_CONTRACT.md, truth table 4.3).
@@ -92,4 +92,35 @@ export function compareFileHash(
   return scannedSha256.toLowerCase() === versionSha256.toLowerCase()
     ? 'same'
     : 'different';
+}
+
+/** How many risk candidates the short summary lists; the rest is in the full report. */
+export const SUMMARY_FINDING_LIMIT = 3;
+
+const SEVERITY_RANK: Record<FindingCard['severity'], number> = {
+  high: 0,
+  medium: 1,
+  low: 2,
+  info: 3,
+};
+
+export type FindingSummary = {
+  shown: FindingCard[];
+  /** Risk candidates not listed, including ones the report itself cut for size. */
+  remaining: number;
+};
+
+/**
+ * The first few risk candidates, most severe first. Candidates of the same
+ * severity keep the order of the report (the contract does not sort them, and
+ * `Array.prototype.sort` is stable).
+ */
+export function summarizeFindings(report: ServiceReport): FindingSummary {
+  const shown = [...report.findings]
+    .sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity])
+    .slice(0, SUMMARY_FINDING_LIMIT);
+  return {
+    shown,
+    remaining: Math.max(0, report.counts.findings - shown.length),
+  };
 }
