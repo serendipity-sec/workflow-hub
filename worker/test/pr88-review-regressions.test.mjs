@@ -10,6 +10,12 @@ import { analyzeFlow } from "../dist/rules/static-flow.js";
 import { analyzeStatic } from "../dist/analysis/static-engine.js";
 import { boundStaticEvidence } from "../dist/analysis/static-evidence-budget.js";
 import { analyzeAiFlow } from "../dist/rules/ai-flow.js";
+import { analyzeAdvancedRisks } from "../dist/rules/advanced-risks.js";
+import { analyzeDefinitionRisks } from "../dist/rules/definition-risks.js";
+import {
+  analyzeToolEffects,
+  analyzeExecutionEffects,
+} from "../dist/rules/execution-effects.js";
 import { createContext } from "../dist/workflow/static-context.js";
 import { buildValueFlow } from "../dist/workflow/value-flow.js";
 import { binaryInputProvenance } from "../dist/workflow/binary-provenance.js";
@@ -777,4 +783,172 @@ test("final rereview: bounded reports preserve all findings and disclose omitted
       (gap) => gap.code === "definition_evidence_limit",
     ),
   );
+});
+
+test("self review: unproven destructuring preserves exception analysis", () => {
+  for (const source of [
+    "const { x } = null; return [];",
+    "const { x: { y } } = { x: null }; return [];",
+    "const [x] = null; return [];",
+    "return [null].map(({ x }) => x);",
+  ])
+    assertGeneralExceptionAnalysis(source);
+  for (const source of [
+    "const rows = [1, 2]; return rows.map(x => x + 1);",
+    "const row = {}; return row.value;",
+  ])
+    assert.equal(screenCodeEffects(ast(source)).pureDataOnly, true, source);
+});
+
+test("self review: nullable Date toJSON result keeps general diagnostics", () => {
+  const source = 'const d = new Date("invalid").toJSON(); return d.value;';
+  assert.equal(screenCodeEffects(ast(source)).pureDataOnly, false);
+  const ctx = context(chain(node("Code", "code", 2, { jsCode: source })));
+  const result = buildValueFlow(ctx).inspectCodeLogs(ctx.nodes[0].key, source);
+  assert.ok(result.diagnostics.includes("code_log_call_unresolved"));
+  assert.equal(
+    screenCodeEffects(ast("return new Date().toJSON();")).pureDataOnly,
+    true,
+  );
+  assert.equal(
+    screenCodeEffects(
+      ast("const d = new Date().toISOString(); return d.length;"),
+    ).pureDataOnly,
+    true,
+  );
+});
+
+test("self review: value-dependent definition and advanced findings retain disabled paths", () => {
+  for (const disabled of [false, true])
+    for (const [sink, ruleId, code] of [
+      [
+        node("Read", "readWriteFile", 1, {
+          fileSelector: "={{ $json.body.path }}",
+        }),
+        "N8N_FILE_OPERATION_PATHS",
+        "local_file_path_external_input_candidate",
+      ],
+      [
+        node("Read", "httpRequest", 4.2, { url: "={{ $json.body.url }}" }),
+        "N8N_MAPPED_HTTP_DESTINATION",
+        "http_destination_external_input_candidate",
+      ],
+      [
+        node("Read", "postgres", 2.6, {
+          operation: "executeQuery",
+          query: "SELECT * FROM t WHERE id = {{ $json.body.id }}",
+        }),
+        "N8N_ADVANCED_SQL",
+        "sql_text_input_candidate",
+      ],
+    ]) {
+      const ctx = context(
+        chain(
+          node("Hook", "webhook", 2.1),
+          node("Pass", "noOp", 1, {}, { disabled }),
+          sink,
+        ),
+      );
+      const flow = buildValueFlow(ctx);
+      const results = [
+        ...analyzeDefinitionRisks(ctx, flow),
+        ...analyzeAdvancedRisks(ctx, flow),
+      ].map((r) => ruleResultSchema.parse(r));
+      const found = results
+        .find((r) => r.ruleId === ruleId)
+        .findings.find((f) => hasCode(f, code));
+      assert.ok(found, code);
+      assert.equal(
+        found.assumptions.includes("node_disabled_in_file"),
+        disabled,
+        code,
+      );
+      assert.equal(new Set(found.assumptions).size, found.assumptions.length);
+    }
+});
+
+test("self review: execution findings retain disabled route and value nodes", () => {
+  for (const agentDisabled of [false, true])
+    for (const barrierDisabled of [false, true]) {
+      const ctx = context({
+        nodes: [
+          node("Tool", "n8n-nodes-base.httpRequestTool", 4.2, {
+            url: "={{ $fromAI('url') }}",
+          }),
+          node(
+            "Barrier",
+            "@n8n/n8n-nodes-langchain.chatHitlTool",
+            1.3,
+            { message: "Approve $tool.parameters" },
+            { disabled: barrierDisabled },
+          ),
+          node(
+            "Agent",
+            "@n8n/n8n-nodes-langchain.agent",
+            3.1,
+            {},
+            { disabled: agentDisabled },
+          ),
+        ],
+        connections: wiring([
+          ["Tool", "Barrier", "ai_tool"],
+          ["Barrier", "Agent", "ai_tool"],
+        ]),
+      });
+      const evidence = {
+        aiApprovals: [],
+        effectPolicies: [
+          {
+            nodeKey: ctx.nodes[0].key,
+            sourceId: "p",
+            requiredCapabilities: [],
+            grantedCapabilities: [],
+            requireApproval: true,
+          },
+        ],
+      };
+      const result = ruleResultSchema.parse(
+        analyzeToolEffects(ctx, buildValueFlow(ctx), evidence)[0],
+      );
+      const candidates = result.findings.filter(
+        (f) =>
+          hasCode(f, "ai_generated_destination_effect") ||
+          hasCode(f, "required_tool_approval_path_bypass_candidate") ||
+          hasCode(f, "tool_approval_configured_for_original_arguments"),
+      );
+      assert.ok(candidates.length >= 2);
+      for (const found of candidates)
+        assert.equal(
+          found.assumptions.includes("node_disabled_in_file"),
+          agentDisabled || barrierDisabled,
+          JSON.stringify({
+            agentDisabled,
+            barrierDisabled,
+            code: found.evidence[0].code,
+          }),
+        );
+      assert.equal(
+        result.findings.some((f) =>
+          hasCode(f, "tool_approval_configured_for_original_arguments"),
+        ),
+        !barrierDisabled,
+      );
+    }
+  for (const disabled of [false, true]) {
+    const ctx = context(
+      chain(
+        node("Hook", "webhook", 2.1),
+        node("Pass", "noOp", 1, {}, { disabled }),
+        node("Fail", "code", 2, { jsCode: "throw $json.body.password;" }),
+      ),
+    );
+    const result = ruleResultSchema.parse(
+      analyzeExecutionEffects(ctx, buildValueFlow(ctx))[0],
+    );
+    const found = result.findings.find((f) =>
+      hasCode(f, "secret_candidate_in_custom_error"),
+    );
+    assert.ok(found);
+    assert.equal(found.assumptions.includes("node_disabled_in_file"), disabled);
+  }
 });

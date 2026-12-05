@@ -71,6 +71,11 @@ class Scope {
     const location = locationFor(this.node, "/parameters");
     const id = stableId(this.result.ruleId, location, code);
     const existing = this.result.findings.find((item) => item.id === id);
+    const touchesDisabled =
+      this.node.disabled ||
+      value?.paths.some((path) =>
+        path.some((key) => this.nodeContext?.nodeByKey.get(key)?.disabled),
+      );
     if (!existing && this.result.findings.length >= 128) {
       this.diagnostic("finding_limit");
       return;
@@ -88,6 +93,11 @@ class Scope {
         });
     }
     if (existing) {
+      if (
+        touchesDisabled &&
+        !existing.assumptions.includes("node_disabled_in_file")
+      )
+        existing.assumptions.push("node_disabled_in_file");
       if (claim === "supported_path") existing.claim = claim;
       const ranks = { info: 0, low: 1, medium: 2, high: 3 };
       if (ranks[severity] > ranks[existing.severity])
@@ -115,7 +125,7 @@ class Scope {
         "static_definition_only",
         "runtime_permissions_unverified",
         ...(claim === "candidate" ? ["execution_reachability_unverified"] : []),
-        ...(this.node.disabled ? ["node_disabled_in_file"] : []),
+        ...(touchesDisabled ? ["node_disabled_in_file"] : []),
       ],
       remediation: {
         code: "review_context_specific_input_handling",

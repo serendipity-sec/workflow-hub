@@ -46,13 +46,26 @@ class Scope {
     value?: AbstractValue,
     severity: Finding["severity"] = "info",
   ) {
+    const location = locationFor(this.node, "/parameters" + field);
+    const id = stableId(this.rule.ruleId, location, code);
+    const touchesDisabled =
+      this.node.disabled ||
+      value?.paths.some((path) =>
+        path.some((key) => this.context.nodeByKey.get(key)?.disabled),
+      );
+    const existing = this.rule.findings.find((f) => f.id === id);
+    if (existing) {
+      if (
+        touchesDisabled &&
+        !existing.assumptions.includes("node_disabled_in_file")
+      )
+        existing.assumptions.push("node_disabled_in_file");
+      return;
+    }
     if (this.rule.findings.length >= 128) {
       this.diagnostic("definition_finding_limit");
       return;
     }
-    const location = locationFor(this.node, "/parameters" + field);
-    const id = stableId(this.rule.ruleId, location, code);
-    if (this.rule.findings.some((f) => f.id === id)) return;
     const evidence: Finding["evidence"] = [{ code, location }];
     if ((value?.origins.length ?? 0) > 32)
       this.diagnostic("definition_origin_limit");
@@ -76,7 +89,7 @@ class Scope {
         "static_definition_only",
         "runtime_permissions_unverified",
         "execution_reachability_unverified",
-        ...(this.node.disabled ? ["node_disabled_in_file"] : []),
+        ...(touchesDisabled ? ["node_disabled_in_file"] : []),
       ],
       remediation: {
         code: "review_operation_and_value_scope",

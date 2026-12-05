@@ -307,7 +307,6 @@ export function builtinProofs(ast: unknown) {
             "toDateString",
             "toISOString",
             "toUTCString",
-            "toJSON",
             "toLocaleDateString",
             "toLocaleString",
             "toLocaleTimeString",

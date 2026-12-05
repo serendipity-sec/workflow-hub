@@ -182,45 +182,16 @@ export function screenCodeEffects(ast: unknown): { pureDataOnly: boolean } {
     node.arguments[0].type === "Literal" &&
     typeof node.arguments[0].value === "string";
 
-  const checkBindingPattern = (
-    pattern: unknown,
-    depth: number,
-    allowObjectAndArray: boolean,
-  ): boolean => {
+  const checkBindingPattern = (pattern: unknown, depth: number): boolean => {
     if (!budget(depth) || !isObject(pattern)) return false;
-    if (pattern.type === "Identifier") {
-      return (
-        typeof pattern.name === "string" &&
-        !bannedIdentifiers.has(pattern.name) &&
-        !reservedGlobals.has(pattern.name)
-      );
-    }
-    if (!allowObjectAndArray) return false;
-    if (pattern.type === "ObjectPattern" && Array.isArray(pattern.properties)) {
-      return pattern.properties.every(
-        (prop) =>
-          isObject(prop) &&
-          prop.type === "Property" &&
-          prop.kind === "init" &&
-          prop.computed !== true &&
-          isObject(prop.key) &&
-          ((prop.key.type === "Identifier" &&
-            typeof prop.key.name === "string" &&
-            !bannedPropertyNames.has(prop.key.name)) ||
-            (prop.key.type === "Literal" &&
-              (typeof prop.key.value === "string" ||
-                typeof prop.key.value === "number") &&
-              !bannedPropertyNames.has(String(prop.key.value)))) &&
-          checkBindingPattern(prop.value, depth + 1, true),
-      );
-    }
-    if (pattern.type === "ArrayPattern" && Array.isArray(pattern.elements)) {
-      return pattern.elements.every(
-        (element) =>
-          element === null || checkBindingPattern(element, depth + 1, true),
-      );
-    }
-    return false;
+    // Destructuring can throw while binding a nullable/non-iterable source,
+    // including callback arguments. Let the general interpreter check it.
+    return (
+      pattern.type === "Identifier" &&
+      typeof pattern.name === "string" &&
+      !bannedIdentifiers.has(pattern.name) &&
+      !reservedGlobals.has(pattern.name)
+    );
   };
 
   const checkCallback = (fn: unknown, depth: number): boolean => {
@@ -237,12 +208,10 @@ export function screenCodeEffects(ast: unknown): { pureDataOnly: boolean } {
     if (
       fn.id !== null &&
       fn.id !== undefined &&
-      !checkBindingPattern(fn.id, depth + 1, false)
+      !checkBindingPattern(fn.id, depth + 1)
     )
       return false;
-    if (
-      !fn.params.every((param) => checkBindingPattern(param, depth + 1, true))
-    )
+    if (!fn.params.every((param) => checkBindingPattern(param, depth + 1)))
       return false;
     if (!isObject(fn.body)) return false;
     return fn.body.type === "BlockStatement"
@@ -487,14 +456,14 @@ export function screenCodeEffects(ast: unknown): { pureDataOnly: boolean } {
           allowedAssignOperators.has(node.operator) &&
           isObject(node.left) &&
           node.left.type === "Identifier" &&
-          checkBindingPattern(node.left, depth + 1, false) &&
+          checkBindingPattern(node.left, depth + 1) &&
           checkExpression(node.right, depth + 1)
         );
       case "UpdateExpression":
         return (
           isObject(node.argument) &&
           node.argument.type === "Identifier" &&
-          checkBindingPattern(node.argument, depth + 1, false)
+          checkBindingPattern(node.argument, depth + 1)
         );
       case "NewExpression":
         return (
@@ -537,7 +506,7 @@ export function screenCodeEffects(ast: unknown): { pureDataOnly: boolean } {
         );
       case "VariableDeclarator":
         return (
-          checkBindingPattern(node.id, depth + 1, true) &&
+          checkBindingPattern(node.id, depth + 1) &&
           (node.init == null || checkExpression(node.init, depth + 1))
         );
       case "IfStatement":
