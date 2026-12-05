@@ -40,6 +40,6 @@ test("Lambda child reports malformed workflow as failed assessment, not safe", a
   );
   assert.equal(result.inspection.assessment.status, "error");
   assert.equal(result.inspection.llm.status, "unavailable");
-  assert.equal(result.versions.engineVersion, "0.11.2");
+  assert.equal(result.versions.engineVersion, "0.12.0");
   assert.equal(result.inspection.assessment.boundary.isolationVerified, false);
 });

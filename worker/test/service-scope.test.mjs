@@ -225,7 +225,7 @@ test("global shadowing does not invent an evaluation capability and parse failur
   assert.equal(serviceReportSchema.safeParse(tampered).success, false);
 });
 
-test("missing policy is a usage precaution but does not remove transfer evidence or a dynamic destination gap", async () => {
+test("missing policy is a usage precaution while transfer findings and statically unresolved destination gaps remain distinct", async () => {
   const report = await assess(
     chain(
       node("Input", "webhook", {}, 2.1),
@@ -242,14 +242,42 @@ test("missing policy is a usage precaution but does not remove transfer evidence
   );
   assert.ok(diagnostics(report).includes("transfer_policy_not_configured"));
   assert.ok(codes(report).includes("secret_candidate_transferred"));
+  assert.ok(codes(report).includes("dynamic_recipient_or_destination"));
   const service = buildServiceReport(report);
   assert.ok(
     service.environmentChecks.some(
       (card) => card.code === "transfer_policy_not_configured",
     ),
   );
-  assert.ok(service.analysisGaps.length > 0);
+  assert.ok(
+    service.environmentChecks.some(
+      (card) => card.code === "runtime_transferred_data_sensitivity_unverified",
+    ),
+  );
+  assert.ok(service.serviceScope.highRiskFindingCount > 0);
   assert.equal(service.serviceScope.securityReviewRequired, true);
+
+  const unresolvedDestination = await assess(
+    chain(
+      node("Input", "webhook", {}, 2.1),
+      node(
+        "Send",
+        "gmail",
+        {
+          sendTo: "={{ $json.body.recipient.split(',')[0] }}",
+          message: "={{ $json.body.password }}",
+        },
+        2.2,
+      ),
+    ),
+  );
+  const unresolvedService = buildServiceReport(unresolvedDestination);
+  assert.ok(unresolvedService.analysisGaps.length > 0);
+  assert.ok(
+    unresolvedService.analysisGaps.some(
+      (card) => card.code === "recipient_provenance_unresolved",
+    ),
+  );
 });
 
 test("frozen 0.8 reports still reproduce the historical 1.0 presentation", async () => {

@@ -588,6 +588,28 @@ function join(
     guards: limited ? [] : commonGuards,
     paths: paths.slice(0, valueFlowLimits.alternatives),
     fullObject: values.some((value) => value.fullObject),
+    ...(values.some((value) => value.fullObject) &&
+    !values.some((value) => transferExtentOf(value).kind === "whole_origin") &&
+    values.some((value) => transferExtentOf(value).kind === "aggregate")
+      ? {
+          transferExtent: {
+            kind: "aggregate",
+            originRefs: unique(
+              origins
+                .slice(0, valueFlowLimits.alternatives)
+                .map((origin) => origin.nodeKey),
+            ),
+            serialized: values.some((value) =>
+              value.transforms.some((t) => t.kind === "serialization"),
+            ),
+            completeness:
+              diagnostics.length ||
+              values.some((value) => value.status !== "resolved")
+                ? "partial"
+                : "known",
+          },
+        }
+      : {}),
     // Joining mapped alternatives does not preserve a field map. Their
     // origins describe the mapped values, not an object on which new path
     // components can be appended. Keep that structural uncertainty explicit.
@@ -904,6 +926,33 @@ export function unionValues(
   nodeKey: string,
 ): AbstractValue {
   return join(values, nodeKey, undefined, true);
+}
+
+const runtimeOnlyShapeDiagnostics = new Set([
+  "service_response_shape_unverified",
+  "trigger_payload_schema_unverified",
+  "trigger_runtime_data_unverified",
+]);
+
+/**
+ * True when an AbstractValue still carries static analysis uncertainty
+ * (missing origins, unrendered projections, or non-runtime diagnostics).
+ * False ONLY when every remaining unknown is purely runtime payload/shape.
+ */
+export function hasStaticProvenanceGap(value: AbstractValue): boolean {
+  if (value.origins.length === 0) return true;
+  if (
+    value.diagnosticCodes.some((code) => !runtimeOnlyShapeDiagnostics.has(code))
+  )
+    return true;
+  if (value.status !== "resolved" && value.diagnosticCodes.length === 0)
+    return true;
+  if (
+    value.transforms.length === 0 &&
+    value.origins.some((origin) => origin.projectionUnknown === true)
+  )
+    return true;
+  return false;
 }
 
 class ValueFlowAnalyzer implements ValueFlow {
@@ -1249,6 +1298,9 @@ class ValueFlowAnalyzer implements ValueFlow {
       "code_branch_field_optional",
       "code_array_spread_shape_unverified",
       "collection_cardinality_unverified",
+      "service_response_shape_unverified",
+      "trigger_payload_schema_unverified",
+      "trigger_runtime_data_unverified",
     ].includes(code)
       ? result
       : unknownProjection(result);
@@ -1624,10 +1676,30 @@ class ValueFlowAnalyzer implements ValueFlow {
         constant = values.map((value) => value.constant).join("");
       else constantOverflow = true;
     }
+    const preserveAggregate =
+      (kind === "serialization" || kind === "concatenation") &&
+      !values.some(
+        (value) => transferExtentOf(value).kind === "whole_origin",
+      ) &&
+      values.some((value) => transferExtentOf(value).kind === "aggregate");
     const result: AbstractValue = {
       ...merged,
       constant,
       fullObject: kind === "serialization" && merged.fullObject,
+      ...(preserveAggregate
+        ? {
+            transferExtent: {
+              kind: "aggregate",
+              originRefs: unique(
+                merged.origins.map((origin) => origin.nodeKey),
+              ),
+              serialized:
+                kind === "serialization" ||
+                values.some((value) => transferExtentOf(value).serialized),
+              completeness: merged.status === "resolved" ? "known" : "partial",
+            },
+          }
+        : {}),
       contentComplete:
         kind === "serialization" &&
         values.every(
@@ -2464,17 +2536,34 @@ class ValueFlowAnalyzer implements ValueFlow {
         // existing secret, personal, public or unknown possibilities.
         fields[pointer([name])] = withFieldHint(value, name);
       }
+      const children = Object.values(fields);
       const result = join(
-        Object.values(fields),
+        children,
         nodeKey,
         ast.properties.length > valueFlowLimits.fields
           ? "flow_field_limit"
           : undefined,
       );
+      const hasWholeOriginChild = children.some(
+        (child) => transferExtentOf(child).kind === "whole_origin",
+      );
       return {
         ...result,
         constant: undefined,
         fullObject: true,
+        ...(hasWholeOriginChild
+          ? {}
+          : {
+              transferExtent: {
+                kind: "aggregate",
+                originRefs: unique(
+                  result.origins.map((origin) => origin.nodeKey),
+                ),
+                serialized: false,
+                completeness:
+                  result.status === "resolved" ? "known" : "partial",
+              },
+            }),
         fields,
         fieldsComplete: ast.properties.length <= valueFlowLimits.fields,
         valueId: hash(
@@ -2494,16 +2583,34 @@ class ValueFlowAnalyzer implements ValueFlow {
               : this.literal(nodeKey, null),
           ]),
       );
+      const children = Object.values(fields);
+      const arrayResult = join(
+        children,
+        nodeKey,
+        ast.elements.length > valueFlowLimits.fields
+          ? "flow_field_limit"
+          : undefined,
+      );
+      const hasWholeOriginChild = children.some(
+        (child) => transferExtentOf(child).kind === "whole_origin",
+      );
       return {
-        ...join(
-          Object.values(fields),
-          nodeKey,
-          ast.elements.length > valueFlowLimits.fields
-            ? "flow_field_limit"
-            : undefined,
-        ),
+        ...arrayResult,
         constant: undefined,
         fullObject: true,
+        ...(hasWholeOriginChild
+          ? {}
+          : {
+              transferExtent: {
+                kind: "aggregate",
+                originRefs: unique(
+                  arrayResult.origins.map((origin) => origin.nodeKey),
+                ),
+                serialized: false,
+                completeness:
+                  arrayResult.status === "resolved" ? "known" : "partial",
+              },
+            }),
         fields,
         fieldsComplete: ast.elements.length <= valueFlowLimits.fields,
       };
@@ -2651,15 +2758,23 @@ class ValueFlowAnalyzer implements ValueFlow {
     parameters: unknown,
     depth: number,
   ): AbstractValue[] {
-    if (depth > 24) return [];
+    if (depth > 24) {
+      this.note(nodeKey, "parameter_expression_limit");
+      return [this.unknown(nodeKey, "parameter_expression_limit", [])];
+    }
     const results: AbstractValue[] = [];
     const pending: { value: unknown; walkDepth: number }[] = [
       { value: parameters, walkDepth: 0 },
     ];
     let visited = 0;
-    while (pending.length > 0 && visited++ < 256 && results.length < 32) {
+    let truncated = false;
+    while (pending.length > 0 && visited < 256 && results.length < 32) {
+      visited++;
       const { value, walkDepth } = pending.pop()!;
-      if (walkDepth > 16) continue;
+      if (walkDepth > 16) {
+        truncated = true;
+        continue;
+      }
       if (
         typeof value === "string" &&
         value.startsWith("=") &&
@@ -2667,12 +2782,20 @@ class ValueFlowAnalyzer implements ValueFlow {
       ) {
         results.push(this.resolveValue(nodeKey, value, {}, depth + 1));
       } else if (Array.isArray(value)) {
+        if (value.length > 64) truncated = true;
         for (const item of value.slice(0, 64))
           pending.push({ value: item, walkDepth: walkDepth + 1 });
       } else if (isObject(value)) {
-        for (const item of Object.values(value).slice(0, 64))
+        const entries = Object.values(value);
+        if (entries.length > 64) truncated = true;
+        for (const item of entries.slice(0, 64))
           pending.push({ value: item, walkDepth: walkDepth + 1 });
       }
+    }
+    if (pending.length > 0) truncated = true;
+    if (truncated) {
+      this.note(nodeKey, "parameter_expression_limit");
+      results.push(this.unknown(nodeKey, "parameter_expression_limit", []));
     }
     return results;
   }
@@ -2859,7 +2982,6 @@ class ValueFlowAnalyzer implements ValueFlow {
     let result: AbstractValue;
     try {
       if (
-        node.disabled ||
         node.raw.continueOnFail === true ||
         (node.raw.onError !== undefined &&
           node.raw.onError !== "stopWorkflow") ||
@@ -3042,6 +3164,19 @@ class ValueFlowAnalyzer implements ValueFlow {
           node.parameters,
           depth + 1,
         );
+        const applyParamLimit = (base: AbstractValue): AbstractValue =>
+          paramValues.some((val) =>
+            val.diagnosticCodes.includes("parameter_expression_limit"),
+          )
+            ? partialValue(
+                join(
+                  [base, ...paramValues],
+                  nodeKey,
+                  "parameter_expression_limit",
+                ),
+                "parameter_expression_limit",
+              )
+            : base;
         if (
           localCatalog.kind === "passthrough" &&
           incoming.length === 1 &&
@@ -3049,22 +3184,20 @@ class ValueFlowAnalyzer implements ValueFlow {
           outgoing.every((edge) => edge.output === 0)
         ) {
           result = this.input(nodeKey, path, depth + 1);
-          if (
-            paramValues.some((val) =>
-              val.diagnosticCodes.includes("direct_reference_unconnected"),
-            )
-          ) {
-            result = this.unknown(nodeKey, "direct_reference_unconnected", [
-              result,
-              ...paramValues,
-            ]);
-          }
+          result = paramValues.some((val) =>
+            val.diagnosticCodes.includes("direct_reference_unconnected"),
+          )
+            ? this.unknown(nodeKey, "direct_reference_unconnected", [
+                result,
+                ...paramValues,
+              ])
+            : applyParamLimit(result);
         } else if (
           localCatalog.kind === "append_merge" &&
           incoming.every((edge) => edge.input < localCatalog.inputs) &&
           outgoing.every((edge) => edge.output === 0)
         ) {
-          result = this.mergeValue(node, path, depth + 1);
+          result = applyParamLimit(this.mergeValue(node, path, depth + 1));
         } else {
           result = this.unknown(nodeKey, "node_transform_unsupported", [
             this.source(node, path, "node_output", depth + 1),
@@ -3119,15 +3252,24 @@ class ValueFlowAnalyzer implements ValueFlow {
                   .filter((edge) => consumers.has(edge.to))
                   .map((edge) => edge.from),
               ),
-            ].filter((toolKey) => {
-              const tool = this.context.nodeByKey.get(toolKey);
-              return (
-                tool &&
-                !tool.disabled &&
-                tool.type === "@n8n/n8n-nodes-langchain.toolWorkflow" &&
-                [2, 2.1, 2.2].includes(tool.typeVersion)
-              );
-            });
+            ]
+              .filter((toolKey) => {
+                const tool = this.context.nodeByKey.get(toolKey);
+                return (
+                  tool &&
+                  tool.type === "@n8n/n8n-nodes-langchain.toolWorkflow" &&
+                  [2, 2.1, 2.2].includes(tool.typeVersion)
+                );
+              })
+              .sort((left, right) => {
+                const leftDisabled = Number(
+                  Boolean(this.context.nodeByKey.get(left)?.disabled),
+                );
+                const rightDisabled = Number(
+                  Boolean(this.context.nodeByKey.get(right)?.disabled),
+                );
+                return leftDisabled - rightDisabled;
+              });
             for (const toolKey of tools.slice(0, 64)) {
               possibleToolResults.push(
                 unknownProjection(
@@ -3265,6 +3407,19 @@ class ValueFlowAnalyzer implements ValueFlow {
           };
           annotateChildren(result, fieldPath, 0);
         }
+      }
+      if (node.disabled) {
+        const hasMainInput = this.context.edges.some(
+          (edge) => edge.to === node.key && edge.input === 0,
+        );
+        if (hasMainInput) {
+          const passthrough = this.input(node.key, path, depth + 1);
+          result = join([result, passthrough], node.key, undefined, true);
+          result.paths = result.paths.map((entry) =>
+            entry.at(-1) === nodeKey ? entry : [...entry, nodeKey].slice(-64),
+          );
+        }
+        result = { ...result, guards: [], constant: undefined };
       }
       attachFacts(result, nodeKey, this.options.callContext);
       this.cache.set(cacheKey, structuredClone(result));
@@ -4965,7 +5120,9 @@ class ValueFlowAnalyzer implements ValueFlow {
         return this.project(output, path, node.key, depth + 1);
       };
       if (
-        (node.parameters.mode ?? "runOnceForAllItems") !== "runOnceForAllItems"
+        !["runOnceForAllItems", "runOnceForEachItem"].includes(
+          String(node.parameters.mode ?? "runOnceForAllItems"),
+        )
       )
         return finish(
           observeInvalidCode(
@@ -5057,7 +5214,11 @@ class ValueFlowAnalyzer implements ValueFlow {
       typeof node.parameters.jsCode !== "string"
     )
       return this.unknown(node.key, "code_language_unresolved");
-    if ((node.parameters.mode ?? "runOnceForAllItems") !== "runOnceForAllItems")
+    if (
+      !["runOnceForAllItems", "runOnceForEachItem"].includes(
+        String(node.parameters.mode ?? "runOnceForAllItems"),
+      )
+    )
       return this.unknown(node.key, "code_item_mode_unresolved");
     const simpleFrame = new Set<string>();
     this.pushTouches(simpleFrame);

@@ -13,8 +13,12 @@ import {
   staticResultVersions,
   staticLimits,
 } from "../contracts/static-contract.js";
-import type { StaticReport } from "../contracts/static-contract.js";
+import type {
+  StaticReport,
+  StaticReportSuccess,
+} from "../contracts/static-contract.js";
 import { sha256 } from "../runtime/worker-io.js";
+import { boundStaticEvidence } from "./static-evidence-budget.js";
 
 // Only the trusted controller runs an external scanner. The child receives
 // indices and rule identifiers, never scanner excerpts or environment values.
@@ -73,6 +77,7 @@ export function staticError(
 export function analyzeStatic(
   bytes: Buffer,
   scanner: GitleaksResult,
+  options?: { extendedAnalyzersActive?: boolean },
 ): StaticReport {
   const inputSha256 = sha256(bytes);
   try {
@@ -87,15 +92,16 @@ export function analyzeStatic(
     const rules = [
       ...analyzeContent(context, tool),
       ...analyzeSettings(context),
-      ...analyzeFlow(context),
+      ...analyzeFlow(context, options),
     ];
-    const report = {
+    const report: StaticReportSuccess = {
       ...staticResultVersions,
       inputSha256,
       execution: "not_run" as const,
       status: reportStatus(rules),
       rules,
     };
+    boundStaticEvidence(report);
     if (Buffer.byteLength(JSON.stringify(report)) > staticLimits.resultBytes)
       return staticError(inputSha256, "analyzer_output_limit");
     const validated = staticReportSchema.safeParse(report);

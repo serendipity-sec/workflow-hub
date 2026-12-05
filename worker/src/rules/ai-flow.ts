@@ -220,14 +220,7 @@ export function coveredAiEdge(
 ): boolean {
   const source = context.nodeByKey.get(edge.from);
   const target = context.nodeByKey.get(edge.to);
-  if (
-    !source ||
-    !target ||
-    source.disabled ||
-    target.disabled ||
-    edge.output !== 0
-  )
-    return false;
+  if (!source || !target || edge.output !== 0) return false;
   const from = profile(source)?.role;
   const to = profile(target)?.role;
   if (!from || !to) return false;
@@ -529,6 +522,20 @@ class Scope {
           add("ai_prompt_data_origin", locationFor(source, "/parameters"));
       }
     }
+    const touchesDisabled =
+      this.node.disabled ||
+      (options.related ?? []).some((item) => item.disabled) ||
+      (options.values ?? []).some((value) =>
+        value.paths.some((path) =>
+          path.some((key) => this.context.nodeByKey.get(key)?.disabled),
+        ),
+      );
+    if (
+      existing &&
+      touchesDisabled &&
+      !existing.assumptions.includes("node_disabled_in_file")
+    )
+      existing.assumptions.push("node_disabled_in_file");
     if (!existing)
       this.rule.findings.push({
         id,
@@ -543,6 +550,7 @@ class Scope {
           "ai_invocation_not_observed",
           "model_and_tool_permissions_unverified",
           "transfer_not_proof_of_leak",
+          ...(touchesDisabled ? ["node_disabled_in_file"] : []),
         ],
         remediation: {
           code: "review_ai_data_and_tool_boundaries",
@@ -974,11 +982,6 @@ function contracts(
     )
       continue;
     const scope = new Scope(rule, node, context);
-    if (node.disabled) {
-      scope.diagnostic("ai_disabled_node_not_invoked");
-      scope.finish();
-      continue;
-    }
     const selected = profile(node);
     if (!selected) {
       scope.diagnostic("ai_node_profile_unreviewed", "/typeVersion");
@@ -1003,8 +1006,7 @@ function contracts(
           (edge) =>
             edge.to === node.key &&
             edge.channel === "ai_languageModel" &&
-            edge.output === 0 &&
-            !context.nodeByKey.get(edge.from)!.disabled,
+            edge.output === 0,
         )
         .map((edge) => edge.input);
       if (!enabledModelPorts.includes(0))
@@ -1068,15 +1070,14 @@ function contracts(
     if (role === "vector_store" || role === "vector_tool") {
       if (
         !related(context, node, "ai_embedding").some(
-          (source) => !source.disabled && profile(source)?.role === "embedding",
+          (source) => profile(source)?.role === "embedding",
         )
       )
         scope.diagnostic("ai_required_embedding_connection_missing");
       if (
         node.parameters.mode === "insert" &&
         !related(context, node, "ai_document").some(
-          (source) =>
-            !source.disabled && profile(source)?.role === "document_loader",
+          (source) => profile(source)?.role === "document_loader",
         )
       )
         scope.diagnostic("ai_required_document_connection_missing");
@@ -1257,10 +1258,6 @@ function collectContext(
       const source = context.nodeByKey.get(edge.from)!;
       if (!coveredAiEdge(context, edge))
         scope.diagnostic("ai_context_connection_unresolved");
-      if (source.disabled) {
-        scope.diagnostic("ai_disabled_context_not_invoked");
-        continue;
-      }
       result.push(source);
       walk(source, depth + 1);
     }
@@ -1298,7 +1295,7 @@ function promptData(
             ],
           }
         : undefined);
-    if (!inputs || node.disabled) continue;
+    if (!inputs) continue;
     const scope = new Scope(rule, node, context);
     const values = inputs.inputs.map((input) =>
       input.value === undefined
@@ -1320,7 +1317,6 @@ function promptData(
           (item.channel === "ai_tool" || item.channel === "ai_outputParser"),
       )) {
         const parent = context.nodeByKey.get(edge.to)!;
-        if (parent.disabled) continue;
         for (const input of promptInputs(parent, true, context)?.inputs ?? [])
           values.push(
             input.value === undefined
@@ -1339,9 +1335,7 @@ function promptData(
       )
     )
       scope.diagnostic("ai_prompt_expression_partial");
-    const tools = related(context, node, "ai_tool").filter(
-      (tool) => !tool.disabled,
-    );
+    const tools = related(context, node, "ai_tool");
     if (tools.length && values.some((value) => isExternalValue(value)))
       scope.finding("ai_external_prompt_may_influence_tool_selection", {
         severity: "medium",
@@ -1450,16 +1444,14 @@ function promptData(
           scope.diagnostic("ai_subnode_expression_item_binding_unverified");
       }
     }
-    const models = related(context, node, "ai_languageModel").filter(
-      (model) =>
-        !model.disabled &&
-        context.unsupportedEdges.some(
-          (edge) =>
-            edge.from === model.key &&
-            edge.to === node.key &&
-            edge.channel === "ai_languageModel" &&
-            coveredAiEdge(context, edge),
-        ),
+    const models = related(context, node, "ai_languageModel").filter((model) =>
+      context.unsupportedEdges.some(
+        (edge) =>
+          edge.from === model.key &&
+          edge.to === node.key &&
+          edge.channel === "ai_languageModel" &&
+          coveredAiEdge(context, edge),
+      ),
     );
     if (!models.length) {
       scope.diagnostic("ai_required_model_connection_missing");
@@ -1734,11 +1726,6 @@ function vectorData(
   };
   for (const store of context.nodes.filter(vectorType)) {
     const scope = new Scope(rule, store, context);
-    if (store.disabled) {
-      scope.diagnostic("ai_disabled_node_not_invoked");
-      scope.finish();
-      continue;
-    }
     const selected = profile(store);
     const mode = store.parameters.mode ?? "retrieve";
     if (!selected || !["vector_store", "vector_tool"].includes(selected.role)) {
@@ -1746,9 +1733,7 @@ function vectorData(
       scope.finish(true);
       continue;
     }
-    const embeddings = related(context, store, "ai_embedding").filter(
-      (node) => !node.disabled,
-    );
+    const embeddings = related(context, store, "ai_embedding");
     const validEmbeddingEdges = context.unsupportedEdges.filter(
       (edge) =>
         edge.to === store.key &&
@@ -1766,9 +1751,7 @@ function vectorData(
     const metadata: AbstractValue[] = [];
     const definitions: NormalizedNode[] = [store, ...embeddings];
     if (mode === "insert") {
-      const loaders = related(context, store, "ai_document").filter(
-        (node) => !node.disabled,
-      );
+      const loaders = related(context, store, "ai_document");
       definitions.push(...loaders);
       if (!loaders.length) {
         scope.diagnostic("ai_required_document_connection_missing");
@@ -1903,7 +1886,6 @@ function vectorData(
             ),
         )) {
           const consumer = context.nodeByKey.get(edge.to)!;
-          if (consumer.disabled) continue;
           if (seen.has(consumer.key)) {
             scope.diagnostic("ai_vector_query_connection_unresolved");
             continue;

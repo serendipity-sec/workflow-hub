@@ -1199,7 +1199,6 @@ test("Code and expression caches stay scoped to node, source annotations and exe
       .sensitivityClasses.includes("unknown"),
   );
   for (const option of [
-    { disabled: true },
     { continueOnFail: true },
     { alwaysOutputData: true },
     { onError: "continueRegularOutput" },
@@ -1215,6 +1214,22 @@ test("Code and expression caches stay scoped to node, source annotations and exe
       value.diagnosticCodes.includes("node_execution_semantics_unresolved"),
     );
   }
+  const disabledDoc = structuredClone(document);
+  disabledDoc.nodes[3].disabled = true;
+  const disabledValue = setup(disabledDoc, annotations).resolve(
+    "={{ $json.label }}",
+    "SinkB",
+  );
+  assert.equal(disabledValue.guards.length, 0);
+  assert.equal(disabledValue.constant, undefined);
+  assert.ok(
+    disabledValue.origins.some((origin) => origin.kind === "literal") &&
+      disabledValue.origins.some((origin) => origin.kind === "webhook"),
+  );
+  assert.ok(
+    disabledValue.sensitivityClasses.includes("unknown") &&
+      disabledValue.sensitivityClasses.includes("public_literal"),
+  );
   const context = createContext(
     Buffer.from(JSON.stringify(chain(web(), pass()))),
   );

@@ -82,11 +82,13 @@ export function transferExtentOf(value: AbstractValue): TransferExtent {
     );
   return {
     kind:
-      wholeOrigin && value.transferExtent?.kind !== "aggregate"
-        ? "whole_origin"
-        : value.fullObject || value.fields
-          ? "aggregate"
-          : "projection",
+      value.transferExtent?.kind === "aggregate"
+        ? "aggregate"
+        : wholeOrigin
+          ? "whole_origin"
+          : value.fullObject || value.fields
+            ? "aggregate"
+            : "projection",
     originRefs: [...new Set(value.origins.map((origin) => origin.nodeKey))],
     serialized: value.transforms.some(
       (transform) => transform.kind === "serialization",

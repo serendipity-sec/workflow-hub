@@ -17,7 +17,10 @@ import type {
   StaticLocation,
 } from "../contracts/static-contract.js";
 import type { AbstractValue, ValueFlow } from "../workflow/value-flow.js";
-import { originIncludesField } from "../workflow/value-flow.js";
+import {
+  hasStaticProvenanceGap,
+  originIncludesField,
+} from "../workflow/value-flow.js";
 import { transferExtentOf } from "../workflow/semantic-contract.js";
 
 const base = "n8n-nodes-base.";
@@ -93,7 +96,17 @@ class Scope {
         ? `transfer_${itemScope}_item_scope`
         : undefined;
     const existing = this.rule.findings.find((item) => item.id === id);
+    const touchesDisabled =
+      this.node.disabled ||
+      value?.paths.some((path) =>
+        path.some((key) => this.context?.nodeByKey.get(key)?.disabled),
+      );
     if (existing) {
+      if (
+        touchesDisabled &&
+        !existing.assumptions.includes("node_disabled_in_file")
+      )
+        existing.assumptions.push("node_disabled_in_file");
       if (
         itemCode &&
         existing.evidence.length < 16 &&
@@ -169,6 +182,7 @@ class Scope {
         "static_definition_only",
         "runtime_values_unverified",
         "transfer_not_proof_of_leak",
+        ...(touchesDisabled ? ["node_disabled_in_file"] : []),
       ],
       remediation: {
         code: "review_destination_and_minimize_data",
@@ -1337,6 +1351,10 @@ function additionalProfile(node: NormalizedNode): Profile | undefined {
 }
 
 /** Exact field semantics are pinned to n8n 86dff76e10efba250a4d3e57760e4eb5d2bbea25. */
+export function hasExtendedSinkProfile(node: NormalizedNode): boolean {
+  return sendProfile(node) !== undefined;
+}
+
 function sendProfile(node: NormalizedNode): Profile | undefined {
   const table = tableProfile(node);
   if (table) return table;
@@ -1542,6 +1560,12 @@ function sendProfile(node: NormalizedNode): Profile | undefined {
           locator.value,
           true,
         );
+      else if (
+        typeof locator === "string" &&
+        locator.trim().length > 0 &&
+        !locator.trim().startsWith("=")
+      )
+        add(profile, "recipients", destinationField, locator, true);
       else {
         add(
           profile,
@@ -1798,7 +1822,8 @@ function data(
   forceCandidate = false,
 ): DataClass[] {
   const classified = transferDataClasses(value, evidence);
-  if (value.status !== "resolved")
+  const staticGap = hasStaticProvenanceGap(value);
+  if (value.status !== "resolved" && staticGap)
     scope.diagnostic("payload_provenance_unresolved");
   const path =
     value.status === "resolved" &&
@@ -1844,7 +1869,11 @@ function data(
       "medium",
     );
   if (classified.includes("unknown"))
-    scope.diagnostic("transferred_data_sensitivity_unverified");
+    scope.diagnostic(
+      staticGap
+        ? "transferred_data_sensitivity_unverified"
+        : "runtime_transferred_data_sensitivity_unverified",
+    );
   return classified;
 }
 
@@ -1941,11 +1970,6 @@ function outgoing(
     }
     const scope = new Scope(result, node);
     scope.context = context;
-    if (node.disabled) {
-      scope.diagnostic("disabled_node_not_executed");
-      scope.finish();
-      continue;
-    }
     scope.finding(
       profile.readOnly
         ? "external_read_capability"
@@ -2044,11 +2068,6 @@ function response(
     if (!respond && !last && !code) continue;
     const scope = new Scope(result, node);
     scope.context = context;
-    if (node.disabled) {
-      scope.diagnostic("disabled_node_not_executed");
-      scope.finish();
-      continue;
-    }
     if (code) {
       logFields(scope, flow, evidence);
       scope.finish();

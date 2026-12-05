@@ -17,6 +17,8 @@ import type {
 import { locationFor, stableId } from "../contracts/static-contract.js";
 import { inspectJavaScript } from "./static-settings.js";
 import { isStructuredPostgres } from "./definition-risks.js";
+import { localOrPrivateHost } from "./local-destination.js";
+import { isExtensionReviewedNode } from "../workflow/node-registry.js";
 import {
   buildValueFlow,
   isStaticIntervalWait,
@@ -576,7 +578,6 @@ function controlEdge(context: FlowContext, edge: MainEdge): boolean {
 
 function safeExecution(node: NormalizedNode): boolean {
   return (
-    !node.disabled &&
     node.raw.continueOnFail !== true &&
     (node.raw.onError === undefined || node.raw.onError === "stopWorkflow") &&
     node.raw.alwaysOutputData !== true &&
@@ -620,8 +621,7 @@ function pathBetween(
     visited.add(last.key);
     for (const edge of context.edges.filter((item) => item.from === last.key)) {
       const node = context.nodeByKey.get(edge.to);
-      if (node && !node.disabled && controlEdge(context, edge))
-        pending.push([...path, node]);
+      if (node && controlEdge(context, edge)) pending.push([...path, node]);
     }
   }
 }
@@ -701,6 +701,7 @@ function rule(ruleId: string, category: Category): RuleResult {
 let activeDiagnostics: Set<string> | undefined;
 
 function evaluate(
+  context: FlowContext,
   result: RuleResult,
   node: NormalizedNode,
   suffix: string,
@@ -722,6 +723,17 @@ function evaluate(
   const findings = result.findings.filter(
     (item) => !previousFindings.has(item.id),
   );
+  for (const item of findings)
+    if (
+      (node.disabled ||
+        item.evidence.some(
+          (evidence) =>
+            evidence.location.nodeKey !== null &&
+            context.nodeByKey.get(evidence.location.nodeKey)?.disabled,
+        )) &&
+      !item.assumptions.includes("node_disabled_in_file")
+    )
+      item.assumptions.push("node_disabled_in_file");
   const diagnostics = result.diagnostics
     .filter((item) => !previousDiagnostics.has(item.id))
     .map((item) => item.id);
@@ -823,13 +835,20 @@ function finding(
   return added;
 }
 
-function traceEvidence(found: Trace | undefined): Finding["evidence"] {
-  return found
-    ? found.path.map((node, index) => ({
-        code: index === 0 ? "webhook_input_source" : "declared_main_path",
-        location: locationFor(node),
-      }))
-    : [];
+function traceEvidence(
+  found: Trace | Trace[] | undefined,
+): Finding["evidence"] {
+  const traces = Array.isArray(found) ? found : found ? [found] : [];
+  // Bound evidence by distinct nodes while preserving every referenced path.
+  const evidence = new Map<string, Finding["evidence"][number]>();
+  for (const trace of traces)
+    for (const [index, node] of trace.path.entries())
+      if (index === 0 || !evidence.has(node.key))
+        evidence.set(node.key, {
+          code: index === 0 ? "webhook_input_source" : "declared_main_path",
+          location: locationFor(node),
+        });
+  return [...evidence.values()];
 }
 
 function dynamicEvidence(
@@ -867,34 +886,6 @@ function fixedDestination(value: string): URL | undefined {
   const literal = text.slice(0, open);
   const match = /^(https?:\/\/[^/?#]+)[/?#]/i.exec(literal);
   return match && URL.canParse(match[1]!) ? new URL(match[1]!) : undefined;
-}
-
-function nonpublicLiteral(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/\.$/, "");
-  if (host === "localhost" || host.endsWith(".localhost")) return true;
-  const v4 = (parts: number[]): boolean => {
-    const [a, b] = parts;
-    return (
-      a === 0 ||
-      a === 10 ||
-      a === 127 ||
-      (a === 100 && b! >= 64 && b! <= 127) ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b! >= 16 && b! <= 31) ||
-      (a === 192 && b === 168)
-    );
-  };
-  if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) return v4(host.split(".").map(Number));
-  if (host === "[::]" || host === "[::1]") return true;
-  if (/^\[f[cd][0-9a-f]{2}:/.test(host) || /^\[fe[89ab][0-9a-f]:/.test(host))
-    return true;
-  const mapped = /^\[::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})\]$/.exec(host);
-  if (mapped) {
-    const high = parseInt(mapped[1]!, 16),
-      low = parseInt(mapped[2]!, 16);
-    return v4([high >>> 8, high & 255, low >>> 8, low & 255]);
-  }
-  return false;
 }
 
 function outboundBody(result: RuleResult, node: NormalizedNode): void {
@@ -993,15 +984,12 @@ function httpRules(
   for (const node of context.nodes.filter((item) => item.type === http)) {
     for (const result of [egress, ssrf]) {
       evaluate(
+        context,
         result,
         node,
         result === egress ? "/parameters" : "/parameters/url",
         () => {
           const location = locationFor(node, "/parameters/url");
-          if (node.disabled) {
-            diagnostic(result, location, "disabled_node_not_executed");
-            return;
-          }
           if (!httpVersions.has(node.typeVersion)) {
             diagnostic(result, location, "unsupported_node_version");
             return;
@@ -1043,14 +1031,14 @@ function httpRules(
               dynamic
                 ? "dynamic_request_destination"
                 : "configured_request_destination",
-              traceEvidence(traced?.traces[0]),
+              traceEvidence(traced?.traces),
               traced?.complete ? "supported_path" : "configuration",
               "info",
             );
             outboundBody(result, node);
           } else if (
             (dynamic && !literalUrl) ||
-            (literalUrl && nonpublicLiteral(literalUrl.hostname))
+            (literalUrl && localOrPrivateHost(literalUrl.hostname))
           ) {
             const added = finding(
               result,
@@ -1058,7 +1046,7 @@ function httpRules(
               dynamic && !literalUrl
                 ? "dynamic_request_authority"
                 : "configured_nonpublic_destination",
-              traceEvidence(!literalUrl ? traced?.traces[0] : undefined),
+              traceEvidence(!literalUrl ? traced?.traces : undefined),
               dynamic && !literalUrl
                 ? traced?.complete
                   ? "supported_path"
@@ -1079,12 +1067,8 @@ function httpRules(
 function sqlRule(context: FlowContext, result: RuleResult): void {
   const flow = buildValueFlow(context);
   for (const node of context.nodes.filter((item) => item.type === pg)) {
-    evaluate(result, node, "/parameters/query", () => {
+    evaluate(context, result, node, "/parameters/query", () => {
       const location = locationFor(node, "/parameters/query");
-      if (node.disabled) {
-        diagnostic(result, location, "disabled_node_not_executed");
-        return;
-      }
       if (!pgVersions.has(node.typeVersion)) {
         diagnostic(result, location, "unsupported_node_version");
         return;
@@ -1150,7 +1134,7 @@ function sqlRule(context: FlowContext, result: RuleResult): void {
           result,
           location,
           "dynamic_sql_text",
-          traceEvidence(traced.traces[0]),
+          traceEvidence(traced.traces),
           traced.complete ? "supported_path" : "candidate",
           "high",
         );
@@ -1178,12 +1162,8 @@ function outputRule(context: FlowContext, result: RuleResult): void {
       item.type === respond ||
       (item.type === webhook && item.parameters.responseMode === "lastNode"),
   )) {
-    evaluate(result, node, "/parameters", () => {
+    evaluate(context, result, node, "/parameters", () => {
       const location = locationFor(node, "/parameters");
-      if (node.disabled) {
-        diagnostic(result, location, "disabled_node_not_executed");
-        return;
-      }
       if (node.type === webhook) {
         if (!webhookVersions.has(node.typeVersion)) {
           diagnostic(result, location, "unsupported_node_version");
@@ -1244,7 +1224,7 @@ function outputRule(context: FlowContext, result: RuleResult): void {
               result,
               locationFor(node, "/parameters/responseBody"),
               "whole_input_response_expression",
-              traceEvidence(traced.traces[0]),
+              traceEvidence(traced.traces),
               traced.complete ? "supported_path" : "candidate",
               "medium",
             );
@@ -1261,12 +1241,8 @@ function outputRule(context: FlowContext, result: RuleResult): void {
     });
   }
   for (const node of context.nodes.filter((item) => item.type === codeNode)) {
-    evaluate(result, node, "/parameters/jsCode", () => {
+    evaluate(context, result, node, "/parameters/jsCode", () => {
       const location = locationFor(node, "/parameters/jsCode");
-      if (node.disabled) {
-        diagnostic(result, location, "disabled_node_not_executed");
-        return;
-      }
       if (![1, 2].includes(node.typeVersion)) {
         diagnostic(result, location, "unsupported_code_profile");
         return;
@@ -1322,12 +1298,8 @@ function errorOutputRule(context: FlowContext, result: RuleResult): void {
   for (const node of context.nodes.filter(
     (item) => item.type === stopAndError,
   )) {
-    evaluate(result, node, "/parameters", () => {
+    evaluate(context, result, node, "/parameters", () => {
       const location = locationFor(node, "/parameters");
-      if (node.disabled) {
-        diagnostic(result, location, "disabled_node_not_executed");
-        return;
-      }
       if (node.typeVersion !== 1) {
         diagnostic(result, location, "unsupported_error_output_profile");
         return;
@@ -1405,6 +1377,12 @@ function errorOutputRule(context: FlowContext, result: RuleResult): void {
             severity,
           );
           if (!added) continue;
+          if (
+            value.paths.some((path) =>
+              path.some((key) => context.nodeByKey.get(key)?.disabled),
+            )
+          )
+            added.assumptions.push("node_disabled_in_file");
           added.assumptions.push(
             "error_storage_visibility_unverified",
             "sensitivity_candidate_not_confirmed_content",
@@ -1468,12 +1446,20 @@ function reviewedBasicEffect(
   );
 }
 
-function addUnknownCoverage(context: FlowContext, results: RuleResult[]): void {
+function addUnknownCoverage(
+  context: FlowContext,
+  results: RuleResult[],
+  options?: { extendedAnalyzersActive?: boolean },
+): void {
   for (const result of results) {
     for (const node of context.nodes.filter(
       (item) =>
         !inspectedTypes.has(item.type) &&
         !reviewedBasicEffect(context, item) &&
+        !(
+          options?.extendedAnalyzersActive === true &&
+          isExtensionReviewedNode(context, item)
+        ) &&
         !(
           result.category === "output" &&
           (item.type === codeNode || item.type === stopAndError)
@@ -1508,7 +1494,10 @@ function addUnknownCoverage(context: FlowContext, results: RuleResult[]): void {
 }
 
 /** Analyze declared fields and bounded paths without evaluating any expression. */
-export function analyzeFlow(input: Context): RuleResult[] {
+export function analyzeFlow(
+  input: Context,
+  options?: { extendedAnalyzersActive?: boolean },
+): RuleResult[] {
   const context: FlowContext = {
     ...input,
     localEffects: localDataEffects(input),
@@ -1522,6 +1511,6 @@ export function analyzeFlow(input: Context): RuleResult[] {
   sqlRule(context, sql);
   outputRule(context, output);
   const results = [egress, ssrf, sql, output];
-  addUnknownCoverage(context, results);
+  addUnknownCoverage(context, results, options);
   return results;
 }

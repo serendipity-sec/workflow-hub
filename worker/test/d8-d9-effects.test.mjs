@@ -994,9 +994,9 @@ test("A/E unsupported version and argument/result limits return bounded gaps whi
   assert.ok(r.findings.length > 0 && r.findings.length <= 240);
 });
 
-test("PR71 minor: disabled output one is not a cycle while live branches remain possible", () => {
+test("PR71 minor: disabled output one still models possible enabled cycle under union policy", () => {
   for (const [disabled, port, expected] of [
-    [true, 1, false],
+    [true, 1, true],
     [true, 0, true],
     [false, 1, true],
   ]) {

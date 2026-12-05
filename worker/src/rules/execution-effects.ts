@@ -44,6 +44,7 @@ class Scope {
     readonly result: RuleResult,
     readonly node: NormalizedNode,
     readonly context: Context,
+    readonly relatedNodes: NormalizedNode[] = [],
   ) {}
   diagnostic(code: string) {
     const location = locationFor(this.node, "/parameters"),
@@ -61,7 +62,17 @@ class Scope {
   ) {
     const location = safeLocation(this.context, this.node.pointer + pointer),
       id = stableId(this.result.ruleId, location, code);
-    if (!this.result.findings.some((f) => f.id === id))
+    const touchesDisabled =
+      this.node.disabled ||
+      [...this.relatedNodes, ...sourceNodes].some((node) => node.disabled);
+    const existing = this.result.findings.find((f) => f.id === id);
+    if (existing) {
+      if (
+        touchesDisabled &&
+        !existing.assumptions.includes("node_disabled_in_file")
+      )
+        existing.assumptions.push("node_disabled_in_file");
+    } else
       this.result.findings.push({
         id,
         ruleId: this.result.ruleId,
@@ -81,6 +92,7 @@ class Scope {
           "static_definition_only",
           "execution_not_observed",
           "runtime_authorization_unverified",
+          ...(touchesDisabled ? ["node_disabled_in_file"] : []),
         ],
         remediation: {
           code: "review_effect_scope_and_policy",
@@ -144,7 +156,27 @@ export function analyzeToolEffects(
   for (const effect of graph.effects) {
     const tool = effect.node;
     if (!typed.some((e) => e.from === tool.key)) continue;
-    const scope = new Scope(result, tool, context);
+    const routes: { agent: NormalizedNode; barrier?: NormalizedNode }[] = [];
+    for (const edge of typed.filter((e) => e.from === tool.key)) {
+      const to = context.nodeByKey.get(edge.to);
+      if (!to) continue;
+      if ([ai + "agent", ai + "agentTool"].includes(to.type))
+        routes.push({ agent: to });
+      else
+        for (const parent of typed.filter((e) => e.from === to.key)) {
+          const agent = context.nodeByKey.get(parent.to);
+          if (agent && [ai + "agent", ai + "agentTool"].includes(agent.type))
+            routes.push({ agent, barrier: to });
+        }
+    }
+    const scope = new Scope(
+      result,
+      tool,
+      context,
+      routes.flatMap((route) =>
+        route.barrier ? [route.agent, route.barrier] : [route.agent],
+      ),
+    );
     effect.gaps.forEach((code) => scope.diagnostic(code));
     for (const arg of effect.arguments) {
       if (arg.originKind === "model_generated")
@@ -163,8 +195,13 @@ export function analyzeToolEffects(
           "ai_workflow_argument_effect",
           arg.pointer,
           "info",
-          arg.value.origins
-            .map((o) => context.nodeByKey.get(o.nodeKey))
+          [
+            ...new Set([
+              ...arg.value.origins.map((o) => o.nodeKey),
+              ...arg.value.paths.flat(),
+            ]),
+          ]
+            .map((key) => context.nodeByKey.get(key))
             .filter((n): n is NormalizedNode => !!n),
         );
       if (arg.value.status !== "resolved")
@@ -178,23 +215,6 @@ export function analyzeToolEffects(
         [],
         ["generated_data_not_generated_source_code"],
       );
-    const routes: { agent: NormalizedNode; barrier?: NormalizedNode }[] = [];
-    for (const edge of typed.filter((e) => e.from === tool.key)) {
-      const to = context.nodeByKey.get(edge.to);
-      if (!to || to.disabled) continue;
-      if ([ai + "agent", ai + "agentTool"].includes(to.type))
-        routes.push({ agent: to });
-      else
-        for (const parent of typed.filter((e) => e.from === to.key)) {
-          const agent = context.nodeByKey.get(parent.to);
-          if (
-            agent &&
-            !agent.disabled &&
-            [ai + "agent", ai + "agentTool"].includes(agent.type)
-          )
-            routes.push({ agent, barrier: to });
-        }
-    }
     const policy = evidence?.effectPolicies?.find(
       (p) => p.nodeKey === tool.key,
     );
@@ -339,7 +359,6 @@ export function analyzeExecutionEffects(
   const result = rule("N8N_EXECUTION_EFFECT_PATHS"),
     graph = buildExecutionEffectGraph(context, flow);
   for (const node of context.nodes) {
-    if (node.disabled) continue;
     const effect = graph.effects.find((e) => e.node.key === node.key);
     const isMemory = node.type.startsWith(ai + "memory");
     const code =
@@ -491,8 +510,13 @@ export function analyzeExecutionEffects(
         String(node.parameters.jsCode),
       );
       for (const thrown of observed.throws ?? []) {
-        const sources = thrown.origins
-          .map((o) => context.nodeByKey.get(o.nodeKey))
+        const sources = [
+          ...new Set([
+            ...thrown.origins.map((o) => o.nodeKey),
+            ...thrown.paths.flat(),
+          ]),
+        ]
+          .map((key) => context.nodeByKey.get(key))
           .filter((n): n is NormalizedNode => !!n);
         if (thrown.sensitivityClasses.includes("secret_candidate"))
           scope.finding(

@@ -102,10 +102,13 @@ test("Limit dynamic options nonpositive sizes unknown versions bypass inputs and
     { typeVersion: 2 },
     { alwaysOutputData: true },
     { executeOnce: true },
-    { disabled: true },
     { onError: "continueRegularOutput" },
   ])
     assert.notEqual(analyze({}, raw).id.status, "resolved");
+  const disabledRun = analyze({}, { disabled: true });
+  assert.equal(disabledRun.id.guards.length, 0);
+  assert.equal(disabledRun.id.constant, undefined);
+  assert.ok(disabledRun.id.origins.some((origin) => origin.kind === "webhook"));
   assert.equal(analyze({}, {}, true).id.guards.length, 0);
   assert.notEqual(analyze({}, {}, false, 1).id.status, "resolved");
 });

@@ -210,21 +210,20 @@ export async function assessBytes(
       // the shared budget; the bounded interpreter never executes the source.
       for (const node of input.context.nodes)
         if (
-          !node.disabled &&
           node.type === "n8n-nodes-base.code" &&
           [1, 2].includes(node.typeVersion) &&
           (node.parameters.language ?? "javaScript") === "javaScript"
         )
           flow.output(node.key, "");
       // Also inspect cross-node reference expressions (`$(...)`, `$node`, `$items`,
-      // Python `_(` / `_items` / `_node`) on active nodes whose sink/transform
+      // Python `_(` / `_items` / `_node`) on nodes whose sink/transform
       // profile may not otherwise resolve them, so unconnected direct references
       // are always recorded in flow diagnostics.
       let crossRefChecks = 0;
       for (const field of input.context.fields) {
         if (field.kind !== "value" || field.location.nodeKey === null) continue;
         const ownerNode = input.context.nodeByKey.get(field.location.nodeKey);
-        if (!ownerNode || ownerNode.disabled) continue;
+        if (!ownerNode) continue;
         if (!field.pointer.includes("/parameters/")) continue;
         if (field.value.startsWith("=")) {
           if (!/\$\s*\(|\$(?:node|items)\b/.test(field.value)) continue;
@@ -257,7 +256,9 @@ export async function assessBytes(
           flow.resolve(field.location.nodeKey, "={{ $() }}");
         }
       }
-      const base = analyzeStatic(input.bytes, tools.gitleaks);
+      const base = analyzeStatic(input.bytes, tools.gitleaks, {
+        extendedAnalyzersActive: true,
+      });
       const extensionRules = [
         ...analyzeExtendedSinks(input.context, flow, localEvidence),
         ...analyzeAdvancedRisks(input.context, flow),
@@ -365,7 +366,7 @@ export async function assessBytes(
         );
     const report = {
       assessmentVersion: "1.1.0",
-      engineVersion: "0.11.2",
+      engineVersion: "0.12.0",
       inputSha256,
       execution: "not_run",
       boundary: { kind: "caller_managed", isolationVerified: false },

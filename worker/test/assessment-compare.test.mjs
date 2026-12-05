@@ -477,23 +477,34 @@ test("changed child bytes, missing child definitions and disabled callers are ne
   assert.ok(
     recheck(modified, finding, pair).codes.includes("child_definition_changed"),
   );
-  for (const caller of [
-    node("Call", "executeWorkflow", 1.4, {
-      source: "database",
-      workflowId: "unavailable",
-    }),
-    { ...inlineParent(child), disabled: true },
-  ]) {
-    const result = compared(before, await report(document(caller)));
+  {
+    const result = compared(
+      before,
+      await report(
+        document(
+          node("Call", "executeWorkflow", 1.4, {
+            source: "database",
+            workflowId: "unavailable",
+          }),
+        ),
+      ),
+    );
     const missing = result.files.find(
       (item) => item.correspondence === "before_only",
     );
     assert.equal(recheck(result, finding, missing).status, "inconclusive");
-    assert.ok(
-      missing.codes.includes(
-        caller.disabled ? "child_disabled" : "child_definition_missing",
-      ),
+    assert.ok(missing.codes.includes("child_definition_missing"));
+  }
+  {
+    const result = compared(
+      before,
+      await report(document({ ...inlineParent(child), disabled: true })),
     );
+    const matched = result.files.find(
+      (item) => item.correspondence === "same_child_hash",
+    );
+    assert.ok(matched);
+    assert.equal(recheck(result, finding, matched).status, "persisting");
   }
 });
 

@@ -903,7 +903,7 @@ test("conflicting declarations for one prompt origin are rejected before analysi
   );
 });
 
-test("disabled models and tools do not create invocation or secret-transfer candidates", () => {
+test("disabled models and tools remain inspected under union policy with node_disabled_in_file", () => {
   const disabledModel = { ...model(), disabled: true };
   const disabledTool = { ...tool(), disabled: true };
   const result = run(
@@ -919,15 +919,27 @@ test("disabled models and tools do not create invocation or secret-transfer cand
       ["Tool", "Agent", "ai_tool"],
     ),
   );
-  assert.ok(
+  assert.equal(
     diagnostics(result).includes("ai_required_model_connection_missing"),
+    false,
   );
   assert.ok(
-    !promptCodes(result).includes("ai_prompt_to_model_secret_candidate"),
+    promptCodes(result).includes("ai_prompt_to_model_secret_candidate"),
   );
   assert.ok(
-    !promptCodes(result).includes(
+    promptCodes(result).includes(
       "ai_external_prompt_may_influence_tool_selection",
+    ),
+  );
+  const promptFindings = result.rules
+    .filter((rule) => rule.ruleId === "N8N_AI_PROMPT_DATA")
+    .flatMap((rule) => rule.findings);
+  assert.ok(
+    promptFindings.some(
+      (finding) =>
+        finding.evidence.some(
+          (entry) => entry.code === "ai_prompt_to_model_secret_candidate",
+        ) && finding.assumptions?.includes("node_disabled_in_file"),
     ),
   );
 });

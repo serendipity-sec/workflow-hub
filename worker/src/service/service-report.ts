@@ -71,7 +71,9 @@ type DiagnosticDescription = {
   action: string;
 };
 const diagnosticDescriptions = new Map<string, DiagnosticDescription>();
-function describe(
+const extendedDiagnosticDescriptions = new Map<string, DiagnosticDescription>();
+function describeInto(
+  target: Map<string, DiagnosticDescription>,
   codes: readonly string[],
   group: DiagnosticGroup,
   title: string,
@@ -79,7 +81,39 @@ function describe(
   action: string,
 ): void {
   for (const code of codes)
-    diagnosticDescriptions.set(code, { group, title, explanation, action });
+    target.set(code, { group, title, explanation, action });
+}
+function describe(
+  codes: readonly string[],
+  group: DiagnosticGroup,
+  title: string,
+  explanation: string,
+  action: string,
+): void {
+  describeInto(
+    diagnosticDescriptions,
+    codes,
+    group,
+    title,
+    explanation,
+    action,
+  );
+}
+function describeExtended(
+  codes: readonly string[],
+  group: DiagnosticGroup,
+  title: string,
+  explanation: string,
+  action: string,
+): void {
+  describeInto(
+    extendedDiagnosticDescriptions,
+    codes,
+    group,
+    title,
+    explanation,
+    action,
+  );
 }
 describe(
   [
@@ -167,6 +201,20 @@ describe(
   "워크플로·코드·AI 모델을 실행하지 않았으며 실제 실행 결과나 모델의 공격 저항성을 시험한 결과가 아닙니다.",
   "결과를 정적 검토 근거로 사용하고 운영 환경의 실행 보증으로 사용하지 마세요.",
 );
+describeExtended(
+  ["definition_evidence_limit"],
+  "analysisGaps",
+  "일부 경로 근거 표시 생략",
+  "보고서 크기 한도 때문에 일부 경로의 근거 위치 표시를 생략했습니다. 탐지 결과와 비활성 노드 가정은 유지합니다.",
+  "표시된 탐지 위치와 원본 워크플로의 경로를 함께 검토하세요. 생략된 근거 위치를 경로 부재로 해석하지 않습니다.",
+);
+describeExtended(
+  ["flow_alternative_limit"],
+  "analysisGaps",
+  "값 흐름 경로의 분석 한도",
+  "결합된 값의 대안 경로가 분석 한도를 초과하여 일부 경로를 생략했습니다. 알려진 비활성 경로 가정은 유지합니다.",
+  "표시된 값의 출처와 원본 경로를 함께 검토하세요. 생략된 경로를 안전하거나 존재하지 않는 경로로 판단하지 않습니다.",
+);
 describe(
   [
     "code_ast_profile_limit",
@@ -181,6 +229,7 @@ describe(
     "definition_finding_limit",
     "definition_origin_limit",
     "flow_budget_exceeded",
+    "parameter_expression_limit",
     "sql_template_limit",
     "expression_template_limit",
     "native_field_size_limit",
@@ -346,6 +395,348 @@ describe(
   "검사 도구가 일부 작업을 완료하지 못함",
   "도구 실행·모델 준비·시간·응답 오류로 일부 검사가 누락되었습니다.",
   "워커의 도구와 실행 환경을 복구하고 다시 검사하세요. 누락된 검사를 통과로 표시하지 않습니다.",
+);
+describeExtended(
+  [
+    "ai_approval_evidence_missing",
+    "ai_builtin_tool_permissions_and_results_unverified",
+    "ai_code_tool_sandbox_and_effects_unverified",
+    "ai_embedding_endpoint_from_credentials_unverified",
+    "ai_generated_argument_or_retry_content_unverified",
+    "ai_memory_content_and_session_isolation_unverified",
+    "ai_memory_context_content_unverified",
+    "ai_model_context_sensitivity_unverified",
+    "ai_model_selection_and_fallback_unverified",
+    "ai_model_transfer_policy_not_configured",
+    "ai_output_parser_retry_model_content_unverified",
+    "ai_prompt_influence_on_tool_selection_unverified",
+    "ai_retrieval_tool_query_and_context_unverified",
+    "ai_retrieved_content_and_access_unverified",
+    "ai_retrieved_context_content_unverified",
+    "ai_runtime_approval_enforcement_unverified",
+    "ai_runtime_context_content_unverified",
+    "ai_sql_tool_permissions_and_query_effect_unverified",
+    "ai_tool_approval_and_access_unverified",
+    "ai_tool_arguments_and_result_unverified",
+    "ai_tool_or_context_result_unverified",
+    "ai_vector_query_and_results_unverified",
+    "ai_vector_runtime_operations_unverified",
+    "ai_vector_store_endpoint_and_access_unverified",
+    "ai_vector_transfer_policy_not_configured",
+    "ai_generation_output_unverified",
+    "ai_binary_prompt_content_unverified",
+    "ai_document_binary_content_unverified",
+    "approval_requirement_declared_absent",
+    "approval_subject_and_runtime_enforcement_unverified",
+    "authentication_credential_reference_missing",
+    "automatic_mapping_selection_unverified",
+    "binary_body_content_unverified",
+    "document_write_controls_unverified",
+    "ephemeral_recipient_authorization_unverified",
+    "error_catch_and_storage_scope_unverified",
+    "execution_cycle_limit_unverified",
+    "external_node_package_evidence_missing",
+    "idempotency_scope_or_server_contract_unverified",
+    "idempotency_server_enforcement_unverified",
+    "installed_package_version_and_content_missing",
+    "jwt_signing_credentials_unverified",
+    "last_response_order_unverified",
+    "memory_subject_boundary_unverified",
+    "package_advisory_status_unknown",
+    "policy_not_provided",
+    "policy_rule_missing",
+    "redirect_target_authorization_unverified",
+    "retry_approval_scope_unresolved",
+    "runtime_approval_enforcement_unverified",
+    "runtime_transferred_data_sensitivity_unverified",
+    "service_response_shape_unverified",
+    "synthetic_receipt_not_independently_reexecuted",
+    "tool_approval_policy_or_path_unverified",
+    "tool_effect_actual_permissions_unverified",
+    "transfer_policy_not_configured",
+    "trigger_runtime_data_unverified",
+    "upstream_authentication_not_independently_verified",
+  ],
+  "environmentChecks",
+  "사용 전 확인할 운영 조건",
+  "실제 실행 환경의 권한·승인·보존 정책과 외부 입출력 데이터는 정적 JSON만으로 확정할 수 없습니다.",
+  "운영 환경에서 계정 최소 권한, 승인 절차, 허용 대상과 데이터 분류 정책을 확인하세요.",
+);
+describeExtended(
+  ["ai_disabled_node_not_invoked", "nlp_literal_mapping_partial"],
+  "scopeNotes",
+  "정적 검사 범위 안내",
+  "문자열 매핑 한계나 비활성 노드에 대한 정적 검사 범위 안내입니다.",
+  "검사 범위 안내와 함께 실제 워크플로 구성을 검토하세요.",
+);
+describeExtended(
+  [
+    "code_log_abrupt_completion_limit",
+    "code_log_alias_mutation_unresolved",
+    "code_log_alias_set_limit",
+    "code_log_array_element_limit",
+    "code_log_array_length_unresolved",
+    "code_log_array_rest_extent_unresolved",
+    "code_log_ast_limit",
+    "code_log_async_resumption_unresolved",
+    "code_log_call_argument_limit",
+    "code_log_call_unresolved",
+    "code_log_candidate_metadata_widened",
+    "code_log_deferred_candidate_limit",
+    "code_log_deferred_candidate_summary",
+    "code_log_delete_target_unresolved",
+    "code_log_dynamic_accessor_unresolved",
+    "code_log_dynamic_literal_key_unresolved",
+    "code_log_dynamic_property_unresolved",
+    "code_log_exception_state_limit",
+    "code_log_generator_body_deferred",
+    "code_log_generator_resumption_unresolved",
+    "code_log_heap_candidate_limit",
+    "code_log_heap_candidate_summary",
+    "code_log_heap_cycle",
+    "code_log_heap_depth_limit",
+    "code_log_heap_refresh_limit",
+    "code_log_iterator_effect_unresolved",
+    "code_log_loop_summary",
+    "code_log_object_copy_unresolved",
+    "code_log_object_rest_key_unresolved",
+    "code_log_prototype_effect_unresolved",
+    "code_log_proxy_effect_unresolved",
+    "code_log_return_completion_limit",
+    "code_log_scope_limit",
+    "code_log_serialization_accessor_effect",
+    "code_log_serialization_custom_unresolved",
+    "code_log_serialization_cycle",
+    "code_log_serialization_limit",
+    "code_log_serialization_replacer_unresolved",
+    "code_log_source_limit",
+    "code_log_spread_arity_unresolved",
+    "code_log_spread_property_limit",
+    "code_log_transfer_limit",
+    "code_log_value_shape_limit",
+    "code_logging_scope_unresolved",
+  ],
+  "analysisGaps",
+  "Code 흐름·로그 요약 한계 또는 미지원",
+  "Code 노드의 힙·반복·동적 속성·직렬화 흐름을 안전한 예산 안에서 요약했거나 일부 구문을 해석하지 못했습니다.",
+  "Code 노드의 동적 접근·직렬화 로직과 실제 로그·반환 출력을 직접 검토하세요.",
+);
+describeExtended(
+  [
+    "aggregate_duplicate_field_unresolved",
+    "aggregate_null_filter_alignment_unverified",
+    "ai_binary_prompt_input_missing",
+    "ai_context_cycle_unresolved",
+    "ai_context_depth_limit",
+    "ai_disabled_context_not_invoked",
+    "ai_document_analysis_limit",
+    "ai_document_binary_input_missing",
+    "ai_document_binary_selection_unresolved",
+    "ai_document_connection_unresolved",
+    "ai_document_metadata_unresolved",
+    "ai_document_options_unresolved",
+    "ai_document_provenance_unresolved",
+    "ai_document_selection_unresolved",
+    "ai_document_selector_unresolved",
+    "ai_document_splitter_unresolved",
+    "ai_embedding_connection_unresolved",
+    "ai_evidence_location_limit",
+    "ai_example_derived_schema_content_unverified",
+    "ai_fallback_selector_unresolved",
+    "ai_from_ai_declaration_unresolved",
+    "ai_lookup_tool_destination_unresolved",
+    "ai_lookup_tool_request_content_unverified",
+    "ai_model_request_expression_partial",
+    "ai_node_profile_unreviewed",
+    "ai_output_parser_retry_selector_unresolved",
+    "ai_output_parser_selector_unresolved",
+    "ai_parameter_inspection_limit",
+    "ai_parser_schema_selector_unresolved",
+    "ai_prompt_value_unresolved",
+    "ai_required_document_connection_missing",
+    "ai_required_embedding_connection_missing",
+    "ai_required_fallback_model_missing",
+    "ai_required_model_connection_missing",
+    "ai_required_output_parser_missing",
+    "ai_required_retriever_connection_missing",
+    "ai_required_vector_store_connection_missing",
+    "ai_subnode_expression_item_binding_unverified",
+    "ai_tool_schema_enablement_unresolved",
+    "ai_tool_subworkflow_content_and_access_unverified",
+    "ai_tool_workflow_source_unresolved",
+    "ai_tool_workflow_target_unresolved",
+    "ai_vector_profile_unreviewed",
+    "ai_vector_query_connection_unresolved",
+    "ai_vector_query_input_unresolved",
+    "ai_vector_reranker_unreviewed",
+    "ai_vector_transfer_policy_unresolved",
+    "ai_vector_update_profile_unreviewed",
+    "approval_agent_version_unresolved",
+    "approval_barrier_profile_unresolved",
+    "approval_message_argument_visibility_unresolved",
+    "binary_provenance_limit",
+    "binary_response_content_unavailable",
+    "binary_source_field_unresolved",
+    "branch_guard_disjunction",
+    "branch_output_unavailable",
+    "branch_type_validation_unresolved",
+    "candidate_limit",
+    "code_collection_index_unverified",
+    "code_item_mode_unresolved",
+    "command_content_missing",
+    "command_profile_unsupported",
+    "context_rule_result_limit",
+    "credential_node_binding_unresolved",
+    "custom_error_output_completion_unresolved",
+    "cyclic_dataflow",
+    "declared_required_capability_unconfirmed",
+    "disabled_node_not_executed",
+    "dynamic_certificate_validation_option",
+    "effect_argument_activation_unresolved",
+    "effect_node_version_unresolved",
+    "effect_operation_unresolved",
+    "effect_query_operation_unresolved",
+    "effect_service_operation_unresolved",
+    "error_payload_analysis_limit",
+    "error_payload_json_unverified",
+    "error_payload_object_unverified",
+    "error_payload_provenance_unresolved",
+    "error_payload_unavailable",
+    "expression_ast_limit",
+    "expression_size_limit",
+    "file_operation_unsupported",
+    "file_operation_version_unsupported",
+    "finding_limit",
+    "flow_field_limit",
+    "http_destination_format_unresolved",
+    "http_destination_profile_unsupported",
+    "http_destination_unavailable",
+    "inline_subworkflow_not_analyzed",
+    "input_port_unsupported",
+    "item_lineage_unresolved",
+    "javascript_ast_limit",
+    "javascript_parse_unavailable",
+    "javascript_shell_option_unresolved",
+    "javascript_source_missing",
+    "javascript_source_unavailable",
+    "json_parse_content_unresolved",
+    "json_parse_shape_unverified",
+    "last_response_source_unresolved",
+    "merge_branch_mode_unsupported",
+    "merge_input_selection_unresolved",
+    "merge_match_cardinality_unresolved",
+    "merge_matching_semantics_unresolved",
+    "merge_mode_unsupported",
+    "merge_output_unresolved",
+    "merge_suffix_fields_unresolved",
+    "model_code_argument_effects_partial",
+    "model_json_data_limit",
+    "model_json_data_parse_unverified",
+    "model_json_data_structure_unverified",
+    "native_cancelled",
+    "native_invalid_input",
+    "native_tool_unavailable",
+    "nlp_field_role_unresolved",
+    "node_missing",
+    "origin_projection_unresolved",
+    "package_node_binding_unresolved",
+    "parameter_value_analysis_limit",
+    "provider_error_payload_shape_unresolved",
+    "query_language_context_unresolved",
+    "query_language_endpoint_unresolved",
+    "query_language_field_limit",
+    "query_language_json_mapping_unresolved",
+    "query_language_node_version_unresolved",
+    "query_language_parameter_name_unresolved",
+    "query_language_provenance_unresolved",
+    "query_language_query_activation_unresolved",
+    "query_unavailable",
+    "record_match_selection_unverified",
+    "request_body_field_unavailable",
+    "request_body_method_unresolved",
+    "request_body_mode_unresolved",
+    "request_body_shape_unresolved",
+    "request_body_toggle_unresolved",
+    "request_url_invalid",
+    "request_url_unavailable",
+    "resource_mapping_schema_unresolved",
+    "response_headers_limit",
+    "response_headers_shape_unresolved",
+    "response_mode_unresolved",
+    "response_projection_unresolved",
+    "retry_effect_operation_unresolved",
+    "retry_settings_unresolved",
+    "set_assignment_type_unresolved",
+    "set_assignments_unresolved",
+    "set_dynamic_field_unresolved",
+    "set_exclusion_whole_object_partial",
+    "set_include_fields_unresolved",
+    "set_include_unresolved",
+    "set_mode_unsupported",
+    "set_nested_overwrite_unresolved",
+    "set_options_unresolved",
+    "set_raw_json_unavailable",
+    "sheets_append_output_mode_unverified",
+    "source_annotation_conflict",
+    "source_annotation_limit",
+    "sql_dynamic_expression_unresolved",
+    "sql_identifier_value_binding_not_equivalent",
+    "sql_lexical_boundary_unresolved",
+    "sql_native_parameter_mapping_unverified",
+    "sql_parameter_expression_unresolved",
+    "sql_quoted_parameter_mapping_unverified",
+    "sql_string_escape_context_unverified",
+    "string_split_cardinality_unverified",
+    "subworkflow_argument_context_unresolved",
+    "subworkflow_argument_summary_limit",
+    "subworkflow_binding_limit",
+    "subworkflow_content_not_provided",
+    "subworkflow_cycle_unresolved",
+    "subworkflow_definition_unresolved",
+    "subworkflow_item_mode_unresolved",
+    "subworkflow_return_unresolved",
+    "subworkflow_terminal_semantics_unresolved",
+    "subworkflow_trigger_contract_unresolved",
+    "subworkflow_trigger_schema_unresolved",
+    "subworkflow_type_conversion_unresolved",
+    "switch_expression_mode_unresolved",
+    "switch_rules_unavailable",
+    "synthetic_receipt_input_mismatch",
+    "tool_argument_provenance_unresolved",
+    "tool_call_context_unresolved",
+    "tool_invalid_report",
+    "tool_unavailable",
+    "transformed_field_projection_unresolved",
+    "unsafe_field_reference",
+    "unsupported_authentication_mode",
+    "unsupported_code_profile",
+    "unsupported_error_output_mode",
+    "unsupported_error_output_profile",
+    "unsupported_expression",
+    "unsupported_message_format",
+    "unsupported_request_scheme",
+    "unsupported_response_body_shape",
+    "unsupported_response_mode",
+    "unsupported_ssh_operation",
+    "unsupported_ssh_resource",
+    "unsupported_transport_options",
+    "unsupported_transport_url",
+    "upstream_authentication_node_binding_unresolved",
+    "webhook_output_unresolved",
+    "webhook_raw_body_shape_unresolved",
+    "workflow_tool_child_output_unresolved",
+    "workflow_tool_influence_limit",
+    "workflow_tool_model_argument_unverified",
+    "workflow_tool_response_possible_influence",
+    "workflow_tool_result_representation_unresolved",
+    "workflow_tool_schema_enablement_unresolved",
+    "runtime_package_version_conflict",
+    "runtime_version_invalid",
+  ],
+  "analysisGaps",
+  "추가 분석이 필요한 세부 조건",
+  "세부 노드 설정·분기·바인딩·질의·AI 연결·변환이나 검사 도구 상태를 정적으로 완전히 확정하지 못했습니다.",
+  "표시된 노드의 실제 설정, 연결과 입출력 구조를 직접 확인하세요.",
 );
 const unknownDiagnostic: DiagnosticDescription = {
   group: "analysisGaps",
@@ -927,6 +1318,7 @@ function computeSinkReachableNodes(
     status: string;
     caller: StaticLocation;
   }[],
+  disabledUnion = false,
 ): Set<string> | "all" {
   const summary = file.functionSummary;
   if (!summary || file.base.status === "error") return "all";
@@ -940,23 +1332,27 @@ function computeSinkReachableNodes(
   )
     return "all";
   const allNodes = new Map(summary.nodes.map((node) => [node.nodeKey, node]));
-  const active = new Map(
-    summary.nodes
-      .filter((node) => !node.disabled)
-      .map((node) => [node.nodeKey, node]),
-  );
+  const active = disabledUnion
+    ? allNodes
+    : new Map(
+        summary.nodes
+          .filter((node) => !node.disabled)
+          .map((node) => [node.nodeKey, node]),
+      );
   const forward = new Map<string, string[]>();
   const reverse = new Map<string, string[]>();
   for (const edge of summary.edges) {
     const fromNode = allNodes.get(edge.from);
     const toNode = allNodes.get(edge.to);
     if (!fromNode || !toNode) continue;
-    if (edge.channel === "main") {
-      // Disabled nodes pass through their first main input in n8n.
-      if (toNode.disabled && edge.input !== 0) continue;
-      if (fromNode.disabled && edge.output !== 0) continue;
-    } else if (fromNode.disabled || toNode.disabled) {
-      continue;
+    if (!disabledUnion) {
+      if (edge.channel === "main") {
+        // Disabled nodes pass through their first main input in n8n.
+        if (toNode.disabled && edge.input !== 0) continue;
+        if (fromNode.disabled && edge.output !== 0) continue;
+      } else if (fromNode.disabled || toNode.disabled) {
+        continue;
+      }
     }
     const fwd = forward.get(edge.from) ?? [];
     fwd.push(edge.to);
@@ -999,7 +1395,7 @@ function computeSinkReachableNodes(
   for (const link of subworkflows) {
     if (
       link.parentAnalysisKey === file.analysisKey &&
-      link.status !== "disabled" &&
+      (disabledUnion || link.status !== "disabled") &&
       link.caller.nodeKey !== null &&
       active.has(link.caller.nodeKey)
     )
@@ -1033,6 +1429,8 @@ export function buildServiceReport(input: unknown): ServiceReport {
   // Reproduce historical artifacts and their LLM binding with their old semantics.
   const scoped = !legacyServiceReportVersions.has(report.engineVersion);
   const reachabilityScoped = scoped && report.engineVersion !== "0.9.0";
+  const extendedDiagnostics = report.engineVersion === "0.12.0";
+  const groupAnalysisGaps = report.engineVersion === "0.12.0";
   const output: ServiceReport = {
     serviceReportVersion: scoped ? "1.1.0" : "1.0.0",
     inputSha256: report.inputSha256,
@@ -1088,7 +1486,11 @@ export function buildServiceReport(input: unknown): ServiceReport {
     for (const file of report.files) {
       reachableByFile.set(
         file.analysisKey,
-        computeSinkReachableNodes(file, report.subworkflows),
+        computeSinkReachableNodes(
+          file,
+          report.subworkflows,
+          extendedDiagnostics,
+        ),
       );
     }
   }
@@ -1206,6 +1608,15 @@ export function buildServiceReport(input: unknown): ServiceReport {
       ...(file.base.status === "error" ? [] : file.base.rules),
       ...file.extensionRules,
     ];
+    const groupedAnalysisGaps = new Map<
+      string,
+      {
+        card: z.infer<typeof diagnosticCardSchema>;
+        categories: Set<string>;
+        count: number;
+        sinkBound: boolean;
+      }
+    >();
     for (const rule of rules) {
       // Extent and sensitivity are separate raw facts but describe one transfer.
       // Keep original assessment IDs for comparisons; combine only display cards.
@@ -1277,13 +1688,21 @@ export function buildServiceReport(input: unknown): ServiceReport {
         else output.omitted[group]++;
       }
       for (const diagnostic of rule.diagnostics) {
-        const legacyDescription = diagnosticDescriptions.get(diagnostic.code);
-        const cause = classifyCoverageCause(diagnostic.code);
+        const legacyDescription =
+          diagnosticDescriptions.get(diagnostic.code) ??
+          (extendedDiagnostics
+            ? extendedDiagnosticDescriptions.get(diagnostic.code)
+            : undefined);
+        const cause = classifyCoverageCause(diagnostic.code, {
+          extended: extendedDiagnostics,
+        });
         const known =
           legacyDescription !== undefined ||
           (scoped && cause.kind !== "unclassified");
         const group = scoped
-          ? serviceDiagnosticDisposition(diagnostic.code)
+          ? serviceDiagnosticDisposition(diagnostic.code, {
+              extended: extendedDiagnostics,
+            })
           : (legacyDescription ?? unknownDiagnostic).group;
         const description =
           scoped && cause.kind !== "unclassified"
@@ -1300,27 +1719,79 @@ export function buildServiceReport(input: unknown): ServiceReport {
                 action: cause.nextStep,
               }
             : (legacyDescription ?? unknownDiagnostic);
-        addDiagnostic(
-          group,
-          {
-            id: digest([file.analysisKey, "diagnostic", diagnostic.id]),
-            reference: {
-              analysisKey: file.analysisKey,
-              inputSha256: file.inputSha256,
-              kind: "diagnostic",
-              id: diagnostic.id,
-            },
-            location: displayLocation(diagnostic.location),
-            code: known ? diagnostic.code : "unrecognized_diagnostic",
-            title: description.title,
-            explanation: description.explanation,
-            action: description.action,
-          },
+        const location = displayLocation(diagnostic.location);
+        const canonicalCode = known
+          ? diagnostic.code
+          : "unrecognized_diagnostic";
+        const sinkBound =
+          (!groupAnalysisGaps || canonicalCode !== "opaque_node_effects") &&
           ["request_auth", "output", "transport", "dependencies"].includes(
             rule.category,
-          ),
-        );
+          );
+        const card = {
+          id: digest([file.analysisKey, "diagnostic", diagnostic.id]),
+          reference: {
+            analysisKey: file.analysisKey,
+            inputSha256: file.inputSha256,
+            kind: "diagnostic" as const,
+            id: diagnostic.id,
+          },
+          location,
+          code: canonicalCode,
+          title: description.title,
+          explanation: description.explanation,
+          action: description.action,
+        };
+        if (groupAnalysisGaps && group === "analysisGaps") {
+          const gapKey = `${file.analysisKey}:${location.nodeKey ?? ""}:${canonicalCode}`;
+          const existing = groupedAnalysisGaps.get(gapKey);
+          const categoryLabel = categoryNames[rule.category];
+          if (!existing) {
+            groupedAnalysisGaps.set(gapKey, {
+              card,
+              categories: new Set([categoryLabel]),
+              count: 1,
+              sinkBound,
+            });
+          } else {
+            existing.categories.add(categoryLabel);
+            existing.count++;
+            existing.sinkBound = existing.sinkBound || sinkBound;
+          }
+          continue;
+        }
+        addDiagnostic(group, card, sinkBound);
       }
+    }
+    for (const entry of groupedAnalysisGaps.values()) {
+      if (entry.count === 1) {
+        addDiagnostic("analysisGaps", entry.card, entry.sinkBound);
+        continue;
+      }
+      const suffix = ` (영향 검사 영역: ${[...entry.categories].join(", ")})`;
+      const baseExplanation =
+        entry.card.explanation.length + suffix.length <= 512
+          ? entry.card.explanation
+          : entry.card.explanation.slice(
+              0,
+              Math.max(1, 512 - suffix.length - 1),
+            ) + "…";
+      const explanation = baseExplanation + suffix;
+      addDiagnostic(
+        "analysisGaps",
+        {
+          ...entry.card,
+          id: digest([
+            file.analysisKey,
+            "diagnostic_group",
+            entry.card.location.nodeKey ?? "",
+            entry.card.code,
+          ]),
+          explanation:
+            explanation.length <= 512 ? explanation : explanation.slice(0, 512),
+        },
+        entry.sinkBound,
+      );
     }
   }
   for (const link of report.subworkflows) {

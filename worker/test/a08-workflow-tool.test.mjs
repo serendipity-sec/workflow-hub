@@ -290,20 +290,20 @@ test("A08 shared tool records unresolved Agent call-context while preserving kno
   assert.equal(run.inputs.length, 2);
 });
 
-test("A08 disabled Tool is not a child call or Agent return influence", () => {
+test("A08 disabled Tool is still inspected as a child call and Agent return influence under union policy", () => {
   const doc = parent(["={{ $credentials.apiKey }}"]);
   doc.nodes[1].disabled = true;
   const run = graph(doc),
     root = run.inputs[0];
-  assert.equal(run.links[0].status, "disabled");
-  assert.equal(run.inputs.length, 1);
+  assert.equal(run.links[0].status, "definition_analyzed");
+  assert.equal(run.inputs.length, 2);
   assert.equal(
     secret(
       run
         .getFlow(root)
         .output(root.context.nodeByName.get("Agent").key, "output"),
     ),
-    false,
+    true,
   );
 });
 
@@ -790,7 +790,7 @@ test("R88 unrelated disabled and unsupported tools cannot consume the eligible W
     assert.equal(value.guards.length, 0);
     assert.equal(
       value.diagnosticCodes.includes("workflow_tool_influence_limit"),
-      false,
+      type === "disabled",
       type,
     );
   }
@@ -877,19 +877,8 @@ for (const kind of ["executeWorkflow", "workflowTool", "agent"]) {
               ),
             );
           if (disabled) {
-            assert.notEqual(value.status, "resolved");
-            assert.equal(value.fieldsComplete, false);
-            assert.ok(
-              value.diagnosticCodes.includes(
-                "node_execution_semantics_unresolved",
-              ),
-            );
-            assert.ok(
-              run.links[0].callSummary.gaps.includes(
-                "subworkflow_terminal_semantics_unresolved",
-              ),
-            );
-            assert.notEqual(run.links[0].callSummary.returnStatus, "connected");
+            assert.equal(secret(value), sensitive);
+            assert.equal(value.guards.length, 0);
             const projected = flow.output(
               root.context.nodeByName.get(kind === "agent" ? "Agent" : "Tool0")
                 .key,
@@ -897,13 +886,12 @@ for (const kind of ["executeWorkflow", "workflowTool", "agent"]) {
             );
             assert.equal(secret(projected), sensitive);
             assert.equal(projected.guards.length, 0);
-            assert.notEqual(projected.status, "resolved");
           }
         }
     },
   );
 }
-test("R97 disabled terminal's inactive assignment cannot invent credential from public upstream", () => {
+test("R97 disabled terminal assignment retains potential inactive credential under union policy without inventing guards", () => {
   const definition = manyTerminalChild(1, -1);
   definition.nodes.push({
     ...node(
@@ -935,9 +923,8 @@ test("R97 disabled terminal's inactive assignment cannot invent credential from 
         root.context.nodeByName.get(name).key,
         name === "Agent" ? "output" : "",
       );
-    assert.equal(secret(value), false);
+    assert.equal(secret(value), true);
     assert.equal(value.guards.length, 0);
-    assert.notEqual(value.status, "resolved");
   }
 });
 test("R97 actual static assessment retains returned child credential at parent logs with public negative controls", async () => {

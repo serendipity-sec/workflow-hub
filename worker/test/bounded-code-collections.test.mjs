@@ -625,12 +625,18 @@ test("flatMap retains array and scalar callback possibilities with a shape limit
   }
 });
 
-test("callback array parameter preserves its classification while the index remains unknown", () => {
-  const { value, codes } = analyze(
-    "const values = [$json.body.password]; return {json:{result:values.map((value, index, array) => array[0])[0]}};",
+test("callback array parameter preserves its classification and only emits index uncertainty when indexing", () => {
+  const nonIndexing = analyze(
+    "const values = [$json.body.password]; return {json:{result:values.map((value, index, array) => array[0]).join('\\n')}};",
   );
-  sensitive(value);
-  assert.ok(codes.includes("code_collection_index_unverified"));
+  sensitive(nonIndexing.value);
+  assert.ok(!nonIndexing.codes.includes("code_collection_index_unverified"));
+
+  const indexing = analyze(
+    "const values = [$json.body.password]; return {json:{result:values.map((value, index, array) => array[index]).join('\\n')}};",
+  );
+  sensitive(indexing.value);
+  assert.ok(indexing.codes.includes("code_collection_index_unverified"));
 });
 
 test("new callback forms reject effects, captured mutation, unknown helpers and this arguments", () => {

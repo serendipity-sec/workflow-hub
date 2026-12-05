@@ -6,6 +6,7 @@ import { locationFor, stableId } from "../contracts/static-contract.js";
 import type { Finding, RuleResult } from "../contracts/static-contract.js";
 import { buildValueFlow, isExternalValue } from "../workflow/value-flow.js";
 import type { AbstractValue, ValueFlow } from "../workflow/value-flow.js";
+import { screenCodeEffects } from "../workflow/code-effect-screen.js";
 import { isStructuredPostgres } from "./definition-risks.js";
 
 import {
@@ -70,6 +71,11 @@ class Scope {
     const location = locationFor(this.node, "/parameters");
     const id = stableId(this.result.ruleId, location, code);
     const existing = this.result.findings.find((item) => item.id === id);
+    const touchesDisabled =
+      this.node.disabled ||
+      value?.paths.some((path) =>
+        path.some((key) => this.nodeContext?.nodeByKey.get(key)?.disabled),
+      );
     if (!existing && this.result.findings.length >= 128) {
       this.diagnostic("finding_limit");
       return;
@@ -87,6 +93,11 @@ class Scope {
         });
     }
     if (existing) {
+      if (
+        touchesDisabled &&
+        !existing.assumptions.includes("node_disabled_in_file")
+      )
+        existing.assumptions.push("node_disabled_in_file");
       if (claim === "supported_path") existing.claim = claim;
       const ranks = { info: 0, low: 1, medium: 2, high: 3 };
       if (ranks[severity] > ranks[existing.severity])
@@ -114,6 +125,7 @@ class Scope {
         "static_definition_only",
         "runtime_permissions_unverified",
         ...(claim === "candidate" ? ["execution_reachability_unverified"] : []),
+        ...(touchesDisabled ? ["node_disabled_in_file"] : []),
       ],
       remediation: {
         code: "review_context_specific_input_handling",
@@ -333,12 +345,8 @@ function sqlRules(context: Context, flow: ValueFlow): RuleResult {
           : mssqlVersions;
     if (node.type === prefix + "postgresTool")
       scope.diagnostic("model_tool_invocation_unverified");
-    if (node.disabled || !versions.has(node.typeVersion)) {
-      scope.diagnostic(
-        node.disabled
-          ? "disabled_node_not_executed"
-          : "unsupported_node_version",
-      );
+    if (!versions.has(node.typeVersion)) {
+      scope.diagnostic("unsupported_node_version");
       scope.finish();
       continue;
     }
@@ -549,11 +557,6 @@ function javascriptRules(context: Context, flow: ValueFlow): RuleResult {
     const scope = new Scope(result, node);
     scope.nodeContext = context;
     const toolCode = node.type === "@n8n/n8n-nodes-langchain.toolCode";
-    if (node.disabled) {
-      scope.diagnostic("disabled_node_not_executed");
-      scope.finish();
-      continue;
-    }
     if (node.type !== prefix + "code" && !toolCode) {
       if (
         node.typeVersion !== 1 ||
@@ -601,10 +604,6 @@ function javascriptRules(context: Context, flow: ValueFlow): RuleResult {
       scope.diagnostic("javascript_source_unavailable");
       scope.finish();
       continue;
-    }
-    if (!toolCode) {
-      const body = flow.output(node.key, "");
-      for (const code of body.diagnosticCodes) scope.diagnostic(code);
     }
     const textFor = (ast: Record<string, unknown>): string =>
       typeof ast.start === "number" && typeof ast.end === "number"
@@ -693,9 +692,15 @@ function javascriptRules(context: Context, flow: ValueFlow): RuleResult {
         return flow.resolveExpression(node.key, textFor(ast));
       const pending: unknown[] = [ast];
       let shadowsGlobal = false;
+      let hasBoundValue = false;
       while (pending.length) {
         const item = pending.pop();
         if (!isObject(item)) continue;
+        if (
+          item.type === "Identifier" &&
+          bindings.get(String(item.name))?.value
+        )
+          hasBoundValue = true;
         if (
           item.type === "Identifier" &&
           ["$json", "$input", "$node", "$"].includes(String(item.name)) &&
@@ -717,16 +722,37 @@ function javascriptRules(context: Context, flow: ValueFlow): RuleResult {
       );
       // A completely resolved literal already includes its nested fields and
       // sensitivity. Rewalking that constant tree wastes the bounded flow budget.
-      if (direct.status === "resolved" && direct.origins.length === 0)
+      if (
+        direct.status === "resolved" &&
+        direct.origins.length === 0 &&
+        !hasBoundValue
+      )
         return direct;
       const nested = valueChildren(ast).map((child) =>
         valueFor(child, bindings, depth + 1),
       );
       const inherited = nested.filter(hasExternal);
       if (!inherited.length) return direct;
+      const paths = [
+        ...new Map(
+          [...direct.paths, ...inherited.flatMap((value) => value.paths)].map(
+            (path) => [JSON.stringify(path), path],
+          ),
+        ).values(),
+      ];
+      if (paths.length > 64) {
+        scope.diagnostic("flow_alternative_limit");
+        const disabled = (path: string[]) =>
+          Number(path.some((key) => context.nodeByKey.get(key)?.disabled));
+        // Preserve a known disabled alternative when bounding local joins.
+        paths.sort((left, right) => disabled(right) - disabled(left));
+      }
       return {
         ...direct,
-        status: direct.status === "resolved" ? "resolved" : "partial",
+        status:
+          direct.status === "resolved" && paths.length <= 64
+            ? "resolved"
+            : "partial",
         trust: "external",
         origins: [
           ...new Map(
@@ -736,11 +762,13 @@ function javascriptRules(context: Context, flow: ValueFlow): RuleResult {
             ].map((origin) => [JSON.stringify(origin), origin]),
           ).values(),
         ].slice(0, 64),
+        paths: paths.slice(0, 64),
         guards: [],
         diagnosticCodes: [
           ...new Set([
             ...direct.diagnosticCodes,
             "javascript_alias_flow_candidate",
+            ...(paths.length > 64 ? ["flow_alternative_limit"] : []),
           ]),
         ],
       };
@@ -792,6 +820,7 @@ function javascriptRules(context: Context, flow: ValueFlow): RuleResult {
         return childModule(moduleFor(ast.object, bindings), member(ast));
       }
     };
+    let pureDataOnly = false;
     const visit = (
       ast: Record<string, unknown>,
       bindings: Map<string, Binding>,
@@ -970,7 +999,7 @@ function javascriptRules(context: Context, flow: ValueFlow): RuleResult {
                 : undefined,
           });
         }
-        scope.diagnostic("javascript_control_flow_partial");
+        if (!pureDataOnly) scope.diagnostic("javascript_control_flow_partial");
         return;
       }
       if (
@@ -1011,7 +1040,7 @@ function javascriptRules(context: Context, flow: ValueFlow): RuleResult {
                 : undefined,
           });
         }
-        scope.diagnostic("javascript_control_flow_partial");
+        if (!pureDataOnly) scope.diagnostic("javascript_control_flow_partial");
         return;
       }
       if (
@@ -1158,7 +1187,10 @@ function javascriptRules(context: Context, flow: ValueFlow): RuleResult {
         allowReturnOutsideFunction: true,
         allowAwaitOutsideFunction: true,
       }) as unknown;
-      if (isObject(ast)) visit(ast, env);
+      if (isObject(ast)) {
+        pureDataOnly = !toolCode && screenCodeEffects(ast).pureDataOnly;
+        visit(ast, env);
+      }
       scope.diagnostic("javascript_semantics_partially_analyzed");
     } catch {
       scope.diagnostic("javascript_parse_unavailable");

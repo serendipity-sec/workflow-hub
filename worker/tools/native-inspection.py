@@ -158,15 +158,16 @@ def run(mode, fields):
                     artifacts_cache[chunk] = cached
             return cached
 
-        def metadata(match, field, scope="exact", disposition="candidate"):
+        def metadata(match, field, scope="exact", disposition="candidate", reason_code=None):
             if "role" not in field:
                 return None
             recognition = getattr(match, "recognition_metadata", None) or {}
             recognizer = recognition.get("recognizer_name", "PresidioRecognizer")
             if not isinstance(recognizer, str) or re.fullmatch(r"[A-Za-z0-9_.-]{1,120}", recognizer) is None:
                 recognizer = "PresidioRecognizer"
+            resolved_reason = reason_code or ("reviewed_product_setup_context" if disposition == "technical_context" else "recognizer_candidate")
             return {"recognizerId": recognizer, "score": float(match.score), "role": field["role"], "disposition": disposition,
-                    "reasonCode": "reviewed_product_setup_context" if disposition == "technical_context" else "recognizer_candidate",
+                    "reasonCode": resolved_reason,
                     "spanScope": scope, "offsetEncoding": "unicode_code_points"}
 
         diagnostic("nlp_english_model_profile")
@@ -218,9 +219,9 @@ def run(mode, fields):
                 if re.fullmatch(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", text.strip()):
                     diagnostic("nlp_metadata_formats_only")
                     continue
-                candidates = [(text, False, 0)]
+                candidates = [(text, False, 0, None)]
                 if field.get("literalSegments") is not None:
-                    candidates = [(segment["text"], segment["mapping"] != "exact", segment["start"]) for segment in field["literalSegments"]]
+                    candidates = [(segment["text"], segment["mapping"] != "exact", segment["start"], segment.get("context")) for segment in field["literalSegments"]]
                     if scope == "template":
                         diagnostic("nlp_template_literal_text_only")
                 elif scope == "template":
@@ -231,7 +232,7 @@ def run(mode, fields):
                     if masked.lstrip().startswith("="):
                         pos = len(masked) - len(masked.lstrip())
                         masked = masked[:pos] + " " + masked[pos + 1:]
-                    candidates = [(masked, False, 0)]
+                    candidates = [(masked, False, 0, None)]
                 elif scope == "json":
                     diagnostic("nlp_json_string_values_only")
                     try:
@@ -242,7 +243,7 @@ def run(mode, fields):
                             value = pending.pop()
                             count += 1
                             if isinstance(value, str):
-                                candidates.append((value, True, 0))
+                                candidates.append((value, True, 0, None))
                             elif isinstance(value, dict):
                                 pending.extend(value.values())
                             elif isinstance(value, list):
@@ -252,7 +253,7 @@ def run(mode, fields):
                     except (ValueError, RecursionError):
                         diagnostic("nlp_json_text_unresolved", index)
                         candidates = []
-                for candidate, decoded_json, base_offset in candidates:
+                for candidate, decoded_json, base_offset, seg_context in candidates:
                     if not candidate.strip():
                         continue
                     for chunk_start, chunk in text_chunks(candidate):
@@ -274,10 +275,18 @@ def run(mode, fields):
                         for match in cached_ner:
                             start = 0 if decoded_json else base_offset + chunk_start + match.start
                             end = len(text) if decoded_json else base_offset + chunk_start + match.end
-                            disposition = "technical_context" if not decoded_json and technical_context(text, start, end, field) else "candidate"
+                            if seg_context == "js_locale_argument" and not decoded_json:
+                                disposition = "technical_context"
+                                reason_code = "reviewed_js_locale_argument"
+                            elif not decoded_json and technical_context(text, start, end, field):
+                                disposition = "technical_context"
+                                reason_code = "reviewed_product_setup_context"
+                            else:
+                                disposition = "candidate"
+                                reason_code = "recognizer_candidate"
                             if disposition == "technical_context":
                                 diagnostic("nlp_technical_entity_filtered", index)
-                            finding(index, entities[match.entity_type], start, end, analysis=metadata(match, field, "field" if decoded_json else "exact", disposition), chunk_range=None if decoded_json else (base_offset + chunk_start + len(chunk) - len(chunk.lstrip()), base_offset + chunk_start + len(chunk.rstrip())))
+                            finding(index, entities[match.entity_type], start, end, analysis=metadata(match, field, "field" if decoded_json else "exact", disposition, reason_code), chunk_range=None if decoded_json else (base_offset + chunk_start + len(chunk) - len(chunk.lstrip()), base_offset + chunk_start + len(chunk.rstrip())))
             except Exception:
                 diagnostic("nlp_field_analysis_failed", index)
     else:
@@ -288,7 +297,16 @@ def run(mode, fields):
                 diagnostic("native_field_size_limit", index)
                 continue
             try:
-                tree = ast.parse(source, mode="exec")
+                try:
+                    tree = ast.parse(source, mode="exec")
+                except (RecursionError, MemoryError):
+                    diagnostic("python_ast_limit", index)
+                    continue
+                except SyntaxError as error:
+                    if "too many nested" in str(error.msg):
+                        diagnostic("python_ast_limit", index)
+                        continue
+                    raise
                 nodes = list(ast.walk(tree))
                 if len(nodes) > 10000:
                     diagnostic("python_ast_limit", index)
@@ -309,12 +327,18 @@ def run(mode, fields):
                         aliases.pop(item.name, None)
 
                 def name_of(item):
-                    if isinstance(item, ast.Name):
-                        return aliases.get(item.id, "")
-                    if isinstance(item, ast.Attribute):
-                        parent = name_of(item.value)
-                        return parent + "." + item.attr if parent else ""
-                    return ""
+                    # Iterative resolution prevents RecursionError on deep chains
+                    # (`a.a.a...`) from dropping downstream sink findings.
+                    attributes = []
+                    while isinstance(item, ast.Attribute):
+                        attributes.append(item.attr)
+                        item = item.value
+                    if not isinstance(item, ast.Name):
+                        return ""
+                    base = aliases.get(item.id, "")
+                    if not base:
+                        return ""
+                    return ".".join([base, *reversed(attributes)])
 
                 def external(item):
                     return any(isinstance(part, ast.Name) and part.id in tainted for part in ast.walk(item))
@@ -390,7 +414,16 @@ def validate_fields(mode, fields):
                 if not isinstance(segments, list) or len(segments) > 256:
                     raise ValueError("segments")
                 for segment in segments:
-                    if not isinstance(segment, dict) or set(segment) != {"text", "start", "end", "mapping"} or not isinstance(segment["text"], str) or type(segment["start"]) is not int or type(segment["end"]) is not int or not 0 <= segment["start"] <= segment["end"] <= len(field["value"]) or segment["mapping"] not in ("exact", "field"):
+                    if (
+                        not isinstance(segment, dict)
+                        or not ({"text", "start", "end", "mapping"} <= set(segment) <= {"text", "start", "end", "mapping", "context"})
+                        or ("context" in segment and segment["context"] != "js_locale_argument")
+                        or not isinstance(segment["text"], str)
+                        or type(segment["start"]) is not int
+                        or type(segment["end"]) is not int
+                        or not 0 <= segment["start"] <= segment["end"] <= len(field["value"])
+                        or segment["mapping"] not in ("exact", "field")
+                    ):
                         raise ValueError("segment")
         if mode == "python" and isinstance(field, dict) and "inputProfile" in field:
             expected_keys.add("inputProfile")

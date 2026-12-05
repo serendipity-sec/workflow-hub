@@ -2,6 +2,7 @@ import { buildValueFlow } from "../workflow/value-flow.js";
 import { parameterTemplate } from "../workflow/parameter-template.js";
 import { parse } from "acorn";
 import { parseReference } from "../workflow/n8n.js";
+import { fixedHttpOriginPrefix } from "./local-destination.js";
 import type { NormalizedNode } from "../workflow/n8n.js";
 import { isObject } from "../workflow/static-context.js";
 import type { Context, JsonObject } from "../workflow/static-context.js";
@@ -303,6 +304,27 @@ function transportSettings(context: Context): RuleResult {
       : "/parameters";
     if (typeof rawUrl !== "string" || rawUrl.startsWith("=")) {
       scope.diagnostic("transport_url_unresolved", urlLocation);
+      if (typeof rawUrl === "string") {
+        if (rawUrl.slice(1).toLowerCase().startsWith("http://")) {
+          scope.finding(
+            "plaintext_http_url",
+            urlLocation,
+            "medium",
+            "configuration",
+            ["deployment_network_context_unverified"],
+          );
+        }
+        const fixed = fixedHttpOriginPrefix(rawUrl);
+        if (fixed && (fixed.username || fixed.password)) {
+          scope.finding(
+            "url_contains_authentication_material",
+            urlLocation,
+            "high",
+            "configuration",
+            ["credential_validity_not_checked"],
+          );
+        }
+      }
     } else {
       const url = URL.parse(rawUrl);
       if (!url || !["http:", "https:"].includes(url.protocol)) {
@@ -694,110 +716,7 @@ const privilegeProfiles = new Map<
 // A reviewed capability inventory is deliberately separate from expression,
 // value-flow and runtime permission profiles. Exact versions come from the
 // pinned node description/dispatch, never a range inferred from a sample.
-const builtinProfiles = new Map<
-  string,
-  { versions: Set<number>; code: string }
->([
-  [
-    "n8n-nodes-base.webhook",
-    { versions: webhookVersions, code: "request_endpoint_capability" },
-  ],
-  [
-    "n8n-nodes-base.httpRequest",
-    { versions: httpVersions, code: "outbound_http_capability" },
-  ],
-  [
-    "n8n-nodes-base.postgres",
-    {
-      versions: new Set([2.4, 2.5, 2.6, 2.8]),
-      code: "database_access_capability",
-    },
-  ],
-  [
-    "n8n-nodes-base.if",
-    {
-      versions: new Set([1, 2, 2.1, 2.2, 2.3, 2.4]),
-      code: "conditional_routing_capability",
-    },
-  ],
-  [
-    "n8n-nodes-base.respondToWebhook",
-    {
-      versions: new Set([1, 1.1, 1.2, 1.3, 1.4, 1.5]),
-      code: "webhook_response_capability",
-    },
-  ],
-  [
-    "n8n-nodes-base.stickyNote",
-    { versions: new Set([1]), code: "workflow_annotation_declared" },
-  ],
-  [
-    "n8n-nodes-base.manualTrigger",
-    { versions: new Set([1]), code: "manual_trigger_capability" },
-  ],
-  [
-    "n8n-nodes-base.scheduleTrigger",
-    {
-      versions: new Set([1, 1.1, 1.2, 1.3, 1.4]),
-      code: "scheduled_trigger_capability",
-    },
-  ],
-  [
-    "n8n-nodes-base.errorTrigger",
-    { versions: new Set([1]), code: "error_event_trigger_capability" },
-  ],
-  [
-    "n8n-nodes-base.noOp",
-    { versions: new Set([1]), code: "pass_through_capability" },
-  ],
-  ...[
-    ["set", [1, 2, 3, 3.1, 3.2, 3.3, 3.4, 3.5], "field_mapping_capability"],
-    [
-      "switch",
-      [1, 2, 3, 3.1, 3.2, 3.3, 3.4, 3.5],
-      "conditional_routing_capability",
-    ],
-    ["merge", [1, 2, 2.1, 3, 3.1, 3.2], "item_merge_capability"],
-    ["wait", [1, 1.1], "execution_wait_or_resume_capability"],
-    ["aggregate", [1], "item_aggregation_capability"],
-    ["extractFromFile", [1, 1.1, 1.2], "binary_content_extraction_capability"],
-    ["gmailTrigger", [1, 1.1, 1.2, 1.3, 1.4], "email_event_trigger_capability"],
-    [
-      "telegramTrigger",
-      [1, 1.1, 1.2, 1.3, 1.4, 1.5],
-      "message_event_trigger_capability",
-    ],
-    ["emailReadImap", [1, 2, 2.1, 2.2], "email_read_trigger_capability"],
-    [
-      "formTrigger",
-      [1, 2, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6],
-      "form_input_trigger_capability",
-    ],
-    ["gmail", [1, 2, 2.1, 2.2], "email_access_capability"],
-    ["emailSend", [1, 2, 2.1], "email_send_capability"],
-    ["telegram", [1, 1.1, 1.2], "message_access_capability"],
-    [
-      "slack",
-      [1, 2, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7],
-      "message_access_capability",
-    ],
-    [
-      "googleSheets",
-      [1, 2, 3, 4, 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7],
-      "spreadsheet_access_capability",
-    ],
-    ["airtable", [1, 2, 2.1, 2.2], "record_store_access_capability"],
-    ["notion", [1, 2, 2.1, 2.2, 3], "document_store_access_capability"],
-    ["googleDocs", [1, 2], "document_access_capability"],
-    ["whatsApp", [1, 1.1], "message_access_capability"],
-  ].map(
-    ([name, versions, code]) =>
-      [
-        "n8n-nodes-base." + name,
-        { versions: new Set(versions as number[]), code: code as string },
-      ] as const,
-  ),
-]);
+const builtinProfiles = reviewedBuiltinProfiles;
 
 function dependencies(context: Context): RuleResult {
   const rule = makeRule("N8N_DEPENDENCY_CAPABILITIES", "dependencies");
@@ -903,4 +822,5 @@ export function analyzeSettings(context: Context): RuleResult[] {
     dependencies(context),
   ];
 }
+import { reviewedBuiltinProfiles } from "../workflow/node-registry.js";
 import { isReviewedAiNode, coveredAiEdge } from "./ai-flow.js";
