@@ -76,6 +76,7 @@ class Scope {
         "static_definition_only",
         "runtime_permissions_unverified",
         "execution_reachability_unverified",
+        ...(this.node.disabled ? ["node_disabled_in_file"] : []),
       ],
       remediation: {
         code: "review_operation_and_value_scope",
@@ -92,11 +93,7 @@ class Scope {
   finish() {
     this.rule.coverage.push({
       location: locationFor(this.node, "/parameters"),
-      status: this.node.disabled
-        ? "not_applicable"
-        : this.diagnostics.length
-          ? "partial"
-          : "checked",
+      status: this.diagnostics.length ? "partial" : "checked",
       findingIds: this.findings,
       diagnosticIds: this.diagnostics,
     });
@@ -151,10 +148,6 @@ function database(context: Context, flow: ValueFlow): RuleResult {
   const rule = makeRule("N8N_DATABASE_OPERATIONS", "sql");
   for (const node of context.nodes.filter(isStructuredPostgres)) {
     const scope = new Scope(rule, context, node);
-    if (node.disabled) {
-      scope.finish();
-      continue;
-    }
     const p = node.parameters,
       operation = typeof p.operation === "string" ? p.operation : "insert";
     scope.finding(
@@ -225,10 +218,6 @@ function fileOperations(context: Context, flow: ValueFlow): RuleResult {
   for (const node of context.nodes.filter((n) => types.includes(n.type))) {
     const scope = new Scope(rule, context, node),
       p = node.parameters;
-    if (node.disabled) {
-      scope.finish();
-      continue;
-    }
     if (
       !(node.type === base + "readWriteFile" ? [1, 1.1] : [1]).includes(
         node.typeVersion,
@@ -308,10 +297,6 @@ function mappedHttp(context: Context, flow: ValueFlow): RuleResult {
   )) {
     const scope = new Scope(rule, context, node),
       raw = node.parameters.url;
-    if (node.disabled) {
-      scope.finish();
-      continue;
-    }
     if (![3, 4, 4.1, 4.2, 4.3, 4.4, 4.5].includes(node.typeVersion)) {
       scope.diagnostic("http_destination_profile_unsupported");
       scope.finish();

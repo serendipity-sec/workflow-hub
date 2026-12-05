@@ -189,7 +189,7 @@ registerExtended(
    database_match_columns_and_effect_unverified policy_not_provided policy_rule_missing
    ephemeral_recipient_authorization_unverified redirect_target_authorization_unverified
    jwt_signing_credentials_unverified document_write_controls_unverified
-   last_response_order_unverified`,
+   last_response_order_unverified runtime_transferred_data_sensitivity_unverified`,
   {
     kind: "environment_evidence",
     scopeOnly: false,

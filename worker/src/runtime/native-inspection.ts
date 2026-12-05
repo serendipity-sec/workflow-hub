@@ -58,7 +58,6 @@ export function nativeSourceAnnotations(
       const node = context.nodeByKey.get(field.location.nodeKey);
       if (
         !node ||
-        node.disabled ||
         node.type !== "n8n-nodes-base.set" ||
         ![3.3, 3.4].includes(node.typeVersion) ||
         node.parameters.mode === "raw"
@@ -300,14 +299,13 @@ function failure(
 
 function pythonNode(node: Context["nodes"][number]): boolean {
   return (
-    !node.disabled &&
-    ((node.type === "n8n-nodes-base.code" &&
+    (node.type === "n8n-nodes-base.code" &&
       node.typeVersion === 2 &&
       (node.parameters.language === "python" ||
         node.parameters.language === "pythonNative")) ||
-      (node.type === "@n8n/n8n-nodes-langchain.toolCode" &&
-        [1, 1.1, 1.2, 1.3].includes(node.typeVersion) &&
-        node.parameters.language === "python"))
+    (node.type === "@n8n/n8n-nodes-langchain.toolCode" &&
+      [1, 1.1, 1.2, 1.3].includes(node.typeVersion) &&
+      node.parameters.language === "python")
   );
 }
 function fieldsFor(context: Context, mode: "nlp" | "python"): ScalarField[] {
@@ -814,6 +812,10 @@ export function analyzeNativeInspection(
           mode.mode === "nlp"
             ? "english_model_only"
             : "bounded_python_ast_only",
+          ...(field.location.nodeKey !== null &&
+          context.nodeByKey.get(field.location.nodeKey)?.disabled
+            ? ["node_disabled_in_file"]
+            : []),
         ],
         remediation: {
           code:

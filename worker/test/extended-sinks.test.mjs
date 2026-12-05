@@ -1406,7 +1406,7 @@ test("whole DB response retains unknown sensitivity while field response carries
   assert.ok(codes(whole.rules).includes("database_result_transferred"));
   assert.ok(
     diagnostics(whole.rules).includes(
-      "transferred_data_sensitivity_unverified",
+      "runtime_transferred_data_sensitivity_unverified",
     ),
   );
   const projected = run(
@@ -1481,7 +1481,7 @@ test("workflow-provided policy assertions never become trusted destination permi
   );
 });
 
-test("disabled destinations produce no transfer claim and noData emits no response finding", () => {
+test("disabled destinations are inspected under union policy with node_disabled_in_file assumption and noData emits no response finding", () => {
   const target = {
     ...node("Mail", "gmail", 2.2, {
       sendTo: "any@example.invalid",
@@ -1493,8 +1493,43 @@ test("disabled destinations produce no transfer claim and noData emits no respon
     target,
     node("Response", "respondToWebhook", 1.5, { respondWith: "noData" }),
   ]);
-  assert.equal(rules.flatMap((rule) => rule.findings).length, 0);
-  assert.ok(diagnostics(rules).includes("disabled_node_not_executed"));
+  const findings = rules.flatMap((rule) => rule.findings);
+  assert.ok(
+    findings.some((finding) =>
+      finding.evidence.some(
+        (entry) => entry.code === "outbound_send_capability",
+      ),
+    ),
+  );
+  assert.ok(
+    findings.every((finding) =>
+      finding.assumptions?.includes("node_disabled_in_file"),
+    ),
+  );
+  assert.equal(
+    rules.find((rule) => rule.ruleId === "N8N_EXTENDED_OUTPUT_DATA").findings
+      .length,
+    0,
+  );
+  assert.equal(
+    diagnostics(rules).includes("disabled_node_not_executed"),
+    false,
+  );
+
+  const connected = run([webhook(), target], { Source: edge("Mail") });
+  const connectedFindings = connected.rules.flatMap((rule) => rule.findings);
+  assert.ok(
+    connectedFindings.some((finding) =>
+      finding.evidence.some(
+        (entry) => entry.code === "whole_object_transferred",
+      ),
+    ),
+  );
+  assert.ok(
+    connectedFindings.every((finding) =>
+      finding.assumptions?.includes("node_disabled_in_file"),
+    ),
+  );
 });
 
 test("Slack body overrides and excess recipients cannot silently pass an allowlist", () => {

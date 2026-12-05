@@ -70,11 +70,6 @@ export function planSubworkflows(
         codes: [],
       };
       links.push(link);
-      if (node.disabled) {
-        link.status = "disabled";
-        link.codes = ["disabled_subworkflow_not_analyzed"];
-        continue;
-      }
       if (
         !(
           isWorkflowTool(node) ? workflowToolVersions : [1, 1.1, 1.2, 1.3, 1.4]
@@ -624,7 +619,6 @@ export function buildSubworkflowFlows(
       cellFor(child.analysisKey).valueRevision++;
       const triggers = child.context.nodes.filter(
         (candidate) =>
-          !candidate.disabled &&
           candidate.type === "n8n-nodes-base.executeWorkflowTrigger",
       );
       if (
@@ -804,7 +798,6 @@ export function buildSubworkflowFlows(
         child.context.nodes
           .filter(
             (candidate) =>
-              !candidate.disabled &&
               candidate.type === "n8n-nodes-base.executeWorkflowTrigger",
           )
           .map((candidate) => candidate.key),

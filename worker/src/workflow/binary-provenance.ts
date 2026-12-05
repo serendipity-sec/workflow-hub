@@ -270,8 +270,7 @@ export function binaryInputProvenance(
     active.add(node.key);
     const p = node.parameters;
     let result: BinaryProvenance;
-    if (node.disabled) result = incoming(node, depth);
-    else if (
+    if (
       context.document.pinData !== undefined &&
       (!isObject(context.document.pinData) ||
         Object.hasOwn(context.document.pinData, node.name))
@@ -411,17 +410,20 @@ export function binaryInputProvenance(
         unknown(node),
       ]);
     if (
-      !node.disabled &&
-      (node.raw.continueOnFail === true ||
-        (node.raw.onError !== undefined &&
-          node.raw.onError !== "stopWorkflow") ||
-        node.raw.alwaysOutputData === true)
+      node.raw.continueOnFail === true ||
+      (node.raw.onError !== undefined && node.raw.onError !== "stopWorkflow") ||
+      node.raw.alwaysOutputData === true
     )
       result = join([
         result,
         incoming(node, depth),
         unknown(node, "binary_error_output_unresolved"),
       ]);
+    if (
+      node.disabled &&
+      context.edges.some((edge) => edge.to === node.key && edge.input === 0)
+    )
+      result = join([result, incoming(node, depth)]);
     active.delete(node.key);
     cache.set(node.key, result);
     return result;

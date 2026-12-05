@@ -110,7 +110,7 @@ export function analyzeQueryLanguage(
     diagnostics: [],
   };
   for (const node of context.nodes) {
-    if (node.disabled || node.type !== "n8n-nodes-base.httpRequest") continue;
+    if (node.type !== "n8n-nodes-base.httpRequest") continue;
     const p = node.parameters;
     const url = typeof p.url === "string" ? p.url : "";
     const originalTemplate = normalizeUrlLiterals(parameterTemplate(url));
@@ -483,6 +483,7 @@ export function analyzeQueryLanguage(
               "static_definition_only",
               "google_query_language_not_database_sql",
               "execution_and_sheet_access_unverified",
+              ...(node.disabled ? ["node_disabled_in_file"] : []),
             ],
             remediation: {
               code: "restrict_query_structure",

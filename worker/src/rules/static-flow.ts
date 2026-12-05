@@ -18,6 +18,7 @@ import { locationFor, stableId } from "../contracts/static-contract.js";
 import { inspectJavaScript } from "./static-settings.js";
 import { isStructuredPostgres } from "./definition-risks.js";
 import { localOrPrivateHost } from "./local-destination.js";
+import { isExtensionReviewedNode } from "../workflow/node-registry.js";
 import {
   buildValueFlow,
   isStaticIntervalWait,
@@ -577,7 +578,6 @@ function controlEdge(context: FlowContext, edge: MainEdge): boolean {
 
 function safeExecution(node: NormalizedNode): boolean {
   return (
-    !node.disabled &&
     node.raw.continueOnFail !== true &&
     (node.raw.onError === undefined || node.raw.onError === "stopWorkflow") &&
     node.raw.alwaysOutputData !== true &&
@@ -621,8 +621,7 @@ function pathBetween(
     visited.add(last.key);
     for (const edge of context.edges.filter((item) => item.from === last.key)) {
       const node = context.nodeByKey.get(edge.to);
-      if (node && !node.disabled && controlEdge(context, edge))
-        pending.push([...path, node]);
+      if (node && controlEdge(context, edge)) pending.push([...path, node]);
     }
   }
 }
@@ -723,6 +722,11 @@ function evaluate(
   const findings = result.findings.filter(
     (item) => !previousFindings.has(item.id),
   );
+  if (node.disabled) {
+    for (const item of findings)
+      if (!item.assumptions.includes("node_disabled_in_file"))
+        item.assumptions.push("node_disabled_in_file");
+  }
   const diagnostics = result.diagnostics
     .filter((item) => !previousDiagnostics.has(item.id))
     .map((item) => item.id);
@@ -971,10 +975,6 @@ function httpRules(
         result === egress ? "/parameters" : "/parameters/url",
         () => {
           const location = locationFor(node, "/parameters/url");
-          if (node.disabled) {
-            diagnostic(result, location, "disabled_node_not_executed");
-            return;
-          }
           if (!httpVersions.has(node.typeVersion)) {
             diagnostic(result, location, "unsupported_node_version");
             return;
@@ -1054,10 +1054,6 @@ function sqlRule(context: FlowContext, result: RuleResult): void {
   for (const node of context.nodes.filter((item) => item.type === pg)) {
     evaluate(result, node, "/parameters/query", () => {
       const location = locationFor(node, "/parameters/query");
-      if (node.disabled) {
-        diagnostic(result, location, "disabled_node_not_executed");
-        return;
-      }
       if (!pgVersions.has(node.typeVersion)) {
         diagnostic(result, location, "unsupported_node_version");
         return;
@@ -1153,10 +1149,6 @@ function outputRule(context: FlowContext, result: RuleResult): void {
   )) {
     evaluate(result, node, "/parameters", () => {
       const location = locationFor(node, "/parameters");
-      if (node.disabled) {
-        diagnostic(result, location, "disabled_node_not_executed");
-        return;
-      }
       if (node.type === webhook) {
         if (!webhookVersions.has(node.typeVersion)) {
           diagnostic(result, location, "unsupported_node_version");
@@ -1236,10 +1228,6 @@ function outputRule(context: FlowContext, result: RuleResult): void {
   for (const node of context.nodes.filter((item) => item.type === codeNode)) {
     evaluate(result, node, "/parameters/jsCode", () => {
       const location = locationFor(node, "/parameters/jsCode");
-      if (node.disabled) {
-        diagnostic(result, location, "disabled_node_not_executed");
-        return;
-      }
       if (![1, 2].includes(node.typeVersion)) {
         diagnostic(result, location, "unsupported_code_profile");
         return;
@@ -1297,10 +1285,6 @@ function errorOutputRule(context: FlowContext, result: RuleResult): void {
   )) {
     evaluate(result, node, "/parameters", () => {
       const location = locationFor(node, "/parameters");
-      if (node.disabled) {
-        diagnostic(result, location, "disabled_node_not_executed");
-        return;
-      }
       if (node.typeVersion !== 1) {
         diagnostic(result, location, "unsupported_error_output_profile");
         return;
@@ -1441,12 +1425,20 @@ function reviewedBasicEffect(
   );
 }
 
-function addUnknownCoverage(context: FlowContext, results: RuleResult[]): void {
+function addUnknownCoverage(
+  context: FlowContext,
+  results: RuleResult[],
+  options?: { extendedAnalyzersActive?: boolean },
+): void {
   for (const result of results) {
     for (const node of context.nodes.filter(
       (item) =>
         !inspectedTypes.has(item.type) &&
         !reviewedBasicEffect(context, item) &&
+        !(
+          options?.extendedAnalyzersActive === true &&
+          isExtensionReviewedNode(context, item)
+        ) &&
         !(
           result.category === "output" &&
           (item.type === codeNode || item.type === stopAndError)
@@ -1481,7 +1473,10 @@ function addUnknownCoverage(context: FlowContext, results: RuleResult[]): void {
 }
 
 /** Analyze declared fields and bounded paths without evaluating any expression. */
-export function analyzeFlow(input: Context): RuleResult[] {
+export function analyzeFlow(
+  input: Context,
+  options?: { extendedAnalyzersActive?: boolean },
+): RuleResult[] {
   const context: FlowContext = {
     ...input,
     localEffects: localDataEffects(input),
@@ -1495,6 +1490,6 @@ export function analyzeFlow(input: Context): RuleResult[] {
   sqlRule(context, sql);
   outputRule(context, output);
   const results = [egress, ssrf, sql, output];
-  addUnknownCoverage(context, results);
+  addUnknownCoverage(context, results, options);
   return results;
 }

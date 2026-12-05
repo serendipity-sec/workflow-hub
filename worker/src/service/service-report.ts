@@ -434,6 +434,7 @@ describeExtended(
     "redirect_target_authorization_unverified",
     "retry_approval_scope_unresolved",
     "runtime_approval_enforcement_unverified",
+    "runtime_transferred_data_sensitivity_unverified",
     "service_response_shape_unverified",
     "synthetic_receipt_not_independently_reexecuted",
     "tool_approval_policy_or_path_unverified",
@@ -1303,6 +1304,7 @@ function computeSinkReachableNodes(
     status: string;
     caller: StaticLocation;
   }[],
+  disabledUnion = false,
 ): Set<string> | "all" {
   const summary = file.functionSummary;
   if (!summary || file.base.status === "error") return "all";
@@ -1316,23 +1318,27 @@ function computeSinkReachableNodes(
   )
     return "all";
   const allNodes = new Map(summary.nodes.map((node) => [node.nodeKey, node]));
-  const active = new Map(
-    summary.nodes
-      .filter((node) => !node.disabled)
-      .map((node) => [node.nodeKey, node]),
-  );
+  const active = disabledUnion
+    ? allNodes
+    : new Map(
+        summary.nodes
+          .filter((node) => !node.disabled)
+          .map((node) => [node.nodeKey, node]),
+      );
   const forward = new Map<string, string[]>();
   const reverse = new Map<string, string[]>();
   for (const edge of summary.edges) {
     const fromNode = allNodes.get(edge.from);
     const toNode = allNodes.get(edge.to);
     if (!fromNode || !toNode) continue;
-    if (edge.channel === "main") {
-      // Disabled nodes pass through their first main input in n8n.
-      if (toNode.disabled && edge.input !== 0) continue;
-      if (fromNode.disabled && edge.output !== 0) continue;
-    } else if (fromNode.disabled || toNode.disabled) {
-      continue;
+    if (!disabledUnion) {
+      if (edge.channel === "main") {
+        // Disabled nodes pass through their first main input in n8n.
+        if (toNode.disabled && edge.input !== 0) continue;
+        if (fromNode.disabled && edge.output !== 0) continue;
+      } else if (fromNode.disabled || toNode.disabled) {
+        continue;
+      }
     }
     const fwd = forward.get(edge.from) ?? [];
     fwd.push(edge.to);
@@ -1375,7 +1381,7 @@ function computeSinkReachableNodes(
   for (const link of subworkflows) {
     if (
       link.parentAnalysisKey === file.analysisKey &&
-      link.status !== "disabled" &&
+      (disabledUnion || link.status !== "disabled") &&
       link.caller.nodeKey !== null &&
       active.has(link.caller.nodeKey)
     )
@@ -1466,7 +1472,11 @@ export function buildServiceReport(input: unknown): ServiceReport {
     for (const file of report.files) {
       reachableByFile.set(
         file.analysisKey,
-        computeSinkReachableNodes(file, report.subworkflows),
+        computeSinkReachableNodes(
+          file,
+          report.subworkflows,
+          extendedDiagnostics,
+        ),
       );
     }
   }

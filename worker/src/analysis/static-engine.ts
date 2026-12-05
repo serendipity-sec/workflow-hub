@@ -73,6 +73,7 @@ export function staticError(
 export function analyzeStatic(
   bytes: Buffer,
   scanner: GitleaksResult,
+  options?: { extendedAnalyzersActive?: boolean },
 ): StaticReport {
   const inputSha256 = sha256(bytes);
   try {
@@ -87,7 +88,7 @@ export function analyzeStatic(
     const rules = [
       ...analyzeContent(context, tool),
       ...analyzeSettings(context),
-      ...analyzeFlow(context),
+      ...analyzeFlow(context, options),
     ];
     const report = {
       ...staticResultVersions,

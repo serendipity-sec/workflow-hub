@@ -114,6 +114,7 @@ class Scope {
         "static_definition_only",
         "runtime_permissions_unverified",
         ...(claim === "candidate" ? ["execution_reachability_unverified"] : []),
+        ...(this.node.disabled ? ["node_disabled_in_file"] : []),
       ],
       remediation: {
         code: "review_context_specific_input_handling",
@@ -333,12 +334,8 @@ function sqlRules(context: Context, flow: ValueFlow): RuleResult {
           : mssqlVersions;
     if (node.type === prefix + "postgresTool")
       scope.diagnostic("model_tool_invocation_unverified");
-    if (node.disabled || !versions.has(node.typeVersion)) {
-      scope.diagnostic(
-        node.disabled
-          ? "disabled_node_not_executed"
-          : "unsupported_node_version",
-      );
+    if (!versions.has(node.typeVersion)) {
+      scope.diagnostic("unsupported_node_version");
       scope.finish();
       continue;
     }
@@ -549,11 +546,6 @@ function javascriptRules(context: Context, flow: ValueFlow): RuleResult {
     const scope = new Scope(result, node);
     scope.nodeContext = context;
     const toolCode = node.type === "@n8n/n8n-nodes-langchain.toolCode";
-    if (node.disabled) {
-      scope.diagnostic("disabled_node_not_executed");
-      scope.finish();
-      continue;
-    }
     if (node.type !== prefix + "code" && !toolCode) {
       if (
         node.typeVersion !== 1 ||

@@ -81,6 +81,7 @@ class Scope {
           "static_definition_only",
           "execution_not_observed",
           "runtime_authorization_unverified",
+          ...(this.node.disabled ? ["node_disabled_in_file"] : []),
         ],
         remediation: {
           code: "review_effect_scope_and_policy",
@@ -181,17 +182,13 @@ export function analyzeToolEffects(
     const routes: { agent: NormalizedNode; barrier?: NormalizedNode }[] = [];
     for (const edge of typed.filter((e) => e.from === tool.key)) {
       const to = context.nodeByKey.get(edge.to);
-      if (!to || to.disabled) continue;
+      if (!to) continue;
       if ([ai + "agent", ai + "agentTool"].includes(to.type))
         routes.push({ agent: to });
       else
         for (const parent of typed.filter((e) => e.from === to.key)) {
           const agent = context.nodeByKey.get(parent.to);
-          if (
-            agent &&
-            !agent.disabled &&
-            [ai + "agent", ai + "agentTool"].includes(agent.type)
-          )
+          if (agent && [ai + "agent", ai + "agentTool"].includes(agent.type))
             routes.push({ agent, barrier: to });
         }
     }
@@ -339,7 +336,6 @@ export function analyzeExecutionEffects(
   const result = rule("N8N_EXECUTION_EFFECT_PATHS"),
     graph = buildExecutionEffectGraph(context, flow);
   for (const node of context.nodes) {
-    if (node.disabled) continue;
     const effect = graph.effects.find((e) => e.node.key === node.key);
     const isMemory = node.type.startsWith(ai + "memory");
     const code =

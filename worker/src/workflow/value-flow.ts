@@ -928,6 +928,33 @@ export function unionValues(
   return join(values, nodeKey, undefined, true);
 }
 
+const runtimeOnlyShapeDiagnostics = new Set([
+  "service_response_shape_unverified",
+  "trigger_payload_schema_unverified",
+  "trigger_runtime_data_unverified",
+]);
+
+/**
+ * True when an AbstractValue still carries static analysis uncertainty
+ * (missing origins, unrendered projections, or non-runtime diagnostics).
+ * False ONLY when every remaining unknown is purely runtime payload/shape.
+ */
+export function hasStaticProvenanceGap(value: AbstractValue): boolean {
+  if (value.origins.length === 0) return true;
+  if (
+    value.diagnosticCodes.some((code) => !runtimeOnlyShapeDiagnostics.has(code))
+  )
+    return true;
+  if (value.status !== "resolved" && value.diagnosticCodes.length === 0)
+    return true;
+  if (
+    value.transforms.length === 0 &&
+    value.origins.some((origin) => origin.projectionUnknown === true)
+  )
+    return true;
+  return false;
+}
+
 class ValueFlowAnalyzer implements ValueFlow {
   readonly diagnostics: FlowDiagnostic[] = [];
   private readonly active = new Set<string>();
@@ -2954,7 +2981,6 @@ class ValueFlowAnalyzer implements ValueFlow {
     let result: AbstractValue;
     try {
       if (
-        node.disabled ||
         node.raw.continueOnFail === true ||
         (node.raw.onError !== undefined &&
           node.raw.onError !== "stopWorkflow") ||
@@ -3225,15 +3251,24 @@ class ValueFlowAnalyzer implements ValueFlow {
                   .filter((edge) => consumers.has(edge.to))
                   .map((edge) => edge.from),
               ),
-            ].filter((toolKey) => {
-              const tool = this.context.nodeByKey.get(toolKey);
-              return (
-                tool &&
-                !tool.disabled &&
-                tool.type === "@n8n/n8n-nodes-langchain.toolWorkflow" &&
-                [2, 2.1, 2.2].includes(tool.typeVersion)
-              );
-            });
+            ]
+              .filter((toolKey) => {
+                const tool = this.context.nodeByKey.get(toolKey);
+                return (
+                  tool &&
+                  tool.type === "@n8n/n8n-nodes-langchain.toolWorkflow" &&
+                  [2, 2.1, 2.2].includes(tool.typeVersion)
+                );
+              })
+              .sort((left, right) => {
+                const leftDisabled = Number(
+                  Boolean(this.context.nodeByKey.get(left)?.disabled),
+                );
+                const rightDisabled = Number(
+                  Boolean(this.context.nodeByKey.get(right)?.disabled),
+                );
+                return leftDisabled - rightDisabled;
+              });
             for (const toolKey of tools.slice(0, 64)) {
               possibleToolResults.push(
                 unknownProjection(
@@ -3371,6 +3406,19 @@ class ValueFlowAnalyzer implements ValueFlow {
           };
           annotateChildren(result, fieldPath, 0);
         }
+      }
+      if (node.disabled) {
+        const hasMainInput = this.context.edges.some(
+          (edge) => edge.to === node.key && edge.input === 0,
+        );
+        if (hasMainInput) {
+          const passthrough = this.input(node.key, path, depth + 1);
+          result = join([result, passthrough], node.key, undefined, true);
+          result.paths = result.paths.map((entry) =>
+            entry.at(-1) === nodeKey ? entry : [...entry, nodeKey].slice(-64),
+          );
+        }
+        result = { ...result, guards: [], constant: undefined };
       }
       attachFacts(result, nodeKey, this.options.callContext);
       this.cache.set(cacheKey, structuredClone(result));

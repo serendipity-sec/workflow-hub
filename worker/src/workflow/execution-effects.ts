@@ -420,7 +420,6 @@ export function buildExecutionEffectGraph(
   for (const node of [...context.nodes].sort((a, b) =>
     a.key.localeCompare(b.key),
   )) {
-    if (node.disabled) continue;
     const profile = effectProfile(node, flow);
     if (!profile) continue;
     const effect: NodeEffect = {
@@ -586,11 +585,7 @@ export function reaches(context: Context, from: string, to: string): boolean {
     const current = pending.pop()!;
     if (seen.has(current)) continue;
     seen.add(current);
-    for (const edge of context.edges.filter(
-      (e) =>
-        e.from === current &&
-        (!context.nodeByKey.get(current)?.disabled || e.output === 0),
-    )) {
+    for (const edge of context.edges.filter((e) => e.from === current)) {
       if (edge.to === to) return true;
       pending.push(edge.to);
     }
