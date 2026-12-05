@@ -27,7 +27,7 @@ export function WorkflowDetailPage() {
 
 function BackLink() {
   return (
-    <ButtonLink to="/workflows" variant="ghost" size="sm" className="back-link">
+    <ButtonLink to="/my" variant="ghost" size="sm" className="back-link">
       <Icon name="arrow-left" size={16} />내 워크플로
     </ButtonLink>
   );
@@ -73,7 +73,7 @@ function WorkflowDetail({ workflowId }: { workflowId: string }) {
 
   /** The workflow no longer exists for normal views, so go back to the list. */
   function leave(message: string) {
-    void navigate('/workflows', { state: { notice: message } });
+    void navigate('/my', { state: { notice: message } });
   }
 
   async function removeWorkflow() {
