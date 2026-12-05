@@ -239,6 +239,31 @@ describe('describePublishError', () => {
     expect(view.message).toMatch(/너무 깁니다/);
   });
 
+  it('does not take the name of an inherited property for a known field', () => {
+    for (const name of ['constructor', 'toString', '__proto__']) {
+      const view = describePublishError(
+        new ApiError(
+          422,
+          'PUBLICATION_METADATA_TOO_LONG',
+          undefined,
+          undefined,
+          { name, maxLength: 5 },
+        ),
+      );
+      expect(view.field).toBeUndefined();
+      expect(view.message).toMatch(/너무 깁니다/);
+      expect(view.message).not.toMatch(/function|native code/);
+    }
+  });
+
+  it('explains a bad request without blaming only the source address', () => {
+    const message = describePublishError(
+      new ApiError(400, 'BAD_REQUEST'),
+    ).message;
+    expect(message).toMatch(/출처 URL/);
+    expect(message).toMatch(/표시명과 설명/);
+  });
+
   it('uses the general workflow messages for everything else', () => {
     expect(describePublishError(new ApiError(401)).message).toMatch(/로그인/);
     expect(

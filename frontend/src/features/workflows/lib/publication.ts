@@ -193,7 +193,7 @@ const PUBLISH_MESSAGES: Record<string, string> = {
   INVALID_REDISTRIBUTION_POLICY:
     '재배포 조건을 확인해 주세요. 직접 입력을 선택하면 조건 설명이 필요합니다.',
   BAD_REQUEST:
-    '입력한 내용을 확인해 주세요. 출처 URL은 http 또는 https 주소여야 합니다.',
+    '입력한 내용을 확인해 주세요. 출처 URL은 http 또는 https 주소여야 하고, 표시명과 설명에 사용할 수 없는 문자가 있어도 거절됩니다.',
 };
 
 const FIELD_BY_CODE: Record<string, PublishField> = {
@@ -202,7 +202,7 @@ const FIELD_BY_CODE: Record<string, PublishField> = {
 };
 
 function isLimitedField(name: string): name is keyof typeof LIMIT_MESSAGES {
-  return name in LIMIT_MESSAGES;
+  return Object.hasOwn(LIMIT_MESSAGES, name);
 }
 
 /**

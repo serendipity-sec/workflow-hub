@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useRequest } from '../../../shared/api/useRequest';
 import { Button } from '../../../shared/ui/Button';
@@ -121,7 +121,14 @@ export function PublishPanel({
   const [errors, setErrors] = useState<PublishFormErrors>({});
   const [generalError, setGeneralError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
   const locked = submitting || disabled;
+
+  // Focus moves into the form when it opens, so a keyboard user does not have to
+  // find it again after pressing "공개하기" in the table.
+  useEffect(() => {
+    formRef.current?.focus();
+  }, []);
   const id = (field: PublishField) => `publish-${version.versionId}-${field}`;
 
   async function submit(event: FormEvent) {
@@ -137,6 +144,9 @@ export function PublishPanel({
       const view = describePublishError(error);
       if (view.field) setErrors({ [view.field]: view.message });
       else setGeneralError(view.message);
+      // The button that had focus was disabled while the request ran, so focus
+      // went to the page. Bring it back next to the error that was just shown.
+      formRef.current?.focus();
     } finally {
       setSubmitting(false);
     }
@@ -148,6 +158,8 @@ export function PublishPanel({
 
   return (
     <form
+      ref={formRef}
+      tabIndex={-1}
       className="confirm-box publish-panel"
       aria-label={`${version.versionLabel} 공개 설정`}
       noValidate
@@ -159,6 +171,13 @@ export function PublishPanel({
           JSON을 내려받을 수 있습니다. 공개하기 전에 이 목록의 &quot;JSON
           다운로드&quot;로 원본을 내려받아 직접 확인해 주세요.
         </p>
+        {!version.downloadEnabled && (
+          <p className="confirm-warning" role="note">
+            이 버전은 다운로드가 차단되어 있어 원본을 내려받을 수 없습니다.
+            원본을 직접 확인하려면 먼저 이 목록의 &quot;다운로드 허용&quot;
+            스위치를 켜 주세요.
+          </p>
+        )}
         <ScanHint workflowId={workflowId} version={version} />
 
         <fieldset

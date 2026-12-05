@@ -50,8 +50,16 @@ type Action =
   'download' | 'availability' | 'delete' | 'restore' | 'publish' | 'withdraw';
 type Busy = { versionId: string; action: Action; target?: boolean };
 
-/** The publish form or the withdraw question open under one version. */
-type Panel = { versionId: string; kind: 'publish' | 'withdraw' };
+/**
+ * The publish form or the withdraw question open under one version.
+ * `signal` is the list reload it was opened in: the rows are rebuilt on every
+ * reload, so a panel from an earlier one must not come back empty.
+ */
+type Panel = {
+  versionId: string;
+  kind: 'publish' | 'withdraw';
+  signal: number;
+};
 
 type Actions = {
   download: (version: VersionMetadata) => void;
@@ -267,7 +275,7 @@ export function VersionList({
         busy={busy}
         idle={idle}
         confirmingId={confirmingId}
-        panel={panel}
+        panel={panel?.signal === reloadSignal ? panel : null}
         lastVersion={lastVersion}
         onConfirmToggle={(versionId) => {
           setLastVersion(null);
@@ -280,9 +288,11 @@ export function VersionList({
           setLastVersion(null);
           setConfirmingId(null);
           setPanel((current) =>
-            current?.versionId === versionId && current.kind === kind
+            current?.versionId === versionId &&
+            current.kind === kind &&
+            current.signal === reloadSignal
               ? null
-              : { versionId, kind },
+              : { versionId, kind, signal: reloadSignal },
           );
         }}
         onLastVersionCancel={() => {
