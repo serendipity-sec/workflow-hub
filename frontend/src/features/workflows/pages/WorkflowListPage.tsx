@@ -12,6 +12,7 @@ import {
 } from '../../../shared/ui/PageStates';
 import { Tag } from '../../../shared/ui/Tag';
 import { listMyWorkflows, restoreWorkflow } from '../api/api';
+import { WorkflowTabs } from '../components/WorkflowTabs';
 import {
   isDeleted,
   isStaleError,
@@ -91,6 +92,7 @@ export function WorkflowListPage() {
           </ButtonLink>
         }
       />
+      <WorkflowTabs />
       <div aria-live="polite">
         {shownNotice && <p className="flash">{shownNotice}</p>}
       </div>

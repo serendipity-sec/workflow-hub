@@ -1,7 +1,9 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
+import { BrowserRouter, Route, Routes } from 'react-router';
 import { AuthProvider } from '../features/auth/AuthProvider';
 import { RequireAuth } from '../features/auth/RequireAuth';
 import { HomePage } from '../features/home/HomePage';
+import { PublicWorkflowDetailPage } from '../features/workflows/pages/PublicWorkflowDetailPage';
+import { PublicWorkflowListPage } from '../features/workflows/pages/PublicWorkflowListPage';
 import { WorkflowDetailPage } from '../features/workflows/pages/WorkflowDetailPage';
 import { WorkflowListPage } from '../features/workflows/pages/WorkflowListPage';
 import { WorkflowUploadPage } from '../features/workflows/pages/WorkflowUploadPage';
@@ -20,13 +22,15 @@ export function App() {
               <Route path="my/new" element={<WorkflowUploadPage />} />
               <Route path="my/:workflowId" element={<WorkflowDetailPage />} />
             </Route>
-            {/* Temporary, until the public list takes /workflows (#73): old
-                links to the list and the upload screen land on the signed-in
-                user's own screens. */}
-            <Route path="workflows" element={<Navigate to="/my" replace />} />
+            {/* Public: anyone may read these. Only the download needs a login. */}
+            <Route path="workflows" element={<PublicWorkflowListPage />} />
             <Route
-              path="workflows/new"
-              element={<Navigate to="/my/new" replace />}
+              path="workflows/:workflowId"
+              element={<PublicWorkflowDetailPage />}
+            />
+            <Route
+              path="workflows/:workflowId/versions/:versionId"
+              element={<PublicWorkflowDetailPage />}
             />
             <Route path="*" element={<NotFoundPage />} />
           </Route>

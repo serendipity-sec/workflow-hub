@@ -88,7 +88,7 @@ export function countCodePoints(text: string): number {
   return Array.from(text).length;
 }
 
-function isWebUrl(value: string): boolean {
+export function isWebUrl(value: string): boolean {
   try {
     const url = new URL(value);
     return (

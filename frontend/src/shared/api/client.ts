@@ -81,6 +81,37 @@ async function readErrorDetails(response: Response): Promise<{
   }
 }
 
+/** Throws the `ApiError` for a response that was not successful. */
+async function refuse(response: Response): Promise<never> {
+  const { code, requestId, latestVersion, field } =
+    await readErrorDetails(response);
+  throw new ApiError(response.status, code, requestId, latestVersion, field);
+}
+
+/**
+ * For the public pages, which anyone may open. It sends no token, so a signed-in
+ * user whose token expired still gets the page, and a token never leaves for a
+ * call that does not need it. Only same-origin `/api/` paths are allowed.
+ */
+export function createPublicApiClient(fetcher: typeof fetch = fetch) {
+  return async (path: string, init: RequestInit = {}): Promise<Response> => {
+    if (!path.startsWith('/api/') || path.includes('\\')) {
+      throw new Error('Only same-origin /api/ paths are allowed');
+    }
+    const headers = new Headers(init.headers);
+    headers.delete('Authorization');
+    const response = await fetcher(path, {
+      ...init,
+      headers,
+      credentials: 'omit',
+      redirect: 'error',
+      cache: 'no-store',
+    });
+    if (!response.ok) return refuse(response);
+    return response;
+  };
+}
+
 export function createApiClient(
   getAccessToken: () => Promise<string | null>,
   fetcher: typeof fetch = fetch,
@@ -102,17 +133,7 @@ export function createApiClient(
       cache: 'no-store',
     });
     // No independent refresh/retry loop: Supabase owns token refresh.
-    if (!response.ok) {
-      const { code, requestId, latestVersion, field } =
-        await readErrorDetails(response);
-      throw new ApiError(
-        response.status,
-        code,
-        requestId,
-        latestVersion,
-        field,
-      );
-    }
+    if (!response.ok) return refuse(response);
     return response;
   };
 }

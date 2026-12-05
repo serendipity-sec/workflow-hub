@@ -12,6 +12,13 @@ const NAV: {
   end?: boolean;
 }[] = [
   { to: '/', label: '홈', short: 'Home', icon: 'home', end: true },
+  // No `end`: a public workflow page keeps this item marked.
+  {
+    to: '/workflows',
+    label: '전체 워크플로',
+    short: 'Workflows',
+    icon: 'layers',
+  },
   {
     to: '/my',
     label: '내 워크플로',

@@ -573,3 +573,107 @@
   font-size: 0.88rem;
   font-weight: 600;
 }
+
+/* ---------- Public workflows ---------- */
+.workflow-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 16px;
+}
+.workflow-tabs a {
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  color: var(--ink-2);
+  font-weight: 600;
+  text-decoration: none;
+}
+.workflow-tabs a.active {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #fff;
+}
+.list-toolbar select {
+  margin-left: 8px;
+  font: inherit;
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.version-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+.version-switch a {
+  padding: 6px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-pill);
+  color: var(--ink-2);
+  font-weight: 600;
+  text-decoration: none;
+}
+.version-switch a[aria-current='page'] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #fff;
+}
+.public-facts {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0 0;
+}
+.public-facts div {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 12px;
+}
+.public-facts dt {
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+.public-facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.public-note {
+  display: block;
+  margin-top: 4px;
+  white-space: pre-wrap;
+}
+.public-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 12px 0;
+}
+.public-counts div {
+  min-width: 96px;
+  padding: 10px 14px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+.public-counts dt {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.public-counts dd {
+  margin: 2px 0 0;
+  font-size: 1.25rem;
+  font-weight: 650;
+}
+.public-caution {
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border: 1px solid var(--danger);
+  border-radius: var(--r-md);
+  color: var(--danger);
+  font-weight: 600;
+}
+.public-notice {
+  margin: 12px 0 0;
+}
