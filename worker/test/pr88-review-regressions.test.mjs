@@ -1009,3 +1009,29 @@ test("self review follow-up: resolved composite shortcuts preserve local externa
         );
     }
 });
+
+test("final self review: split captures do not prove non-null string elements", () => {
+  for (const source of [
+    'const rows = "a-b".split(/(-)|(x)/); rows.map(row => row.length); return [];',
+    'const separator = /(-)|(x)/; const rows = "a-b".split(separator); rows.map(row => row.length); return [];',
+  ])
+    assertGeneralExceptionAnalysis(source);
+  assert.equal(
+    screenCodeEffects(
+      ast(
+        'const separator = $json.separator; const rows = "a-b".split(separator); rows.map(row => row.length); return [];',
+      ),
+    ).pureDataOnly,
+    false,
+  );
+  for (const source of [
+    'const rows = "a-b".split("-"); rows.map(row => row.length); return [];',
+    'const rows = "a-b".split(); rows.map(row => row.length); return [];',
+    'const rows = "a-b".split(undefined); rows.map(row => row.length); return [];',
+    'const separator = "-"; const rows = "a-b".split(separator); rows.map(row => row.length); return [];',
+    'const rows = "a-b".split(/-+/); rows.map(row => row.length); return [];',
+    'const separator = /-+/; const rows = "a-b".split(separator); rows.map(row => row.length); return [];',
+    'return "a-b".split(/(-)|(x)/).join(",");',
+  ])
+    assert.equal(screenCodeEffects(ast(source)).pureDataOnly, true, source);
+});

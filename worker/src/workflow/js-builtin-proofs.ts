@@ -9,8 +9,9 @@ type Kind =
   | "string"
   | "number"
   | "boolean"
+  | "regexp"
   | "date";
-type Fact = { kind: Kind; element?: Fact };
+type Fact = { kind: Kind; element?: Fact; splitElement?: Fact };
 const unknown: Fact = { kind: "unknown" };
 
 /** Small parse-only proofs. Ambiguous bindings, writes and excess syntax fail closed. */
@@ -143,6 +144,15 @@ export function builtinProofs(ast: unknown) {
     if (--proofBudget <= 0 || remaining <= 0 || depth > 32 || !isObject(node))
       return unknown;
     if (node.type === "Literal") {
+      if (isObject(node.regex))
+        return {
+          kind: "regexp",
+          // With no opening parenthesis, the pattern has no capturing group.
+          ...(typeof node.regex.pattern === "string" &&
+          !node.regex.pattern.includes("(")
+            ? { splitElement: { kind: "string" as const } }
+            : {}),
+        };
       if (node.value === null) return { kind: "nullish" };
       const kind = typeof node.value;
       return kind === "string" || kind === "number" || kind === "boolean"
@@ -281,9 +291,25 @@ export function builtinProofs(ast: unknown) {
         if (prop === "join") return { kind: "string" };
       }
       if (receiver.kind === "string")
-        if (prop === "split")
-          return { kind: "array", element: { kind: "string" } };
-        else if (
+        if (prop === "split" && Array.isArray(node.arguments)) {
+          const separator = node.arguments[0];
+          const separatorFact =
+            separator === undefined
+              ? { kind: "nullish" as const }
+              : fact(separator, depth + 1);
+          // RegExp captures may contribute undefined; an unknown separator
+          // may implement Symbol.split and return a value of any kind.
+          return ["string", "number", "boolean", "nullish"].includes(
+            separatorFact.kind,
+          )
+            ? { kind: "array", element: { kind: "string" } }
+            : separatorFact.kind === "regexp"
+              ? {
+                  kind: "array",
+                  element: separatorFact.splitElement ?? unknown,
+                }
+              : unknown;
+        } else if (
           [
             "trim",
             "trimStart",
