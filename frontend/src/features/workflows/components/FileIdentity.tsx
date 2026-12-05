@@ -12,6 +12,9 @@ const IDLE: Copy = { state: 'idle', at: 0 };
 /** Copy state shared by the full identity line and the compact copy button. */
 function useHashCopy() {
   const [copy, setCopy] = useState<Copy>(IDLE);
+  // Once the browser refused a copy (permission, no focus), the full value stays
+  // on screen to select by hand. Unlike `copy`, the timer never resets this.
+  const [refused, setRefused] = useState(false);
 
   // The confirmation is shown briefly. A new copy restarts the timer (`at`).
   useEffect(() => {
@@ -27,10 +30,11 @@ function useHashCopy() {
     // Clear first so the live region changes and a repeated copy is announced again.
     setCopy(IDLE);
     const result = await copyText(clipboard, value);
+    if (result === 'failed') setRefused(true);
     setCopy({ state: result, at: Date.now() });
   }
 
-  return { copy, clipboard, copyHash };
+  return { copy, clipboard, copyHash, refused };
 }
 
 function copyLabel(state: Copy['state']): string {
@@ -64,7 +68,7 @@ export function FileIdentity({
   sizeBytes: number | null;
 }) {
   const identity = describeFileIdentity({ sha256, sizeBytes });
-  const { copy, clipboard, copyHash } = useHashCopy();
+  const { copy, clipboard, copyHash, refused } = useHashCopy();
 
   if (!identity.known) {
     return (
@@ -92,6 +96,10 @@ export function FileIdentity({
           <span className="file-identity-status" aria-live="polite">
             {copyStatus(copy.state, name)}
           </span>
+          {/* The browser refused to copy, so the whole value is shown to select by hand. */}
+          {refused && (
+            <code className="file-identity-full">{identity.sha256}</code>
+          )}
         </>
       ) : (
         <>
@@ -116,7 +124,7 @@ export function HashCopyButton({
   name: string;
   sha256: string | null;
 }) {
-  const { copy, clipboard, copyHash } = useHashCopy();
+  const { copy, clipboard, copyHash, refused } = useHashCopy();
   if (!sha256) {
     return (
       <span
@@ -143,6 +151,8 @@ export function HashCopyButton({
       <span className="file-identity-status" aria-live="polite">
         {copyStatus(copy.state, name)}
       </span>
+      {/* The browser refused to copy: keep the full value to select by hand. */}
+      {refused && <code className="hash-full">{sha256}</code>}
     </>
   );
 }
