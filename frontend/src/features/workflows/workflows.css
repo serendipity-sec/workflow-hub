@@ -95,54 +95,193 @@
   margin: 0;
 }
 
-.version-list {
-  list-style: none;
-  margin: 16px 0 0;
-  padding: 0;
-  display: grid;
-  gap: 8px;
+.version-card {
+  /* Size containment lets the card switch layout by its own width. */
+  container: version-card / inline-size;
 }
-.version-list li {
-  display: grid;
-  gap: 8px;
-  padding: 10px 12px 10px 16px;
-  border-radius: var(--r-md);
-  background: var(--surface-2);
-  border: 1px solid var(--line);
+.version-table {
+  width: 100%;
+  margin-top: 16px;
+  border-collapse: collapse;
 }
-.version-row {
-  display: grid;
-  grid-template-columns: 72px 1fr auto;
-  align-items: center;
-  gap: 12px;
+.version-table th,
+.version-table td {
+  padding: 10px 6px;
+  text-align: left;
+  vertical-align: middle;
 }
-.version-label {
+.version-table thead th {
+  border-bottom: 1px solid var(--line-strong);
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+  /* Break between words only: "다운로드 / 허용", not "다운로 / 드 허용". */
+  word-break: keep-all;
+  overflow-wrap: normal;
+}
+.version-table tbody {
+  border-bottom: 1px solid var(--line);
+}
+.version-table .version-label {
   font-weight: 700;
+  /* A version name stays whole ("v3", never "v" / "3"); the tag may wrap below it. */
+  overflow-wrap: normal;
+  word-break: keep-all;
 }
-.version-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
+.version-table .version-label .tag {
+  margin-left: 8px;
+}
+.version-nowrap {
+  white-space: nowrap;
 }
 .version-actions {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 6px;
+  align-items: center;
+  gap: 6px 10px;
+}
+.version-actions .btn {
+  white-space: nowrap;
+}
+.version-detail td {
+  padding-top: 0;
 }
 .version-note {
   margin: 0;
   font-size: 0.85rem;
 }
-/* Deleted items stay visible only to be restored; they read as set aside. */
-.version-list li.is-deleted {
-  background: transparent;
-  border: 1px dashed var(--line-strong);
+.hash-full {
+  max-width: 26ch;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+  user-select: all;
 }
-.version-list li.is-deleted .version-label {
+.hash-unknown {
+  font-size: 0.82rem;
+}
+/* Deleted items stay visible only to be restored; they read as set aside. */
+.version-table tbody.is-deleted,
+.version-table tbody.is-deleted .version-label {
   color: var(--muted);
+}
+/* Narrow screen or narrow card: every version becomes a card and the header
+   names move into the rows. The card is only about half the page on a wide
+   screen, so its own width counts too. */
+@media (max-width: 720px) {
+  .version-table,
+  .version-table tbody,
+  .version-table tr,
+  .version-table th,
+  .version-table td {
+    display: block;
+  }
+  .version-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .version-table tbody {
+    margin-top: 8px;
+    padding: 6px 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+  }
+  .version-table tbody.is-deleted {
+    background: transparent;
+    border: 1px dashed var(--line-strong);
+  }
+  .version-table td[data-label] {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 0;
+  }
+  .version-table td[data-label]::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
+  .version-table th,
+  .version-table td {
+    padding-right: 0;
+    padding-left: 0;
+  }
+  .version-nowrap {
+    white-space: normal;
+  }
+  .version-detail td {
+    padding-bottom: 8px;
+  }
+}
+/* Keep this block identical to the @media block above: CSS cannot join a media
+   and a container query into one rule. */
+@container version-card (max-width: 520px) {
+  .version-table,
+  .version-table tbody,
+  .version-table tr,
+  .version-table th,
+  .version-table td {
+    display: block;
+  }
+  .version-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .version-table tbody {
+    margin-top: 8px;
+    padding: 6px 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    background: var(--surface-2);
+  }
+  .version-table tbody.is-deleted {
+    background: transparent;
+    border: 1px dashed var(--line-strong);
+  }
+  .version-table td[data-label] {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 0;
+  }
+  .version-table td[data-label]::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
+  .version-table th,
+  .version-table td {
+    padding-right: 0;
+    padding-left: 0;
+  }
+  .version-nowrap {
+    white-space: normal;
+  }
+  .version-detail td {
+    padding-bottom: 8px;
+  }
+}
+/* The column header (table) or the row label (card) names the switch, so its own
+   text is hidden. Each switch keeps an aria-label that includes the version. */
+.version-table .switch-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 .latest-card .latest-tag {
   justify-self: start;
@@ -299,32 +438,6 @@
   font-weight: 600;
   white-space: nowrap;
 }
-.update-type {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.update-type legend {
-  margin-bottom: 8px;
-  padding: 0;
-  font-weight: 600;
-}
-.update-type label {
-  display: flex;
-  gap: 12px;
-  align-items: flex-start;
-  padding: 12px 14px;
-  border-radius: var(--r-md);
-  background: var(--surface-2);
-  border: 1px solid var(--line);
-  cursor: pointer;
-}
-.update-type label span {
-  display: grid;
-  gap: 2px;
-}
 .flash {
   margin: 0 0 16px;
   padding: 12px 18px;
@@ -337,15 +450,6 @@
 @media (max-width: 800px) {
   .detail-grid {
     grid-template-columns: 1fr;
-  }
-}
-@media (max-width: 520px) {
-  .version-row {
-    grid-template-columns: auto 1fr;
-  }
-  .version-actions {
-    grid-column: 1 / -1;
-    justify-content: flex-start;
   }
 }
 

@@ -3,7 +3,7 @@
 /** Identifies one version, as in a comparison's `baseVersion`. */
 export type VersionReference = {
   versionId: string;
-  /** e.g. "v1", "v1.1", "v2" — issued by the server. */
+  /** e.g. "v1", "v2" — issued by the server. Older versions may be "v1.1". */
   versionLabel: string;
   createdAt: string;
 };

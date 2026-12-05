@@ -31,18 +31,11 @@ function toPanelError(error: unknown): PanelError {
   return { kind: 'message', text: describeWorkflowError(error) };
 }
 
-const UPDATE_OPTIONS: { value: UpdateType; title: string; hint: string }[] = [
-  {
-    value: 'MINOR',
-    title: '작은 수정',
-    hint: '같은 계열 안에서 번호가 올라갑니다. 예: v1 → v1.1',
-  },
-  {
-    value: 'MAJOR',
-    title: '큰 수정',
-    hint: '새 큰 번호가 시작됩니다. 예: v1.2 → v2',
-  },
-];
+/**
+ * Every new version is registered as MAJOR, so the number always goes up to the
+ * next whole number (v1, v2, v3). There is no small-update choice on screen.
+ */
+const UPDATE_TYPE: UpdateType = 'MAJOR';
 
 const SUMMARY_ITEMS: { key: keyof Comparison['summary']; label: string }[] = [
   { key: 'nodesAdded', label: '노드 추가' },
@@ -54,7 +47,7 @@ const SUMMARY_ITEMS: { key: keyof Comparison['summary']; label: string }[] = [
 
 /**
  * Compare a modified file with the newest version, then register it as the next
- * version. The server decides the version number; this screen only picks MINOR/MAJOR.
+ * version. The server decides the version number; it goes up by one (v2 → v3).
  */
 export function VersionRegisterPanel({
   workflowId,
@@ -75,16 +68,13 @@ export function VersionRegisterPanel({
   const [inputKey, setInputKey] = useState(0);
   const [baseVersionId, setBaseVersionId] = useState(latest?.versionId ?? '');
   const [comparison, setComparison] = useState<Comparison | null>(null);
-  const [updateType, setUpdateType] = useState<UpdateType>('MINOR');
   const [busy, setBusyState] = useState<'compare' | 'register' | null>(null);
   const [error, setError] = useState<PanelError | null>(null);
-  // One key per (comparison, update type), kept for the whole comparison: retrying
-  // the same registration must not create a duplicate version, even after trying
-  // the other type in between (MINOR → MAJOR → MINOR reuses the MINOR key).
-  const registration = useRef<{
-    comparisonId: string;
-    keys: Partial<Record<UpdateType, string>>;
-  } | null>(null);
+  // One key per comparison, kept until it is registered: retrying the same
+  // registration must not create a duplicate version.
+  const registration = useRef<{ comparisonId: string; key: string } | null>(
+    null,
+  );
   // The newest version is unknown after a conflict without version info, so the
   // default compare is blocked until the page is reloaded.
   const [baseStale, setBaseStale] = useState(false);
@@ -94,16 +84,11 @@ export function VersionRegisterPanel({
     onBusyChange(next !== null);
   }
 
-  function keyFor(comparisonId: string, type: UpdateType): string {
+  function keyFor(comparisonId: string): string {
     if (registration.current?.comparisonId !== comparisonId) {
-      registration.current = { comparisonId, keys: {} };
+      registration.current = { comparisonId, key: crypto.randomUUID() };
     }
-    const { keys } = registration.current;
-    const existing = keys[type];
-    if (existing) return existing;
-    const key = crypto.randomUUID();
-    keys[type] = key;
-    return key;
+    return registration.current.key;
   }
 
   function chooseFile(event: ChangeEvent<HTMLInputElement>) {
@@ -140,8 +125,8 @@ export function VersionRegisterPanel({
       const result = await registerVersion({
         workflowId,
         comparisonId: comparison.comparisonId,
-        updateType,
-        idempotencyKey: keyFor(comparison.comparisonId, updateType),
+        updateType: UPDATE_TYPE,
+        idempotencyKey: keyFor(comparison.comparisonId),
       });
       setComparison(null);
       setFile(null);
@@ -154,8 +139,8 @@ export function VersionRegisterPanel({
         registerError instanceof ApiError &&
         registerError.code === 'IDEMPOTENCY_KEY_REUSED'
       ) {
-        // Retry this choice with a fresh key.
-        if (registration.current) delete registration.current.keys[updateType];
+        // Retry with a fresh key.
+        registration.current = null;
       }
       const next = toPanelError(registerError);
       if (next.kind !== 'message') setComparison(null);
@@ -187,8 +172,8 @@ export function VersionRegisterPanel({
     <Card aria-labelledby="register-heading">
       <h2 id="register-heading">새 버전 등록</h2>
       <p className="muted">
-        수정한 JSON을 최신 버전({latest.versionLabel})과 비교한 뒤, 작은
-        수정이나 큰 수정으로 등록합니다. 번호는 서버가 매기며, 이전 버전은
+        수정한 JSON을 최신 버전({latest.versionLabel})과 비교한 뒤 새 버전으로
+        등록합니다. 등록하면 번호가 하나 올라가고(예: v2 → v3), 이전 버전은
         그대로 남습니다.
       </p>
 
@@ -301,24 +286,6 @@ export function VersionRegisterPanel({
             있습니다. 값이 민감할 수 있는 항목은 변경 사실만 표시합니다.
           </p>
 
-          <fieldset className="update-type" disabled={!idle}>
-            <legend>수정 종류</legend>
-            {UPDATE_OPTIONS.map((option) => (
-              <label key={option.value}>
-                <input
-                  type="radio"
-                  name="update-type"
-                  value={option.value}
-                  checked={updateType === option.value}
-                  onChange={() => setUpdateType(option.value)}
-                />
-                <span>
-                  <strong>{option.title}</strong>
-                  <span className="muted">{option.hint}</span>
-                </span>
-              </label>
-            ))}
-          </fieldset>
           <Button disabled={!idle} onClick={() => void register()}>
             <Icon name="upload" size={16} />
             {busy === 'register' ? '등록하는 중…' : '새 버전으로 등록'}
