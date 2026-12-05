@@ -25,9 +25,18 @@ function SummaryBody({
       ? `검사 범위 안내 ${report.counts.scopeNotes}건`
       : null,
   ].filter((part): part is string => part !== null);
+  // Opening the summary must never show an empty area.
+  const nothingToShow =
+    shown.length === 0 && remaining === 0 && otherCounts.length === 0;
 
   return (
     <div className="scan-summary">
+      {nothingToShow && (
+        <p className="muted">
+          표시할 위험 후보가 없습니다. 분석하지 못한 곳과 사용 전 확인 등 자세한
+          내용은 상세 보고서에서 확인하세요.
+        </p>
+      )}
       {shown.length > 0 && (
         <ul className="scan-summary-list">
           {shown.map((card) => (
