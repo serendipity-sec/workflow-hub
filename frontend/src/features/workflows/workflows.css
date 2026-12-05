@@ -117,12 +117,16 @@
   font-weight: 600;
   /* Break between words only: "다운로드 / 허용", not "다운로 / 드 허용". */
   word-break: keep-all;
+  overflow-wrap: normal;
 }
 .version-table tbody {
   border-bottom: 1px solid var(--line);
 }
 .version-table .version-label {
   font-weight: 700;
+  /* A version name stays whole ("v3", never "v" / "3"); the tag may wrap below it. */
+  overflow-wrap: normal;
+  word-break: keep-all;
 }
 .version-table .version-label .tag {
   margin-left: 8px;
@@ -146,8 +150,14 @@
   margin: 0;
   font-size: 0.85rem;
 }
-.hash-short {
+.hash-full {
+  max-width: 26ch;
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.hash-unknown {
   font-size: 0.82rem;
 }
 /* Deleted items stay visible only to be restored; they read as set aside. */
@@ -209,6 +219,8 @@
     padding-bottom: 8px;
   }
 }
+/* Keep this block identical to the @media block above: CSS cannot join a media
+   and a container query into one rule. */
 @container version-card (max-width: 520px) {
   .version-table,
   .version-table tbody,
@@ -260,20 +272,16 @@
     padding-bottom: 8px;
   }
 }
-/* The column header names the switch; each row keeps its name for screen readers.
-   Not in the card layout, where the header is gone and the label shows. */
-@container version-card (min-width: 521px) {
-  @media (min-width: 721px) {
-    .version-table .switch-label {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      margin: -1px;
-      overflow: hidden;
-      clip: rect(0 0 0 0);
-      white-space: nowrap;
-    }
-  }
+/* The column header (table) or the row label (card) names the switch, so its own
+   text is hidden. Each switch keeps an aria-label that includes the version. */
+.version-table .switch-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 .latest-card .latest-tag {
   justify-self: start;

@@ -3,7 +3,6 @@ import {
   canCopy,
   copyText,
   describeFileIdentity,
-  shortHash,
 } from '../lib/fileIdentityView';
 import '../workflows.css';
 
@@ -107,8 +106,8 @@ export function FileIdentity({
 
 /**
  * Copies the full SHA-256 of one version, for a table row that has no room for
- * the value. Without a clipboard (e.g. plain http) it shows the short hash and
- * keeps the full value in the tooltip. Nothing is shown when the hash is unknown.
+ * the value. Without a clipboard (e.g. plain http) the full value is shown to
+ * select by hand, as in FileIdentity, so the file can still be checked.
  */
 export function HashCopyButton({
   name,
@@ -118,13 +117,18 @@ export function HashCopyButton({
   sha256: string | null;
 }) {
   const { copy, clipboard, copyHash } = useHashCopy();
-  if (!sha256) return null;
-  if (!canCopy(clipboard)) {
+  if (!sha256) {
     return (
-      <code className="hash-short" title={sha256}>
-        {shortHash(sha256)}
-      </code>
+      <span
+        className="muted hash-unknown"
+        title="파일 해시가 기록되기 전에 등록된 버전입니다."
+      >
+        해시 미확인
+      </span>
     );
+  }
+  if (!canCopy(clipboard)) {
+    return <code className="hash-full">{sha256}</code>;
   }
   return (
     <>

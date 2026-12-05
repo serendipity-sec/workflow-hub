@@ -211,7 +211,8 @@ export function VersionList({
       <p className="muted">
         각 버전은 등록 당시의 원본 그대로 내려받을 수 있습니다. 버전별 "SHA-256
         복사"로 복사한 값과 내려받은 파일의 SHA-256을 비교하면 같은 파일인지
-        확인할 수 있습니다. 삭제한 버전은 복구 기한까지 되살릴 수 있습니다.
+        확인할 수 있습니다(해시가 기록되기 전에 등록된 버전은 제외). 삭제한
+        버전은 복구 기한까지 되살릴 수 있습니다.
       </p>
       <VersionRows
         key={`${includeDeleted}-${reloadKey}-${reloadSignal}`}
