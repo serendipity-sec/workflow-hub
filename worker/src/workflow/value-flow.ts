@@ -588,6 +588,28 @@ function join(
     guards: limited ? [] : commonGuards,
     paths: paths.slice(0, valueFlowLimits.alternatives),
     fullObject: values.some((value) => value.fullObject),
+    ...(values.some((value) => value.fullObject) &&
+    !values.some((value) => transferExtentOf(value).kind === "whole_origin") &&
+    values.some((value) => transferExtentOf(value).kind === "aggregate")
+      ? {
+          transferExtent: {
+            kind: "aggregate",
+            originRefs: unique(
+              origins
+                .slice(0, valueFlowLimits.alternatives)
+                .map((origin) => origin.nodeKey),
+            ),
+            serialized: values.some((value) =>
+              value.transforms.some((t) => t.kind === "serialization"),
+            ),
+            completeness:
+              diagnostics.length ||
+              values.some((value) => value.status !== "resolved")
+                ? "partial"
+                : "known",
+          },
+        }
+      : {}),
     // Joining mapped alternatives does not preserve a field map. Their
     // origins describe the mapped values, not an object on which new path
     // components can be appended. Keep that structural uncertainty explicit.
@@ -1249,6 +1271,9 @@ class ValueFlowAnalyzer implements ValueFlow {
       "code_branch_field_optional",
       "code_array_spread_shape_unverified",
       "collection_cardinality_unverified",
+      "service_response_shape_unverified",
+      "trigger_payload_schema_unverified",
+      "trigger_runtime_data_unverified",
     ].includes(code)
       ? result
       : unknownProjection(result);
@@ -1624,10 +1649,29 @@ class ValueFlowAnalyzer implements ValueFlow {
         constant = values.map((value) => value.constant).join("");
       else constantOverflow = true;
     }
+    const preserveAggregate =
+      kind === "serialization" &&
+      merged.fullObject &&
+      !values.some(
+        (value) => transferExtentOf(value).kind === "whole_origin",
+      ) &&
+      values.some((value) => transferExtentOf(value).kind === "aggregate");
     const result: AbstractValue = {
       ...merged,
       constant,
       fullObject: kind === "serialization" && merged.fullObject,
+      ...(preserveAggregate
+        ? {
+            transferExtent: {
+              kind: "aggregate",
+              originRefs: unique(
+                merged.origins.map((origin) => origin.nodeKey),
+              ),
+              serialized: true,
+              completeness: merged.status === "resolved" ? "known" : "partial",
+            },
+          }
+        : {}),
       contentComplete:
         kind === "serialization" &&
         values.every(
@@ -2464,17 +2508,34 @@ class ValueFlowAnalyzer implements ValueFlow {
         // existing secret, personal, public or unknown possibilities.
         fields[pointer([name])] = withFieldHint(value, name);
       }
+      const children = Object.values(fields);
       const result = join(
-        Object.values(fields),
+        children,
         nodeKey,
         ast.properties.length > valueFlowLimits.fields
           ? "flow_field_limit"
           : undefined,
       );
+      const hasWholeOriginChild = children.some(
+        (child) => transferExtentOf(child).kind === "whole_origin",
+      );
       return {
         ...result,
         constant: undefined,
         fullObject: true,
+        ...(hasWholeOriginChild
+          ? {}
+          : {
+              transferExtent: {
+                kind: "aggregate",
+                originRefs: unique(
+                  result.origins.map((origin) => origin.nodeKey),
+                ),
+                serialized: false,
+                completeness:
+                  result.status === "resolved" ? "known" : "partial",
+              },
+            }),
         fields,
         fieldsComplete: ast.properties.length <= valueFlowLimits.fields,
         valueId: hash(
@@ -2494,16 +2555,34 @@ class ValueFlowAnalyzer implements ValueFlow {
               : this.literal(nodeKey, null),
           ]),
       );
+      const children = Object.values(fields);
+      const arrayResult = join(
+        children,
+        nodeKey,
+        ast.elements.length > valueFlowLimits.fields
+          ? "flow_field_limit"
+          : undefined,
+      );
+      const hasWholeOriginChild = children.some(
+        (child) => transferExtentOf(child).kind === "whole_origin",
+      );
       return {
-        ...join(
-          Object.values(fields),
-          nodeKey,
-          ast.elements.length > valueFlowLimits.fields
-            ? "flow_field_limit"
-            : undefined,
-        ),
+        ...arrayResult,
         constant: undefined,
         fullObject: true,
+        ...(hasWholeOriginChild
+          ? {}
+          : {
+              transferExtent: {
+                kind: "aggregate",
+                originRefs: unique(
+                  arrayResult.origins.map((origin) => origin.nodeKey),
+                ),
+                serialized: false,
+                completeness:
+                  arrayResult.status === "resolved" ? "known" : "partial",
+              },
+            }),
         fields,
         fieldsComplete: ast.elements.length <= valueFlowLimits.fields,
       };

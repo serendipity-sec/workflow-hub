@@ -477,7 +477,8 @@ export function analyzeCodeLogs(
       pending.push(...deferredChildren(value));
     }
     if (!pending.length && !force) return inputs;
-    if (pending.length) {
+    const exceeded = pending.length > 0;
+    if (exceeded) {
       note("code_log_deferred_candidate_limit");
       note("code_log_candidate_metadata_widened");
     }
@@ -518,7 +519,12 @@ export function analyzeCodeLogs(
     if (frontier.length)
       for (const fact of candidateData(frontier)) facts.add(metadata(fact));
     const scalar = {
-      data: host.unknown("code_log_deferred_candidate_limit", [...facts]),
+      data: host.unknown(
+        exceeded
+          ? "code_log_deferred_candidate_limit"
+          : "code_log_deferred_candidate_summary",
+        [...facts],
+      ),
     };
     const references = [...allocations].map(([id, data]) => ({
       data,
@@ -1168,7 +1174,10 @@ export function analyzeCodeLogs(
     const memo = new Map<Value, Value>();
     let work = 0;
     let overflow: Value | undefined;
-    const summarize = (inputs: Value[]): Value => ({
+    const summarize = (
+      inputs: Value[],
+      code: "code_log_heap_refresh_limit" | "code_log_heap_candidate_summary",
+    ): Value => ({
       unresolvedCallable: true,
       definedness: inputs.length === 1 ? definedness(inputs[0]!) : "unknown",
       truthiness: inputs.length === 1 ? truthiness(inputs[0]!) : undefined,
@@ -1191,7 +1200,7 @@ export function analyzeCodeLogs(
         (candidate) => currentRoot(candidate, env),
       ),
       data: host.unknown(
-        "code_log_heap_refresh_limit",
+        code,
         candidateData(inputs, (candidate) => currentRoot(candidate, env)),
       ),
     });
@@ -1206,14 +1215,17 @@ export function analyzeCodeLogs(
         // the bounded candidate walker visits them. Unrelated historical facts
         // must not revive a credential overwritten in the current heap. The
         // candidate walk itself widens to observed facts only at its own cap.
-        overflow ??= summarize([value]);
+        overflow ??= summarize([value], "code_log_heap_refresh_limit");
         memo.set(input, overflow);
         return overflow;
       }
       const current = currentRoot(input, env);
       if (current.candidateInputs) {
         onIncomplete?.();
-        const summary = summarize(current.candidateInputs);
+        const summary = summarize(
+          current.candidateInputs,
+          "code_log_heap_candidate_summary",
+        );
         summary.definedness = definedness(current);
         summary.truthiness = truthiness(current);
         memo.set(input, summary);

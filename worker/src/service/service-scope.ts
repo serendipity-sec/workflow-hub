@@ -6,8 +6,9 @@ export type ServiceDiagnosticDisposition =
 /** Fixed product scope, not an uploaded allowlist or a security verdict. */
 export function serviceDiagnosticDisposition(
   code: string,
+  options?: { extended?: boolean },
 ): ServiceDiagnosticDisposition {
-  const cause = classifyCoverageCause(code);
+  const cause = classifyCoverageCause(code, options);
   if (cause.kind === "environment_evidence") return "environmentChecks";
   if (
     cause.scopeOnly ||

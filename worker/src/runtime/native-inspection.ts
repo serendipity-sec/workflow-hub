@@ -202,6 +202,7 @@ export const nativeModeResultSchema = z
                 reasonCode: z.enum([
                   "recognizer_candidate",
                   "reviewed_product_setup_context",
+                  "reviewed_js_locale_argument",
                 ]),
                 spanScope: z.enum(["exact", "field"]),
                 offsetEncoding: z.literal("unicode_code_points"),
@@ -776,10 +777,14 @@ export function analyzeNativeInspection(
         continue;
       }
       if (item.analysis?.disposition === "technical_context") {
-        if (
-          classifyFieldRole(context, field).role !== "instruction_prose" ||
-          item.analysis.reasonCode !== "reviewed_product_setup_context"
-        ) {
+        const role = classifyFieldRole(context, field).role;
+        const validSetupContext =
+          role === "instruction_prose" &&
+          item.analysis.reasonCode === "reviewed_product_setup_context";
+        const validLocaleContext =
+          role === "program_literal" &&
+          item.analysis.reasonCode === "reviewed_js_locale_argument";
+        if (!validSetupContext && !validLocaleContext) {
           addDiagnostic(target, "native_invalid_report", field.index);
         } else {
           addDiagnostic(target, "nlp_technical_entity_filtered", field.index);
