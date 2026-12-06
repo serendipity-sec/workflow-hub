@@ -17,7 +17,13 @@ export type MarkdownBlock =
   | { type: 'heading'; level: 1 | 2 | 3 | 4; children: MarkdownInline[] }
   | { type: 'paragraph'; children: MarkdownInline[] }
   | { type: 'code'; language: string; value: string }
-  | { type: 'list'; ordered: boolean; items: MarkdownInline[][] }
+  | {
+      type: 'list';
+      ordered: boolean;
+      /** Starting item number when an ordered list does not begin at 1. */
+      start?: number;
+      items: MarkdownInline[][];
+    }
   | { type: 'blockquote'; children: MarkdownInline[] }
   | { type: 'hr' };
 
@@ -67,6 +73,23 @@ function pushText(nodes: MarkdownInline[], text: string) {
   }
 }
 
+function collectClosedCodeSpans(source: string): Array<[number, number]> {
+  const spans: Array<[number, number]> = [];
+  if (!source.includes('`')) return spans;
+  let pos = source.indexOf('`');
+  while (pos !== -1) {
+    const close = source.indexOf('`', pos + 1);
+    if (close === -1) break;
+    if (close > pos + 1) {
+      spans.push([pos, close]);
+      pos = source.indexOf('`', close + 1);
+    } else {
+      pos = source.indexOf('`', pos + 1);
+    }
+  }
+  return spans;
+}
+
 /** Parses inline code, bold, italic, and safe http(s) links in linear time. */
 export function parseInline(source: string, depth = 0): MarkdownInline[] {
   const nodes: MarkdownInline[] = [];
@@ -74,6 +97,9 @@ export function parseInline(source: string, depth = 0): MarkdownInline[] {
 
   // Monotonically advancing delimiter cursors prevent quadratic rescanning on
   // adversarial inputs such as repeated unclosed `[` or `*` sequences.
+  const codeSpans = collectClosedCodeSpans(source);
+  const boldSpanCursor = { index: 0 };
+  const starSpanCursor = { index: 0 };
   let nextBacktick = 0;
   let nextOpenBracket = 0;
   let nextCloseBracket = 0;
@@ -84,6 +110,29 @@ export function parseInline(source: string, depth = 0): MarkdownInline[] {
 
   const advance = (cached: number, token: string, from: number): number =>
     cached === -1 || cached >= from ? cached : source.indexOf(token, from);
+
+  const advanceOutsideCode = (
+    cached: number,
+    token: string,
+    from: number,
+    cursor: { index: number },
+  ): number => {
+    let pos = advance(cached, token, from);
+    while (pos !== -1 && cursor.index < codeSpans.length) {
+      const [start, end] = codeSpans[cursor.index];
+      if (end < pos) {
+        cursor.index += 1;
+        continue;
+      }
+      if (start < pos && pos < end) {
+        pos = source.indexOf(token, end + 1);
+        cursor.index += 1;
+        continue;
+      }
+      break;
+    }
+    return pos;
+  };
 
   while (i < source.length) {
     // 1. Inline code: `...`
@@ -132,9 +181,9 @@ export function parseInline(source: string, depth = 0): MarkdownInline[] {
       }
     }
 
-    // 3. Bold: **...**
+    // 3. Bold: **...** (skips delimiters inside closed inline code spans)
     if (depth < 4 && source.startsWith('**', i)) {
-      nextBold = advance(nextBold, '**', i + 2);
+      nextBold = advanceOutsideCode(nextBold, '**', i + 2, boldSpanCursor);
       if (nextBold > i + 2) {
         nodes.push({
           type: 'strong',
@@ -145,9 +194,9 @@ export function parseInline(source: string, depth = 0): MarkdownInline[] {
       }
     }
 
-    // 4. Italic: *...*
+    // 4. Italic: *...* (skips delimiters inside closed inline code spans)
     if (depth < 4 && source[i] === '*' && !source.startsWith('**', i)) {
-      nextStar = advance(nextStar, '*', i + 1);
+      nextStar = advanceOutsideCode(nextStar, '*', i + 1, starSpanCursor);
       if (nextStar > i + 1) {
         nodes.push({
           type: 'em',
@@ -167,7 +216,7 @@ export function parseInline(source: string, depth = 0): MarkdownInline[] {
 
 const HEADING_RE = /^(#{1,6})\s+(.+)$/;
 const UNORDERED_RE = /^[-*+]\s+(.+)$/;
-const ORDERED_RE = /^\d+\.\s+(.+)$/;
+const ORDERED_RE = /^(\d+)\.\s+(.+)$/;
 const HR_RE = /^(?:-{3,}|\*{3,}|_{3,})$/;
 const FENCE_RE = /^```([A-Za-z0-9_+-]*)\s*$/;
 const FENCE_CLOSE_RE = /^`{3,}\s*$/;
@@ -259,15 +308,23 @@ export function parseMarkdown(source: string): MarkdownBlock[] {
     }
 
     // Ordered list
-    if (ORDERED_RE.test(trimmed)) {
+    const firstOrdered = ORDERED_RE.exec(trimmed);
+    if (firstOrdered) {
+      const startNum = Number(firstOrdered[1]);
+      const start =
+        Number.isSafeInteger(startNum) && startNum !== 1 ? startNum : undefined;
       const items: MarkdownInline[][] = [];
       while (i < lines.length) {
         const match = ORDERED_RE.exec(lines[i].trim());
         if (!match) break;
-        items.push(parseInline(match[1]));
+        items.push(parseInline(match[2]));
         i += 1;
       }
-      blocks.push({ type: 'list', ordered: true, items });
+      blocks.push(
+        start !== undefined
+          ? { type: 'list', ordered: true, start, items }
+          : { type: 'list', ordered: true, items },
+      );
       continue;
     }
 

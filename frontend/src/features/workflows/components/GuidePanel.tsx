@@ -1,18 +1,12 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { ApiError } from '../../../shared/api/client';
 import { useRequest } from '../../../shared/api/useRequest';
 import { formatDateTime } from '../../../shared/format';
 import { Button } from '../../../shared/ui/Button';
 import { Tag } from '../../../shared/ui/Tag';
 import { scanApi } from '../../security/api/scanApi';
-import {
-  generateVersionGuide,
-  getVersionGuide,
-  saveVersionGuide,
-} from '../api/guideApi';
-import type { VersionGuide, VersionMetadata } from '../api/types';
-import { isStaleError } from '../lib/deletion';
+import { getVersionGuide } from '../api/guideApi';
+import type { VersionMetadata } from '../api/types';
 import { canRetryLoad } from '../lib/errorMessages';
 import {
   GUIDE_CONSENT_ITEMS,
@@ -20,17 +14,20 @@ import {
   guideGenerationBlockReason,
   guideProvenanceTags,
   guidePublicWarning,
-  validateGuideContent,
 } from '../lib/guide';
+import {
+  executeGuideCopy,
+  executeGuideGenerate,
+  executeGuideSave,
+  initialGuidePanelState,
+} from './guidePanelActions';
+import type { GuideFocusTarget, GuidePanelState } from './guidePanelActions';
 import { SafeMarkdown } from './SafeMarkdown';
 import '../workflows.css';
 
-type Mode = 'view' | 'consent' | 'edit';
-type EditorTab = 'write' | 'preview';
-
 /**
  * Owner panel for generating (once per version via AI after consent), copying
- * from an earlier version, and editing a version's Markdown application guide.
+ * from another version, and editing a version's Markdown application guide.
  */
 export function GuidePanel({
   workflowId,
@@ -49,7 +46,7 @@ export function GuidePanel({
   disabled: boolean;
   onBusyChange: (busy: boolean) => void;
   onSaved: (notice: string) => Promise<void>;
-  onStale: () => Promise<void>;
+  onStale: (error: unknown) => Promise<void>;
   onClose: () => void;
 }) {
   const fetchScan = useCallback(
@@ -63,21 +60,13 @@ export function GuidePanel({
   const scanReq = useRequest(fetchScan);
   const guideReq = useRequest(fetchGuide);
 
-  const [savedGuide, setSavedGuide] = useState<VersionGuide | null | undefined>(
-    undefined,
-  );
-  const [mode, setMode] = useState<Mode>('view');
-  const [editorTab, setEditorTab] = useState<EditorTab>('write');
-  const [consentChecked, setConsentChecked] = useState(false);
-  const [draft, setDraft] = useState('');
+  const [flow, setFlow] = useState<GuidePanelState>(initialGuidePanelState);
   const [copySourceId, setCopySourceId] = useState(
     otherVersions[0]?.versionId ?? '',
   );
   const [busyAction, setBusyAction] = useState<
     'generate' | 'save' | 'copy' | null
   >(null);
-  const [actionError, setActionError] = useState('');
-  const [statusNotice, setStatusNotice] = useState('');
   const errorId = useId();
   const blockReasonId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -108,6 +97,16 @@ export function GuidePanel({
     ? copySourceId
     : (otherVersions[0]?.versionId ?? '');
 
+  const {
+    mode,
+    editorTab,
+    consentChecked,
+    draft,
+    savedGuide,
+    actionError,
+    statusNotice,
+  } = flow;
+
   const guide =
     savedGuide !== undefined
       ? savedGuide
@@ -125,6 +124,17 @@ export function GuidePanel({
     },
   );
 
+  function updateFlow(updater: (current: GuidePanelState) => GuidePanelState) {
+    if (!mountedRef.current) return;
+    setFlow(updater);
+  }
+
+  function applyFocus(target: GuideFocusTarget) {
+    if (!mountedRef.current) return;
+    if (target === 'textarea') textareaRef.current?.focus();
+    else if (target === 'panel') panelRef.current?.focus();
+  }
+
   function setBusy(next: 'generate' | 'save' | 'copy' | null) {
     if (!mountedRef.current) return;
     busyRef.current = next;
@@ -133,18 +143,24 @@ export function GuidePanel({
   }
 
   function openConsent() {
-    setActionError('');
-    setStatusNotice('');
-    setConsentChecked(false);
-    setMode('consent');
+    updateFlow((current) => ({
+      ...current,
+      actionError: '',
+      statusNotice: '',
+      consentChecked: false,
+      mode: 'consent',
+    }));
   }
 
   function openEditor(initialContent: string) {
-    setActionError('');
-    setStatusNotice('');
-    setDraft(initialContent);
-    setEditorTab('write');
-    setMode('edit');
+    updateFlow((current) => ({
+      ...current,
+      actionError: '',
+      statusNotice: '',
+      draft: initialContent,
+      editorTab: 'write',
+      mode: 'edit',
+    }));
   }
 
   async function handleGenerate() {
@@ -157,35 +173,17 @@ export function GuidePanel({
       return;
     }
     setBusy('generate');
-    setActionError('');
-    setStatusNotice('');
     try {
-      const created = await generateVersionGuide(workflowId, version.versionId);
-      if (!mountedRef.current) return;
-      setSavedGuide(created);
-      setDraft(created.contentMarkdown);
-      setEditorTab('write');
-      setMode('edit');
-      setStatusNotice(
-        'AI 적용 안내를 생성했습니다. 내용을 검토·수정한 뒤 저장해 주세요.',
-      );
-    } catch (error) {
-      if (!mountedRef.current) return;
-      if (isStaleError(error)) {
-        await onStale();
-        return;
-      }
-      setActionError(describeGuideError(error));
-      if (
-        error instanceof ApiError &&
-        error.code === 'GUIDE_ALREADY_GENERATED'
-      ) {
-        setSavedGuide(undefined);
-        await guideReq.refresh();
-        if (!mountedRef.current) return;
-        setMode('view');
-      }
-      panelRef.current?.focus();
+      const result = await executeGuideGenerate({
+        state: flow,
+        blockReason,
+        workflowId,
+        version,
+        updateState: updateFlow,
+        refreshGuide: guideReq.refresh,
+        onStale,
+      });
+      applyFocus(result.focusTarget);
     } finally {
       setBusy(null);
     }
@@ -194,26 +192,13 @@ export function GuidePanel({
   async function handleCopyFromVersion() {
     if (busyRef.current !== null || disabled || !selectedCopySourceId) return;
     setBusy('copy');
-    setActionError('');
-    setStatusNotice('');
     try {
-      const source = await getVersionGuide(workflowId, selectedCopySourceId);
-      if (!mountedRef.current) return;
-      if (!source) {
-        setActionError('선택한 버전에 저장된 적용 안내가 없습니다.');
-        panelRef.current?.focus();
-        return;
-      }
-      setDraft(source.contentMarkdown);
-      setEditorTab('write');
-      setMode('edit');
-      setStatusNotice(
-        '선택한 버전의 적용 안내를 불러왔습니다. 필요한 부분을 수정한 뒤 저장해 주세요.',
-      );
-    } catch (error) {
-      if (!mountedRef.current) return;
-      setActionError(describeGuideError(error));
-      panelRef.current?.focus();
+      const result = await executeGuideCopy({
+        workflowId,
+        sourceVersionId: selectedCopySourceId,
+        updateState: updateFlow,
+      });
+      applyFocus(result.focusTarget);
     } finally {
       setBusy(null);
     }
@@ -222,38 +207,17 @@ export function GuidePanel({
   async function handleSave(event: FormEvent) {
     event.preventDefault();
     if (busyRef.current !== null || disabled) return;
-    const validationError = validateGuideContent(draft);
-    if (validationError) {
-      setActionError(validationError);
-      if (editorTab === 'write') {
-        textareaRef.current?.focus();
-      } else {
-        setEditorTab('write');
-        panelRef.current?.focus();
-      }
-      return;
-    }
     setBusy('save');
-    setActionError('');
-    setStatusNotice('');
     try {
-      const updated = await saveVersionGuide(
+      const result = await executeGuideSave({
+        state: flow,
         workflowId,
-        version.versionId,
-        draft,
-      );
-      if (!mountedRef.current) return;
-      setSavedGuide(updated);
-      setMode('view');
-      await onSaved(`${version.versionLabel}의 적용 안내를 저장했습니다.`);
-    } catch (error) {
-      if (!mountedRef.current) return;
-      if (isStaleError(error)) {
-        await onStale();
-        return;
-      }
-      setActionError(describeGuideError(error));
-      panelRef.current?.focus();
+        version,
+        updateState: updateFlow,
+        onSaved,
+        onStale,
+      });
+      applyFocus(result.focusTarget);
     } finally {
       setBusy(null);
     }
@@ -398,7 +362,12 @@ export function GuidePanel({
                   type="checkbox"
                   checked={consentChecked}
                   disabled={locked}
-                  onChange={(event) => setConsentChecked(event.target.checked)}
+                  onChange={(event) =>
+                    updateFlow((current) => ({
+                      ...current,
+                      consentChecked: event.target.checked,
+                    }))
+                  }
                 />
                 외부 AI 전송, AI 안내의 오류 가능성, 검사 결과 우선 원칙을 모두
                 확인했으며 적용 안내 생성에 동의합니다.
@@ -417,11 +386,14 @@ export function GuidePanel({
                   variant="ghost"
                   size="sm"
                   disabled={locked}
-                  onClick={() => {
-                    setActionError('');
-                    setStatusNotice('');
-                    setMode('view');
-                  }}
+                  onClick={() =>
+                    updateFlow((current) => ({
+                      ...current,
+                      actionError: '',
+                      statusNotice: '',
+                      mode: 'view',
+                    }))
+                  }
                 >
                   취소
                 </Button>
@@ -475,7 +447,12 @@ export function GuidePanel({
                   size="sm"
                   aria-pressed={editorTab === 'write'}
                   disabled={locked}
-                  onClick={() => setEditorTab('write')}
+                  onClick={() =>
+                    updateFlow((current) => ({
+                      ...current,
+                      editorTab: 'write',
+                    }))
+                  }
                 >
                   마크다운 작성
                 </Button>
@@ -485,7 +462,12 @@ export function GuidePanel({
                   size="sm"
                   aria-pressed={editorTab === 'preview'}
                   disabled={locked}
-                  onClick={() => setEditorTab('preview')}
+                  onClick={() =>
+                    updateFlow((current) => ({
+                      ...current,
+                      editorTab: 'preview',
+                    }))
+                  }
                 >
                   미리보기
                 </Button>
@@ -501,7 +483,12 @@ export function GuidePanel({
                     disabled={locked}
                     aria-invalid={Boolean(actionError)}
                     aria-describedby={actionError ? errorId : undefined}
-                    onChange={(event) => setDraft(event.target.value)}
+                    onChange={(event) =>
+                      updateFlow((current) => ({
+                        ...current,
+                        draft: event.target.value,
+                      }))
+                    }
                     placeholder="# 로컬 n8n / n8n Cloud 적용 안내"
                   />
                   <span className="field-hint">
@@ -530,11 +517,14 @@ export function GuidePanel({
                   variant="ghost"
                   size="sm"
                   disabled={locked}
-                  onClick={() => {
-                    setActionError('');
-                    setStatusNotice('');
-                    setMode('view');
-                  }}
+                  onClick={() =>
+                    updateFlow((current) => ({
+                      ...current,
+                      actionError: '',
+                      statusNotice: '',
+                      mode: 'view',
+                    }))
+                  }
                 >
                   취소
                 </Button>

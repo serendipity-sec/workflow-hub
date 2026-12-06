@@ -144,6 +144,29 @@ describe('parseMarkdown and SafeMarkdown sanitization', () => {
     expect(elapsedMs).toBeLessThan(500);
   });
 
+  it('skips delimiters inside closed inline code spans when closing emphasis', () => {
+    const md = '*패턴 `a*b` 확인* 및 **굵게 `x**y` 끝**';
+    const html = renderToStaticMarkup(
+      createElement(SafeMarkdown, { content: md }),
+    );
+    expect(html).toContain('<em>패턴 <code>a*b</code> 확인</em>');
+    expect(html).toContain('<strong>굵게 <code>x**y</code> 끝</strong>');
+  });
+
+  it('preserves ordered list starting numbers while omitting start on 1-based lists', () => {
+    const oneBased = renderToStaticMarkup(
+      createElement(SafeMarkdown, { content: '1. 첫째\n2. 둘째' }),
+    );
+    expect(oneBased).toContain('<ol><li>첫째</li><li>둘째</li></ol>');
+
+    const customStart = renderToStaticMarkup(
+      createElement(SafeMarkdown, { content: '3. 가져오기\n4. 실행하기' }),
+    );
+    expect(customStart).toContain(
+      '<ol start="3"><li>가져오기</li><li>실행하기</li></ol>',
+    );
+  });
+
   it('keeps unclosed markers as literal text', () => {
     expect(parseInline('**미닫힘 `코드 [링크](javascript:x)')).toEqual([
       { type: 'text', value: '**미닫힘 `코드 링크' },

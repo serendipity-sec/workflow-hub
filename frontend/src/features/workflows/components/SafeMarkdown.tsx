@@ -65,7 +65,9 @@ function renderBlock(block: MarkdownBlock, index: number): ReactNode {
         </li>
       ));
       return block.ordered ? (
-        <ol key={key}>{items}</ol>
+        <ol key={key} start={block.start}>
+          {items}
+        </ol>
       ) : (
         <ul key={key}>{items}</ul>
       );

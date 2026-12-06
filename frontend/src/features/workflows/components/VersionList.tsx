@@ -54,7 +54,8 @@ type Action =
   | 'restore'
   | 'publish'
   | 'withdraw'
-  | 'guide';
+  | 'guide'
+  | 'guide-stale';
 type Busy = { versionId: string; action: Action; target?: boolean };
 
 /**
@@ -80,7 +81,7 @@ type Actions = {
   withdraw: (version: VersionMetadata) => void;
   setGuideBusy: (version: VersionMetadata, busy: boolean) => void;
   guideSaved: (notice: string) => Promise<void>;
-  guideStale: () => Promise<void>;
+  guideStale: (version: VersionMetadata, error: unknown) => Promise<void>;
 };
 
 /**
@@ -263,9 +264,23 @@ export function VersionList({
       }
     },
     guideSaved: (notice) => onChanged(notice),
-    guideStale: async () => {
+    guideStale: async (version, error) => {
+      // Hold a dedicated stale-refresh lock before `reload()` unmounts
+      // `GuidePanel`, so its unmount cleanup cannot release `versionBusy`
+      // while `onStale()` is still refreshing the page.
+      updateBusy({ versionId: version.versionId, action: 'guide-stale' });
+      setActionError(describeWorkflowError(error));
       reload();
-      await onStale();
+      try {
+        await onStale();
+      } finally {
+        if (
+          busyRef.current?.versionId === version.versionId &&
+          busyRef.current.action === 'guide-stale'
+        ) {
+          updateBusy(null);
+        }
+      }
     },
   };
 
@@ -651,7 +666,9 @@ function VersionRows({
                                 actions.setGuideBusy(version, active)
                               }
                               onSaved={(notice) => actions.guideSaved(notice)}
-                              onStale={() => actions.guideStale()}
+                              onStale={(error) =>
+                                actions.guideStale(version, error)
+                              }
                               onClose={() =>
                                 onPanelToggle(version.versionId, 'guide')
                               }
