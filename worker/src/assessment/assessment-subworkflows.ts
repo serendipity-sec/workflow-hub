@@ -1,3 +1,4 @@
+import { parse } from "acorn";
 import { createContext, isObject } from "../workflow/static-context.js";
 import type { Context } from "../workflow/static-context.js";
 import { locationFor } from "../contracts/static-contract.js";
@@ -19,7 +20,10 @@ import {
   type ValueFlow,
 } from "../workflow/value-flow.js";
 import { containsFromAi } from "../workflow/execution-effects.js";
-import { isSelfWorkflowReference } from "../workflow/parameter-template.js";
+import {
+  isSelfWorkflowReference,
+  parameterTemplate,
+} from "../workflow/parameter-template.js";
 import { rebindCall } from "../workflow/item-proofs.js";
 export { isSelfWorkflowReference };
 import type { NormalizedNode } from "../workflow/n8n.js";
@@ -232,6 +236,103 @@ const safeName = (name: string): boolean =>
   name.length > 0 &&
   name.length <= 256 &&
   !["__proto__", "prototype", "constructor"].includes(name);
+
+/** Bounded definition-only dependencies; undefined means any input field. */
+const inputFieldDependencies = (raw: unknown): Set<string> | undefined => {
+  const dependencies = new Set<string>();
+  let remaining = 512;
+  const values: unknown[] = [raw];
+  while (values.length) {
+    const value = values.pop();
+    if (--remaining < 0) return;
+    if (Array.isArray(value)) {
+      values.push(...value.slice(0, 513));
+      if (value.length > 512) return;
+      continue;
+    }
+    if (isObject(value)) {
+      const parts = Object.values(value);
+      if (parts.length > 512) return;
+      values.push(...parts);
+      continue;
+    }
+    if (typeof value !== "string" || !value.startsWith("=")) continue;
+    if (value.length > 8192) return;
+    const template = parameterTemplate(value);
+    if (template.malformed || template.holes.length > 32) return;
+    for (const hole of template.holes) {
+      let program: unknown;
+      try {
+        program = parse(hole.expression.slice(2, -2), {
+          ecmaVersion: "latest",
+        });
+      } catch {
+        return;
+      }
+      if (
+        !isObject(program) ||
+        !Array.isArray(program.body) ||
+        program.body.length !== 1 ||
+        !isObject(program.body[0]) ||
+        program.body[0].type !== "ExpressionStatement"
+      )
+        return;
+      const pending: unknown[] = [program.body[0].expression];
+      while (pending.length) {
+        const part = pending.pop();
+        if (!isObject(part)) continue;
+        if (--remaining < 0) return;
+        if (part.type === "MemberExpression") {
+          let base = part;
+          const names: (string | undefined)[] = [];
+          while (
+            base.type === "MemberExpression" &&
+            isObject(base.property) &&
+            isObject(base.object)
+          ) {
+            if (--remaining < 0) return;
+            names.unshift(
+              base.computed === true
+                ? typeof base.property.value === "string" ||
+                  typeof base.property.value === "number"
+                  ? String(base.property.value)
+                  : undefined
+                : typeof base.property.name === "string"
+                  ? base.property.name
+                  : undefined,
+            );
+            if (base.computed === true) pending.push(base.property);
+            base = base.object;
+          }
+          if (base.type === "Identifier" && base.name === "$json") {
+            if (names[0] === undefined) return;
+            dependencies.add(fieldPointer(names[0]));
+            continue;
+          }
+        }
+        if (
+          part.type === "Identifier" &&
+          ["$json", "$input", "$node", "$"].includes(String(part.name))
+        )
+          return;
+        for (const [name, child] of Object.entries(part)) {
+          if (
+            (part.type === "MemberExpression" &&
+              name === "property" &&
+              part.computed !== true) ||
+            (part.type === "Property" &&
+              name === "key" &&
+              part.computed !== true)
+          )
+            continue;
+          if (Array.isArray(child)) pending.push(...child);
+          else if (isObject(child)) pending.push(child);
+        }
+      }
+    }
+  }
+  return dependencies;
+};
 
 // Compare bounded provenance/shape facts, excluding revision-dependent IDs
 // and transform histories that grow on each symbolic reentry.
@@ -1199,11 +1300,131 @@ export function buildSubworkflowFlows(
                   break;
                 }
               }
-              if (!settled && cell.value)
-                cell.value = incompleteArgumentValue(
-                  cell.value,
-                  "subworkflow_self_reentry_unverified",
+              if (!settled && cell.value) {
+                // Preserve confirmed fields while closing possible named
+                // input dependencies beyond the bounded transfer rounds.
+                const names = new Set<string>();
+                const pending = [cell.value];
+                let visits = 0;
+                while (pending.length && visits++ < 512) {
+                  const value = pending.pop()!;
+                  for (const name of Object.keys(value.fields ?? {}))
+                    if (names.size < 128) names.add(name);
+                  pending.push(...(value.projectionAlternatives ?? []));
+                }
+                const projection = getFlow(input, new Map<string, ValueFlow>());
+                const fields: Record<string, AbstractValue> =
+                  Object.create(null);
+                for (const name of names)
+                  fields[name] = projection.selectValue(key, cell.value, [
+                    name.slice(1).replace(/~1/g, "/").replace(/~0/g, "~"),
+                  ]);
+                const dependencies = new Map(
+                  [...names].map((name) => [name, new Set([name])]),
                 );
+                for (const link of selfLinks) {
+                  const caller = input.context.nodeByKey.get(
+                    link.caller.nodeKey ?? "",
+                  );
+                  if (!caller || !isObject(caller.parameters.workflowInputs))
+                    continue;
+                  const mapper = caller.parameters.workflowInputs;
+                  if (
+                    isWorkflowTool(caller) &&
+                    (!Array.isArray(mapper.schema) || !mapper.schema.length)
+                  )
+                    continue;
+                  if (!isObject(mapper.value)) continue;
+                  const removed = new Set(
+                    Array.isArray(mapper.schema)
+                      ? mapper.schema
+                          .filter(isObject)
+                          .filter(
+                            (entry) =>
+                              entry.removed === true &&
+                              typeof entry.displayName === "string",
+                          )
+                          .map((entry) =>
+                            fieldPointer(String(entry.displayName)),
+                          )
+                      : [],
+                  );
+                  for (const [name, raw] of Object.entries(mapper.value).slice(
+                    0,
+                    128,
+                  )) {
+                    const field = fieldPointer(name);
+                    if (!names.has(field) || removed.has(field)) continue;
+                    for (const dependency of inputFieldDependencies(raw) ??
+                      names)
+                      dependencies.get(field)!.add(dependency);
+                  }
+                }
+                const widened: Record<string, AbstractValue> =
+                  Object.create(null);
+                for (const name of names) {
+                  let work = 0;
+                  const seen = new Set<string>();
+                  const queue = [name];
+                  while (queue.length && work++ < 16384) {
+                    const next = queue.pop()!;
+                    if (seen.has(next)) continue;
+                    seen.add(next);
+                    queue.push(...(dependencies.get(next) ?? []));
+                  }
+                  const sources = queue.length
+                    ? Object.values(fields)
+                    : [...seen].flatMap((part) =>
+                        fields[part] ? [fields[part]!] : [],
+                      );
+                  widened[name] =
+                    seen.size > 1 || queue.length
+                      ? incompleteArgumentValue(
+                          unionValues(sources, key),
+                          "subworkflow_self_reentry_unverified",
+                        )
+                      : applyValueUncertainty(
+                          fields[name]!,
+                          ["subworkflow_self_reentry_unverified"],
+                          true,
+                        );
+                }
+                cell.value = rebindCall(
+                  applyValueUncertainty(
+                    {
+                      ...cell.value,
+                      fields: { ...cell.value.fields, ...widened },
+                      valueId: sha256(
+                        Buffer.from(
+                          JSON.stringify([
+                            "self_input_dependencies",
+                            cell.value.valueId,
+                            Object.entries(widened).map(([name, value]) => [
+                              name,
+                              value.valueId,
+                            ]),
+                          ]),
+                        ),
+                      ),
+                    },
+                    ["subworkflow_self_reentry_unverified"],
+                    true,
+                  ),
+                  input.analysisKey,
+                );
+                if (
+                  projection.diagnostics.some(
+                    (diagnostic) => diagnostic.code === "flow_budget_exceeded",
+                  )
+                ) {
+                  for (const link of selfLinks)
+                    gap(link, "subworkflow_argument_flow_budget_exceeded");
+                  markBindingPartial(
+                    input.analysisKey,
+                    "subworkflow_argument_flow_budget_exceeded",
+                  );
+                }
+              }
               cell.selfPrepared = true;
               if (!cell.codes.includes("subworkflow_self_reentry_unverified"))
                 cell.codes.push("subworkflow_self_reentry_unverified");

@@ -549,7 +549,7 @@ test("PR91 rereview Python captures, lexical scopes and augmented assignment ret
   );
   assert.equal(
     findings.filter((f) => f.code === "python_sql_execution_call").length,
-    2,
+    1, // Informational SQL use is field-level; the dynamic call above remains.
   );
 });
 

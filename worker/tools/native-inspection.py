@@ -84,6 +84,10 @@ def run(mode, fields):
                 return
 
     def finding(index, code, start=None, end=None, line=None, analysis=None, chunk_range=None):
+        # The public Python mapper reports one field/code observation. Dedup
+        # before budgeting so repeated calls cannot erase distinct risk codes.
+        if mode == "python" and any(previous["fieldIndex"] == index and previous["code"] == code for previous in result["findings"]):
+            return
         item = {"fieldIndex": index, "code": code, "start": start, "end": end, "line": line}
         if analysis is not None:
             item["analysis"] = analysis
@@ -477,7 +481,7 @@ def run(mode, fields):
                 static_strings = set()
 
                 def is_connect_expr(expr):
-                    return isinstance(expr, ast.Call) and (
+                    return (isinstance(expr, ast.Name) and key(expr) in db_connections) or isinstance(expr, ast.Call) and (
                         name_of(expr.func) in db_connect_calls
                         or (
                             isinstance(expr.func, ast.Attribute)
@@ -489,6 +493,8 @@ def run(mode, fields):
 
                 def is_cursor_expr(expr):
                     return (
+                        isinstance(expr, ast.Name) and key(expr) in db_cursors
+                    ) or (
                         isinstance(expr, ast.Call)
                         and isinstance(expr.func, ast.Attribute)
                         and expr.func.attr == "cursor"

@@ -2,7 +2,7 @@ type Command = {
   words: string[];
   literals: boolean[];
   after: string;
-  downloadSubstitution: boolean;
+  downloads: boolean[];
 };
 type Parsed = { commands: Command[]; nested: Parsed[]; complete: boolean };
 
@@ -27,6 +27,7 @@ function shellInvocation(command: Command): ShellInvocation | undefined {
           : stdin || i === command.words.length - 1
             ? "stdin"
             : "file",
+        scriptIndex: i + 1,
       };
     if (word === "-")
       return {
@@ -35,6 +36,7 @@ function shellInvocation(command: Command): ShellInvocation | undefined {
           : stdin || i === command.words.length - 1
             ? "stdin"
             : "file",
+        scriptIndex: i + 1,
       };
     if (/^-[a-zA-Z]+$/.test(word)) {
       if (!/^-[abefhikmnptuvxBCEHPTlsc]+$/.test(word))
@@ -47,7 +49,10 @@ function shellInvocation(command: Command): ShellInvocation | undefined {
     }
     if (word.startsWith("-") || word.startsWith("+"))
       return { mode: "unknown" };
-    return { mode: syntax ? "syntax" : stdin ? "stdin" : "file" };
+    return {
+      mode: syntax ? "syntax" : stdin ? "stdin" : "file",
+      scriptIndex: i,
+    };
   }
   return { mode: syntax ? "syntax" : "stdin" };
 }
@@ -62,27 +67,30 @@ function shellCommands(source: string, depth = 0): Parsed {
   }
   let words: string[] = [],
     literals: boolean[] = [],
+    downloads: boolean[] = [],
     word = "",
     literal = true,
     started = false,
     quote = "";
-  let downloadSubstitution = false;
+  let wordDownloaded = false;
   const flushWord = () => {
     if (started) {
       words.push(word);
       literals.push(literal);
+      downloads.push(wordDownloaded);
     }
     word = "";
     started = false;
     literal = true;
+    wordDownloaded = false;
   };
   const flush = (after: string) => {
     flushWord();
     if (words.length)
-      result.commands.push({ words, literals, after, downloadSubstitution });
+      result.commands.push({ words, literals, downloads, after });
     words = [];
     literals = [];
-    downloadSubstitution = false;
+    downloads = [];
   };
   for (let i = 0; i < source.length; i++) {
     if (result.commands.length + words.length > 512) {
@@ -128,7 +136,7 @@ function shellCommands(source: string, depth = 0): Parsed {
       const nested = shellCommands(source.slice(i + 2, end), depth + 1);
       result.nested.push(nested);
       result.complete &&= end < source.length && nested.complete;
-      downloadSubstitution ||= nested.commands.some(isDownload);
+      wordDownloaded ||= nested.commands.some(isDownload);
       word += "$(...)";
       literal = false;
       started = true;
@@ -144,7 +152,7 @@ function shellCommands(source: string, depth = 0): Parsed {
       const nested = shellCommands(source.slice(i + 1, end), depth + 1);
       result.nested.push(nested);
       result.complete &&= end < source.length && nested.complete;
-      downloadSubstitution ||= nested.commands.some(isDownload);
+      wordDownloaded ||= nested.commands.some(isDownload);
       word += "$(...)";
       literal = false;
       started = true;
@@ -221,8 +229,8 @@ function shellCommands(source: string, depth = 0): Parsed {
         result.complete = false;
       if (
         !descriptor &&
-        shellInvocation({ words, literals, after: "", downloadSubstitution })
-          ?.mode === "stdin"
+        shellInvocation({ words, literals, downloads, after: "" })?.mode ===
+          "stdin"
       )
         result.nested.push(
           shellCommands(source.slice(bodyStart, lineStart), depth + 1),
@@ -329,38 +337,94 @@ const isInterpreter = (command: Command): boolean =>
     "ruby",
     "eval",
   ].includes(executable(command));
-const interpreterInputMode = (
+const interpreterInvocation = (
   command: Command,
-): ShellInvocation["mode"] | undefined => {
+): ShellInvocation | undefined => {
   const shell = shellInvocation(command);
-  if (shell) return shell.mode;
-  const words = effectiveWords(command);
-  if (["python", "python3"].includes(words[0] ?? "")) {
-    for (let i = 1; i < words.length; i++) {
-      const word = words[i]!;
-      if (word === "-") return "stdin";
+  if (shell) return shell;
+  const name = executable(command);
+  const start = executableIndex(command);
+  if (start === undefined) return;
+  if (["python", "python3"].includes(name)) {
+    for (let i = start + 1; i < command.words.length; i++) {
+      const word = command.words[i]!;
+      if (word === "-") return { mode: "stdin" };
       if (word === "--")
-        return !words[i + 1] || words[i + 1] === "-" ? "stdin" : "file";
+        return {
+          mode:
+            command.words[i + 1] === undefined || command.words[i + 1] === "-"
+              ? "stdin"
+              : "file",
+          scriptIndex: i + 1,
+        };
+      if (!command.literals[i]) return { mode: "unknown" };
       // These flags change buffering, diagnostics or interpreter settings,
       // without choosing another input interface (CPython 3.12 CLI).
       if (/^-[bBdEIOPqRsSuv]+$/.test(word)) continue;
-      if (/^-(?:c|m)/.test(word)) return "command";
+      if (/^-(?:c|m)/.test(word))
+        return { mode: "command", scriptIndex: word.length === 2 ? i + 1 : i };
       if (["-h", "-?", "--help", "-V", "-VV", "--version"].includes(word))
-        return "syntax";
-      if (word.startsWith("-")) return "unknown";
-      return "file";
+        return { mode: "syntax" };
+      if (word.startsWith("-")) return { mode: "unknown" };
+      return { mode: "file", scriptIndex: i };
     }
-    return "stdin";
+    return { mode: "stdin" };
   }
-  if (!["perl", "node", "ruby"].includes(words[0] ?? "")) return;
-  return words.length === 1 || words[1] === "-"
-    ? "stdin"
-    : words[1]!.startsWith("-")
-      ? "unknown"
-      : "file";
+  if (!["perl", "node", "ruby"].includes(name)) return;
+  const argument = command.words[start + 1];
+  return argument === undefined || argument === "-"
+    ? { mode: "stdin" }
+    : !command.literals[start + 1] || argument.startsWith("-")
+      ? { mode: "unknown" }
+      : { mode: "file", scriptIndex: start + 1 };
 };
+const interpreterInputMode = (
+  command: Command,
+): ShellInvocation["mode"] | undefined => interpreterInvocation(command)?.mode;
 const executesStdin = (command: Command): boolean =>
   interpreterInputMode(command) === "stdin";
+
+const downloadedExecutableInput = (command: Command): boolean => {
+  if (!isInterpreter(command)) return false;
+  if (executable(command) === "eval") return command.downloads.some(Boolean);
+  const invocation = interpreterInvocation(command);
+  if (
+    !invocation ||
+    invocation.mode === "syntax" ||
+    invocation.mode === "stdin"
+  )
+    return false;
+  if (invocation.mode === "unknown") return command.downloads.some(Boolean);
+  if (command.downloads[invocation.scriptIndex ?? -1]) return true;
+  if (invocation.mode !== "command" || !shells.includes(executable(command)))
+    return false;
+  const script = command.words[invocation.scriptIndex ?? -1];
+  if (
+    !script ||
+    !command.downloads.slice((invocation.scriptIndex ?? 0) + 1).some(Boolean)
+  )
+    return false;
+  // Literal shells can execute positional parameters; echo/data arguments do
+  // not become executable inputs merely because their value was downloaded.
+  const positional = /\$(?:[0-9@*]|\{[0-9@*]\})/;
+  return shellCommands(script).commands.some((nested) => {
+    const index = executableIndex(nested);
+    if (index === undefined)
+      return nested.words.some((word) => positional.test(word));
+    if (!nested.literals[index] && positional.test(nested.words[index]!))
+      return true;
+    if (executable(nested) === "eval")
+      return nested.words
+        .slice(index + 1)
+        .some((word) => positional.test(word));
+    const next = interpreterInvocation(nested);
+    return Boolean(
+      next &&
+      (next.mode === "unknown" ||
+        positional.test(nested.words[next.scriptIndex ?? -1] ?? "")),
+    );
+  });
+};
 const effectiveWords = (command: Command): string[] => {
   const index = executableIndex(command);
   return index === undefined
@@ -481,7 +545,7 @@ export function inspectShellSupplyChain(source: string): {
           command.after === "|" &&
           commands[index + 1] !== undefined &&
           executesStdin(commands[index + 1]!)) ||
-        (isInterpreter(command) && command.downloadSubstitution),
+        downloadedExecutableInput(command),
     );
     // A checksum of an unrelated file or an unchecked signature is no proof
     // about the cloned build tree. Retain the candidate unless the narrow,

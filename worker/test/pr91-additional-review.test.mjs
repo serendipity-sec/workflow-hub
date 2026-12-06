@@ -139,22 +139,44 @@ test("PR91 additional review malformed Trigger schemas preserve ordinary and sel
         { inputSource: "workflowInputs", workflowInputs: { values } },
         1.1,
       ),
-      self("Self", { payload: "={{ $credentials.apiKey }}" }),
+      self("Self", { selfOnly: "={{ $credentials.selfKey }}" }),
     );
-    const run = runChild(child, { payload: "={{ $credentials.apiKey }}" }),
+    const run = runChild(child, {
+        ordinaryOnly: "={{ $credentials.ordinaryKey }}",
+      }),
       flow = run.getFlow(run.input);
-    const value = flow.output(key(run.input.context, "Trigger"), "payload");
-    assert.equal(secret(value), true);
+    for (const [field, originField] of [
+      ["ordinaryOnly", "/credentials/ordinaryKey"],
+      ["selfOnly", "/credentials/selfKey"],
+    ]) {
+      const value = flow.output(key(run.input.context, "Trigger"), field);
+      assert.equal(secret(value), true);
+      assert.ok(
+        value.origins.some(
+          (origin) =>
+            origin.kind === "credential" && origin.fieldPath === originField,
+        ),
+      );
+    }
     assert.ok(
       flow
         .output(key(run.input.context, "Trigger"), "")
         .diagnosticCodes.includes("subworkflow_trigger_schema_unresolved"),
     );
-    assert.ok(
-      run.links.some((l) =>
-        l.codes.includes("subworkflow_trigger_schema_unresolved"),
-      ),
+    const ordinaryLink = run.links.find(
+      (l) =>
+        l.childAnalysisKey === run.input.analysisKey &&
+        l.parentAnalysisKey !== run.input.analysisKey,
     );
+    const selfLink = run.links.find(
+      (l) =>
+        l.parentAnalysisKey === run.input.analysisKey &&
+        l.caller.nodeKey === key(run.input.context, "Self"),
+    );
+    assert.ok(
+      ordinaryLink.codes.includes("subworkflow_trigger_schema_unresolved"),
+    );
+    assert.ok(selfLink.codes.includes("subworkflow_trigger_schema_unresolved"));
   }
   for (const workflowInputs of [undefined, {}, { values: [] }]) {
     const child = chain(

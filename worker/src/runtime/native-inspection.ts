@@ -745,7 +745,13 @@ export function analyzeNativeInspection(
     )
       for (const target of rules)
         addDiagnostic(target, "native_python_source_missing", null);
-    for (const item of mode.findings) {
+    // Informational SQL observations must not evict already known risk
+    // candidates at the public per-rule cap. Ties keep source order.
+    for (const item of [...mode.findings].sort(
+      (a, b) =>
+        Number(a.code === "python_sql_execution_call") -
+        Number(b.code === "python_sql_execution_call"),
+    )) {
       const target =
         mode.mode === "nlp" || !item.code.includes("log_call")
           ? rules[0]!

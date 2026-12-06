@@ -68,7 +68,6 @@ interface Binding {
 interface State {
   env: Map<string, Binding>;
   hashers: Map<string, AbstractValue>;
-  hasherWrites: Set<string>;
   returnedHashers: Map<string, AbstractValue>;
   returns: AbstractValue[];
   stopped: boolean;
@@ -820,7 +819,6 @@ export function analyzeBoundedCode(
         ]),
       ),
       returnedHashers: new Map(state.returnedHashers),
-      hasherWrites: new Set(state.hasherWrites),
       stopped: state.stopped,
       stopReason: state.stopReason,
       writes: new Set(state.writes),
@@ -1105,7 +1103,6 @@ export function analyzeBoundedCode(
   const mergeState = (base: State, branches: State[]): void => {
     for (const branch of branches) {
       for (const name of branch.writes) base.writes.add(name);
-      for (const id of branch.hasherWrites) base.hasherWrites.add(id);
     }
     const continuing = branches.filter((state) => !state.stopped);
     base.hashers = mergeHashers(continuing.map((branch) => branch.hashers));
@@ -1262,7 +1259,11 @@ export function analyzeBoundedCode(
     if (fn.body.type === "BlockStatement" && Array.isArray(fn.body.body)) {
       execute(fn.body.body, child, depth + 1);
       if (!child.stopped) child.returns.push(host.literal(undefined));
-    } else child.returns.push(expression(fn.body, child, depth + 1));
+    } else {
+      const value = expression(fn.body, child, depth + 1);
+      if (!(child.stopped && child.stopReason === "throw"))
+        child.returns.push(value);
+    }
     // Writes through a closure are outside the pure helper profile.
     for (const [name, before] of closureBefore) {
       if (
@@ -1278,7 +1279,6 @@ export function analyzeBoundedCode(
       }
     }
     if (selfReferenced) hardOpaque = true;
-    for (const id of child.hasherWrites) state.hasherWrites.add(id);
     if (
       child.stopped &&
       child.stopReason === "throw" &&
@@ -2183,7 +2183,6 @@ export function analyzeBoundedCode(
             valueId: recv.valueId,
           };
           state.hashers.set(h.valueId, h);
-          state.hasherWrites.add(h.valueId);
           for (const binding of state.env.values())
             if (binding.value.valueId === h.valueId) binding.value = h;
           return h;
@@ -2783,7 +2782,6 @@ export function analyzeBoundedCode(
           once = clone(state),
           loopExits: { state: State; repeats: boolean }[] = [];
         once.writes.clear();
-        once.hasherWrites.clear();
         once.env.set(item.left.declarations[0].id.name, {
           value: element(list),
           mutable: true,
@@ -2804,10 +2802,17 @@ export function analyzeBoundedCode(
         }
         const exits = loopExits.map((exit) => exit.state);
         mergeState(state, [before, once, ...exits]);
-        const hashSeed =
-          once.hasherWrites.size || exits.some((exit) => exit.hasherWrites.size)
-            ? clone(state)
-            : undefined;
+        // Only backedges can enter another iteration. A first-pass pruned
+        // write may become reachable after any loop-carried binding changes.
+        const backedges = [
+          ...(!once.stopped ? [once] : []),
+          ...loopExits.filter((exit) => exit.repeats).map((exit) => exit.state),
+        ];
+        const hashSeed = backedges.length ? clone(before) : undefined;
+        if (hashSeed) {
+          hashSeed.writes.clear();
+          mergeState(hashSeed, backedges);
+        }
         const carried = [
           list,
           ...[once, ...exits].flatMap((branch) =>
@@ -2880,7 +2885,10 @@ export function analyzeBoundedCode(
           const widenOwnBindings = (summary: State): void => {
             for (const name of loopWrites) {
               const binding = summary.env.get(name);
-              if (binding)
+              if (
+                binding &&
+                !isDeepStrictEqual(binding.value, before.env.get(name)?.value)
+              )
                 binding.value = preserveValueShape(
                   unknown("code_loop_carried_state_unverified", [
                     binding.value,
@@ -2930,18 +2938,38 @@ export function analyzeBoundedCode(
             ]);
             if (hashSummary.returns.length)
               state.returns.push(choice(hashSummary.returns));
-            for (const branch of possible)
-              for (const id of branch.hasherWrites) state.hasherWrites.add(id);
-            if (knownLength !== undefined && round + 2 >= knownLength) {
-              settled = true;
-              break;
-            }
             const continuing = [
               ...(!hashSummary.stopped ? [hashSummary] : []),
               ...nextExits
                 .filter((exit) => exit.repeats)
                 .map((exit) => exit.state),
             ];
+            for (const branch of possible) {
+              for (const name of branch.writes) {
+                loopWrites.add(name);
+                state.writes.add(name);
+                const binding = state.env.get(name);
+                if (!binding) continue;
+                const nextValue = choice([
+                  binding.value,
+                  ...possible.flatMap((path) =>
+                    path.env.has(name) ? [path.env.get(name)!.value] : [],
+                  ),
+                ]);
+                if (!isDeepStrictEqual(nextValue, binding.value)) {
+                  binding.value = preserveValueShape(
+                    unknown("code_loop_carried_state_unverified", [nextValue]),
+                    nextValue,
+                  );
+                  binding.owned = false;
+                  binding.objectId = undefined;
+                }
+              }
+            }
+            if (knownLength !== undefined && round + 2 >= knownLength) {
+              settled = true;
+              break;
+            }
             if (!continuing.length) {
               settled = true;
               break;
@@ -3058,7 +3086,6 @@ export function analyzeBoundedCode(
   const initial: State = {
     env: new Map(),
     hashers: new Map(),
-    hasherWrites: new Set(),
     returnedHashers: new Map(),
     returns: [],
     stopped: false,
