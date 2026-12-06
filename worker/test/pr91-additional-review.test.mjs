@@ -250,7 +250,31 @@ test("PR91 additional review loop-carried hasher writes preserve subsequent orig
   }
   for (const [code, expected] of [
     [
+      "const h=require('crypto').createHash('sha256');for(const x of [])h.update($json.secret);return [{json:{hash:h.digest('hex')}}];",
+      false,
+    ],
+    [
+      "let a='public',b='public';const h=require('crypto').createHash('sha256');for(const x of [1,2]){h.update(a);a=b;b=$json.secret;}return [{json:{hash:h.digest('hex')}}];",
+      false,
+    ],
+    [
       "const unused=$json.secret;const h=require('crypto').createHash('sha256');for(const x of [1,2])h.update('public');return [{json:{hash:h.digest('hex')}}];",
+      false,
+    ],
+    [
+      "let unused='public';const h=require('crypto').createHash('sha256');for(const x of [1,2]){h.update('public');unused=$json.secret;}return [{json:{hash:h.digest('hex')}}];",
+      false,
+    ],
+    [
+      "const h=require('crypto').createHash('sha256');const other=require('crypto').createHash('sha256');for(const x of [1,2]){h.update('public');other.update($json.secret);}return [{json:{hash:h.digest('hex')}}];",
+      false,
+    ],
+    [
+      "const h=require('crypto').createHash('sha256');for(const x of [1,2]){if($json.flag){h.update($json.secret);return [];}h.update('public');}return [{json:{hash:h.digest('hex')}}];",
+      false,
+    ],
+    [
+      "let carry='public',unused='public';const h=require('crypto').createHash('sha256');for(const x of [1,2]){h.update(carry);carry='public';unused=$json.secret;}return [{json:{hash:h.digest('hex')}}];",
       false,
     ],
     [

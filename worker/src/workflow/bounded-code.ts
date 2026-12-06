@@ -2767,8 +2767,19 @@ export function analyzeBoundedCode(
         object(item.right) &&
         object(item.body)
       ) {
-        const list = expression(item.right, state),
-          before = clone(state),
+        const list = expression(item.right, state);
+        const knownLength =
+          list.status === "resolved" && Array.isArray(list.constant)
+            ? list.constant.length
+            : item.right.type === "ArrayExpression" &&
+                Array.isArray(item.right.elements) &&
+                !item.right.elements.some(
+                  (entry) => object(entry) && entry.type === "SpreadElement",
+                )
+              ? item.right.elements.length
+              : undefined;
+        if (knownLength === 0) continue;
+        const before = clone(state),
           once = clone(state),
           loopExits: { state: State; repeats: boolean }[] = [];
         once.writes.clear();
@@ -2793,6 +2804,10 @@ export function analyzeBoundedCode(
         }
         const exits = loopExits.map((exit) => exit.state);
         mergeState(state, [before, once, ...exits]);
+        const hashSeed =
+          once.hasherWrites.size || exits.some((exit) => exit.hasherWrites.size)
+            ? clone(state)
+            : undefined;
         const carried = [
           list,
           ...[once, ...exits].flatMap((branch) =>
@@ -2814,46 +2829,140 @@ export function analyzeBoundedCode(
             binding.objectId = undefined;
           }
         }
-        const atMostOnce =
-          (Array.isArray(list.constant) && list.constant.length <= 1) ||
-          (item.right.type === "ArrayExpression" &&
-            Array.isArray(item.right.elements) &&
-            item.right.elements.length <= 1 &&
-            !item.right.elements.some(
-              (entry) => object(entry) && entry.type === "SpreadElement",
-            ));
+        const atMostOnce = knownLength !== undefined && knownLength <= 1;
         if (
+          hashSeed &&
           !atMostOnce &&
           (!once.stopped || loopExits.some((exit) => exit.repeats))
         ) {
-          const ids = new Set([
-            ...once.hasherWrites,
-            ...exits.flatMap((exit) => [...exit.hasherWrites]),
-          ]);
-          const hasherCarried = [
-            list,
-            ...[once, ...exits].flatMap((branch) => [
-              ...[...loopWrites].flatMap((name) =>
-                branch.env.has(name) ? [branch.env.get(name)!.value] : [],
-              ),
-              ...[...ids].flatMap((id) =>
-                branch.hashers.has(id) ? [branch.hashers.get(id)!] : [],
-              ),
-            ]),
-          ];
-          for (const id of ids) {
-            const value = state.hashers.get(id);
-            if (!value) continue;
-            const widened = {
-              ...unknown("code_loop_carried_state_unverified", [
-                value,
-                ...hasherCarried,
-              ]),
-              valueId: id,
+          let hashSummary = hashSeed;
+          // Replay the abstract transfer with each binding's own possible
+          // values. Joining every changed variable into every hasher invents
+          // flows between otherwise independent hashes/variables.
+          const iterator = item.left.declarations[0].id.name;
+          const outerNames = new Set(before.env.keys());
+          const sourceKey = (summary: State): string | undefined => {
+            let visits = 0;
+            let fits = true;
+            const facts = (value: AbstractValue, level = 0): unknown => {
+              if (++visits > 512 || level > 32) {
+                fits = false;
+                return null;
+              }
+              return [
+                value.presence,
+                value.origins,
+                value.sensitivityClasses,
+                Object.entries(value.fields ?? {}).map(([name, field]) => [
+                  name,
+                  facts(field, level + 1),
+                ]),
+                value.representativeElement
+                  ? facts(value.representativeElement, level + 1)
+                  : null,
+                value.projectionAlternatives?.map((part) =>
+                  facts(part, level + 1),
+                ),
+              ];
             };
-            state.hashers.set(id, widened);
-            for (const binding of state.env.values())
-              if (binding.value.valueId === id) binding.value = widened;
+            const key = JSON.stringify([
+              [...loopWrites].map((name) => [
+                name,
+                summary.env.has(name)
+                  ? facts(summary.env.get(name)!.value)
+                  : null,
+              ]),
+              [...summary.hashers].map(([id, value]) => [id, facts(value)]),
+            ]);
+            return fits ? key : undefined;
+          };
+          let settled = false;
+          const widenOwnBindings = (summary: State): void => {
+            for (const name of loopWrites) {
+              const binding = summary.env.get(name);
+              if (binding)
+                binding.value = preserveValueShape(
+                  unknown("code_loop_carried_state_unverified", [
+                    binding.value,
+                  ]),
+                  binding.value,
+                );
+            }
+          };
+          const maxRounds =
+            knownLength === undefined ? 4 : Math.min(4, knownLength - 1);
+          for (let round = 0; round < maxRounds && !hardOpaque; round++) {
+            for (const name of [...hashSummary.env.keys()])
+              if (!outerNames.has(name)) hashSummary.env.delete(name);
+            widenOwnBindings(hashSummary);
+            hashSummary.env.set(iterator, {
+              value: element(list),
+              mutable: true,
+              owned: false,
+            });
+            const prior = sourceKey(hashSummary);
+            const nextExits: { state: State; repeats: boolean }[] = [];
+            loopExitStack.push(nextExits);
+            try {
+              execute(
+                item.body.type === "BlockStatement" &&
+                  Array.isArray(item.body.body)
+                  ? item.body.body
+                  : [item.body],
+                hashSummary,
+                depth + 1,
+                loopDepth + 1,
+              );
+            } finally {
+              loopExitStack.pop();
+            }
+            const possible = [
+              ...(!hashSummary.stopped ? [hashSummary] : []),
+              ...nextExits.map((exit) => exit.state),
+            ];
+            state.hashers = mergeHashers([
+              state.hashers,
+              ...possible.map((branch) => branch.hashers),
+            ]);
+            state.returnedHashers = mergeHashers([
+              state.returnedHashers,
+              hashSummary.returnedHashers,
+            ]);
+            if (hashSummary.returns.length)
+              state.returns.push(choice(hashSummary.returns));
+            for (const branch of possible)
+              for (const id of branch.hasherWrites) state.hasherWrites.add(id);
+            if (knownLength !== undefined && round + 2 >= knownLength) {
+              settled = true;
+              break;
+            }
+            const continuing = [
+              ...(!hashSummary.stopped ? [hashSummary] : []),
+              ...nextExits
+                .filter((exit) => exit.repeats)
+                .map((exit) => exit.state),
+            ];
+            if (!continuing.length) {
+              settled = true;
+              break;
+            }
+            const next = clone(hashSummary);
+            next.stopped = false;
+            next.stopReason = undefined;
+            mergeState(next, continuing);
+            widenOwnBindings(next);
+            hashSummary = next;
+            if (prior !== undefined && prior === sourceKey(hashSummary)) {
+              settled = true;
+              break;
+            }
+          }
+          if (!settled) {
+            hardOpaque = true;
+            unknown("code_loop_carried_state_unverified", [
+              list,
+              ...hashSummary.hashers.values(),
+            ]);
           }
         }
         const hadLoopReturn =
@@ -2861,7 +2970,12 @@ export function analyzeBoundedCode(
           exits.some((branch) => branch.returns.length > before.returns.length);
         if (hadLoopReturn)
           state.returns = state.returns.map((value) =>
-            unknown("code_loop_carried_state_unverified", [value, ...carried]),
+            isEmptyLiteralArray(value)
+              ? value
+              : unknown("code_loop_carried_state_unverified", [
+                  value,
+                  ...carried,
+                ]),
           );
         unknown("code_loop_summary_partial", [list]);
         continue;
