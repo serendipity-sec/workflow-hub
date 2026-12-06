@@ -136,6 +136,13 @@ describe(
   "JSON 설정만으로 실제 DB·파일·SSH·도구 권한과 실행 영향을 확인할 수 없습니다.",
   "운영자가 실행 계정의 최소 권한과 접근 범위를 확인하세요. 비밀키를 제출할 필요는 없습니다.",
 );
+describeExtended(
+  ["shell_supply_chain_analysis_partial"],
+  "analysisGaps",
+  "셸 공급망 분석 제한",
+  "명령 구문이나 분석 한도 때문에 다운로드·소스 고정·빌드의 전체 동작을 판정하지 못했습니다.",
+  "다운로드와 실행 대상, 소스 고정 순서, 검증 실패 시 중단 조건을 직접 확인하세요.",
+);
 describe(
   [
     "dns_redirect_and_network_access_unverified",

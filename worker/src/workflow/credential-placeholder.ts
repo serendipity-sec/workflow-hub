@@ -4,10 +4,10 @@ const authSchemePrefix = /^(?:Bearer|Token|Basic|ApiKey)\s+/i;
 const wrappedMarker =
   /^(?:<([A-Za-z0-9_ .-]{2,48})>|\[([A-Za-z0-9_ .-]{2,48})\]|\{([A-Za-z0-9_ .-]{2,48})\}|__([A-Z][A-Z0-9_]{1,40})__)$/;
 const setupSentinelPrefix =
-  /^(?:YOUR|REPLACE|CHANGE|INSERT|ENTER|PUT|ADD|PASTE|SET|MY|EXAMPLE|SAMPLE|DUMMY|PLACEHOLDER|TODO|TBD)(?:[-_ ](?:ME|WITH|YOUR|THE|HERE|NEW|REAL|ACTUAL|VALID|API|ACCESS|REFRESH|AUTH|BEARER|CLIENT|WEBHOOK|SECRET|PRIVATE|PUBLIC|APP|BOT|SERVICE|TOKEN|KEY|PASSWORD|PASSWD|CREDENTIAL|CREDENTIALS|[A-Za-z]{2,16})){0,5}$/i;
+  /^(?!(?:SET)$)(?:YOUR|REPLACE|CHANGE|INSERT|ENTER|PUT|ADD|PASTE|SET|MY|EXAMPLE|SAMPLE|DUMMY|PLACEHOLDER|TODO|TBD)(?:[-_ ](?:ME|WITH|YOUR|THE|HERE|NEW|REAL|ACTUAL|VALID|API|ACCESS|REFRESH|AUTH|BEARER|CLIENT|WEBHOOK|SECRET|PRIVATE|PUBLIC|APP|BOT|SERVICE|TOKEN|KEY|PASSWORD|PASSWD|CREDENTIAL|CREDENTIALS|[A-Za-z]{2,16})){0,5}$/i;
 const allCapsEnvPlaceholder =
   /^(?:[A-Z]{2,20}_){0,4}(?:API_?KEY|ACCESS_?TOKEN|REFRESH_?TOKEN|AUTH_?TOKEN|BEARER_?TOKEN|CLIENT_?SECRET|WEBHOOK_?SECRET|SECRET_?KEY|PRIVATE_?KEY|PASSWORD|PASSWD|SECRET|TOKEN|AUTH|CREDENTIAL)$/;
-const repeatedMask = /^(?:x{4,}|X{4,}|\*{4,}|0{6,}|\.{4,})$/;
+const repeatedMask = /^(?:x{4,}|X{4,}|\*{4,}|\.{4,})$/;
 const credentialLabel =
   /^(?:api[-_ ]?key|access[-_ ]?token|refresh[-_ ]?token|client[-_ ]?secret|webhook[-_ ]?secret|password|passwd|secret|token|credential)s?$/i;
 

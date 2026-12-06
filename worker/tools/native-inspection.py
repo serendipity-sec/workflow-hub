@@ -419,6 +419,18 @@ def run(mode, fields):
                         )
                     return False
 
+                def assignment_pairs(target, value):
+                    if (
+                        isinstance(target, (ast.Tuple, ast.List))
+                        and isinstance(value, (ast.Tuple, ast.List))
+                        and len(target.elts) == len(value.elts)
+                        and not any(isinstance(part, ast.Starred) for part in [*target.elts, *value.elts])
+                    ):
+                        for left, right in zip(target.elts, value.elts):
+                            yield from assignment_pairs(left, right)
+                    else:
+                        yield target, value
+
                 # Bounded union dataflow: reassignment/control flow is conservative.
                 for _ in range(8):
                     changed = False
@@ -427,6 +439,18 @@ def run(mode, fields):
                             for witem in item.items:
                                 if not witem.optional_vars:
                                     continue
+                                # __enter__/__aenter__ assigns the target even
+                                # for an unknown context manager. A previous
+                                # static SQL binding can no longer prove it.
+                                for binding in ast.walk(witem.optional_vars):
+                                    if isinstance(binding, ast.Name):
+                                        if binding.id not in non_static:
+                                            non_static.add(binding.id)
+                                            static_strings.discard(binding.id)
+                                            changed = True
+                                        if external(witem.context_expr) and binding.id not in tainted:
+                                            tainted.add(binding.id)
+                                            changed = True
                                 if is_connect_expr(witem.context_expr):
                                     for binding in ast.walk(witem.optional_vars):
                                         if isinstance(binding, ast.Name) and binding.id not in db_connections:
@@ -441,23 +465,24 @@ def run(mode, fields):
                         if not isinstance(item, (ast.Assign, ast.AnnAssign, ast.NamedExpr)) or item.value is None:
                             continue
                         targets = item.targets if isinstance(item, ast.Assign) else [item.target]
-                        for target in targets:
+                        pairs = [pair for target in targets for pair in assignment_pairs(target, item.value)]
+                        for target, assigned in pairs:
                             for binding in ast.walk(target):
                                 if isinstance(binding, ast.Name):
-                                    alias = name_of(item.value)
+                                    alias = name_of(assigned)
                                     if alias and aliases.get(binding.id) != alias:
                                         aliases[binding.id] = alias
                                         changed = True
-                                    if external(item.value) and binding.id not in tainted:
+                                    if external(assigned) and binding.id not in tainted:
                                         tainted.add(binding.id)
                                         changed = True
-                                    if is_connect_expr(item.value) and binding.id not in db_connections:
+                                    if is_connect_expr(assigned) and binding.id not in db_connections:
                                         db_connections.add(binding.id)
                                         changed = True
-                                    elif is_cursor_expr(item.value) and binding.id not in db_cursors:
+                                    elif is_cursor_expr(assigned) and binding.id not in db_cursors:
                                         db_cursors.add(binding.id)
                                         changed = True
-                                    if is_static_sql_expr(item.value):
+                                    if is_static_sql_expr(assigned):
                                         if binding.id not in non_static and binding.id not in static_strings:
                                             static_strings.add(binding.id)
                                             changed = True

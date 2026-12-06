@@ -588,6 +588,7 @@ export function analyzeBoundedCode(
   const collectionIndexValueIds = new Set<string>();
   const cryptoModuleValueIds = new Set<string>();
   const cryptoHasherValueIds = new Set<string>();
+  const cryptoHasherStates = new Map<string, AbstractValue>();
   const staticDataValueIds = new Set<string>();
   const isEmptyLiteralArray = (value: AbstractValue): boolean =>
     value.fields !== undefined &&
@@ -1714,6 +1715,14 @@ export function analyzeBoundedCode(
             },
             property: { type: "Identifier", name: "json" },
           });
+          // first() is an internal representative for all(), not a restriction
+          // of the collection's actual dependency or transfer scope.
+          if (itemJson.itemContext)
+            itemJson.itemContext = {
+              ...itemJson.itemContext,
+              selector: "all",
+              cardinality: "unknown",
+            };
           return collection(
             madeObject({
               json: itemJson,
@@ -2049,10 +2058,11 @@ export function analyzeBoundedCode(
                 state.env.get(callee.object.name)!.value.valueId,
               ))))
       ) {
-        const recv = expression(callee.object, state, depth + 1);
+        const receiver = expression(callee.object, state, depth + 1);
         const args = ast.arguments.map((argument) =>
           expression(argument as Ast, state, depth + 1),
         );
+        const recv = cryptoHasherStates.get(receiver.valueId) ?? receiver;
         const isMod = cryptoModuleValueIds.has(recv.valueId);
         const isHasher = cryptoHasherValueIds.has(recv.valueId);
         if (isMod && method === "createHmac" && args.length === 2) {
@@ -2063,6 +2073,7 @@ export function analyzeBoundedCode(
               .digest("hex"),
           };
           cryptoHasherValueIds.add(h.valueId);
+          cryptoHasherStates.set(h.valueId, h);
           return h;
         }
         if (
@@ -2078,6 +2089,7 @@ export function analyzeBoundedCode(
               .digest("hex"),
           };
           cryptoHasherValueIds.add(h.valueId);
+          cryptoHasherStates.set(h.valueId, h);
           return h;
         }
         if (isMod && method === "timingSafeEqual" && args.length === 2)
@@ -2092,11 +2104,11 @@ export function analyzeBoundedCode(
         ) {
           const h: AbstractValue = {
             ...builtinResult([recv, ...args]),
-            valueId: createHash("sha256")
-              .update(JSON.stringify(["code_crypto_hasher_update", steps]))
-              .digest("hex"),
+            valueId: recv.valueId,
           };
-          cryptoHasherValueIds.add(h.valueId);
+          cryptoHasherStates.set(h.valueId, h);
+          for (const binding of state.env.values())
+            if (binding.value.valueId === h.valueId) binding.value = h;
           return h;
         }
         if (isHasher && method === "digest" && args.length <= 1)

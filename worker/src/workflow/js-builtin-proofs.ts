@@ -383,13 +383,28 @@ export function builtinProofs(ast: unknown) {
         node.object.type === "ObjectExpression" &&
         Array.isArray(node.object.properties)
       ) {
-        const field = node.object.properties.findLast(
+        const index = node.object.properties.findLastIndex(
           (field) =>
             isObject(field) &&
             isObject(field.key) &&
+            (field.computed !== true || field.key.type === "Literal") &&
             (field.key.name ?? field.key.value) !== undefined &&
             String(field.key.name ?? field.key.value) === prop,
         );
+        // A later spread or computed key may overwrite the matching property.
+        // The proof must follow JavaScript's last-write-wins semantics.
+        if (
+          node.object.properties
+            .slice(index + 1)
+            .some(
+              (field) =>
+                !isObject(field) ||
+                field.type === "SpreadElement" ||
+                field.computed === true,
+            )
+        )
+          return unknown;
+        const field = node.object.properties[index];
         if (isObject(field) && field.kind === "init" && field.method !== true)
           return fact(field.value, depth + 1);
       }

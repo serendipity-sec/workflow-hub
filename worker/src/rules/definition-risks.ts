@@ -90,7 +90,11 @@ class Scope {
       ruleId: this.rule.ruleId,
       category: this.rule.category,
       severity,
-      claim: severity === "info" ? "configuration" : "candidate",
+      claim:
+        severity === "info" ||
+        code === "http_local_or_private_destination_candidate"
+          ? "configuration"
+          : "candidate",
       location,
       evidence,
       assumptions: [
@@ -331,6 +335,19 @@ function mappedHttp(context: Context, flow: ValueFlow): RuleResult {
     }
     const guard = flow.isBlockedByUpstreamGuard(node.key);
     if (guard) {
+      // A stopping normal path changes reachability, not the URL stored in the
+      // definition. Preserve direct local-address configuration observations.
+      const configured =
+        !raw.startsWith("=") || !/\{\{|\}\}/.test(raw)
+          ? URL.parse(raw.startsWith("=") ? raw.slice(1) : raw)
+          : null;
+      if (configured && localOrPrivateHost(configured.hostname))
+        scope.finding(
+          "http_local_or_private_destination_candidate",
+          "/url",
+          undefined,
+          "medium",
+        );
       scope.finding(
         "upstream_guard_blocks_normal_path",
         "/url",

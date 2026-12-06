@@ -716,7 +716,11 @@ export function buildValueFlow(
     selectValue: (nodeKey, input, path) =>
       value(() => analyzer.selectValue(nodeKey, input, path)),
     isBlockedByUpstreamGuard: (nodeKey) =>
-      analyzer.isBlockedByUpstreamGuard(nodeKey),
+      runObserved(
+        () => analyzer.isBlockedByUpstreamGuard(nodeKey),
+        (raw, codes) =>
+          codes.includes("subworkflow_binding_value_changed") ? undefined : raw,
+      ),
     projectOrigin: (origin, path) =>
       runObserved(
         () => analyzer.projectOrigin(origin, path),
@@ -1225,50 +1229,76 @@ class ValueFlowAnalyzer implements ValueFlow {
     return this.nodeValue(nodeKey, parts(fieldPath), port, 0);
   }
 
-  isBlockedByUpstreamGuard(
-    nodeKey: string,
-    visiting = new Set<string>(),
-  ): NormalizedNode | undefined {
-    if (visiting.has(nodeKey)) return undefined;
-    const node = this.context.nodeByKey.get(nodeKey);
-    if (!node) return undefined;
-    if (
-      node.type.toLowerCase().includes("trigger") ||
-      node.type === prefix + "webhook" ||
-      node.type === prefix + "emailReadImap"
-    )
-      return undefined;
-    if (this.context.unsupportedEdges.some((edge) => edge.to === nodeKey))
-      return undefined;
-    const incoming = this.context.edges.filter((edge) => edge.to === nodeKey);
-    if (!incoming.length) return undefined;
-    visiting.add(nodeKey);
-    let firstGuard: NormalizedNode | undefined;
-    try {
-      for (const edge of incoming) {
-        const from = this.context.nodeByKey.get(edge.from);
-        if (!from) return undefined;
-        if (
-          !from.disabled &&
-          from.type === prefix + "code" &&
-          from.raw.continueOnFail !== true &&
-          (from.raw.onError === undefined ||
-            from.raw.onError === "stopWorkflow")
-        ) {
-          const codeOutput = this.codeValue(from, [], 0);
-          if (codeOutput.alwaysThrows === true) {
-            firstGuard ??= from;
-            continue;
-          }
-        }
-        const nested = this.isBlockedByUpstreamGuard(from.key, visiting);
-        if (!nested) return undefined;
-        firstGuard ??= nested;
+  isBlockedByUpstreamGuard(nodeKey: string): NormalizedNode | undefined {
+    // Memoize only within this observation: input bindings can change between
+    // calls. A recursion-path set alone revisits diamond DAGs exponentially.
+    const completed = new Map<string, NormalizedNode | undefined>();
+    const visiting = new Set<string>();
+    let work = 0;
+    let exhausted = false;
+    const visit = (key: string): NormalizedNode | undefined => {
+      if (
+        ++work > valueFlowLimits.requests ||
+        visiting.size > valueFlowLimits.recursion
+      ) {
+        exhausted = true;
+        this.note(nodeKey, "flow_budget_exceeded");
+        return undefined;
       }
-      return firstGuard;
-    } finally {
-      visiting.delete(nodeKey);
-    }
+      if (completed.has(key)) return completed.get(key);
+      if (visiting.has(key)) return undefined;
+      const node = this.context.nodeByKey.get(key);
+      if (!node) return undefined;
+      if (
+        node.type.toLowerCase().includes("trigger") ||
+        node.type === prefix + "webhook" ||
+        node.type === prefix + "emailReadImap"
+      )
+        return undefined;
+      if (this.context.unsupportedEdges.some((edge) => edge.to === key))
+        return undefined;
+      const incoming = this.context.edges.filter((edge) => edge.to === key);
+      if (!incoming.length) return undefined;
+      visiting.add(key);
+      let firstGuard: NormalizedNode | undefined;
+      let proved = false;
+      try {
+        for (const edge of incoming) {
+          const from = this.context.nodeByKey.get(edge.from);
+          if (
+            !from ||
+            edge.output !== 0 ||
+            (isObject(this.context.document.pinData) &&
+              Object.hasOwn(this.context.document.pinData, from.name))
+          )
+            return undefined;
+          if (
+            !from.disabled &&
+            from.type === prefix + "code" &&
+            [1, 2].includes(from.typeVersion) &&
+            from.raw.continueOnFail !== true &&
+            (from.raw.onError === undefined ||
+              from.raw.onError === "stopWorkflow")
+          ) {
+            const codeOutput = this.codeValue(from, [], 0);
+            if (codeOutput.alwaysThrows === true) {
+              firstGuard ??= from;
+              continue;
+            }
+          }
+          const nested = visit(from.key);
+          if (!nested) return undefined;
+          firstGuard ??= nested;
+        }
+        proved = true;
+        return firstGuard;
+      } finally {
+        visiting.delete(key);
+        completed.set(key, proved ? firstGuard : undefined);
+      }
+    };
+    const guard = visit(nodeKey);
+    return exhausted ? undefined : guard;
   }
 
   projectOrigin(origin: Origin, path: string[]): AbstractValue | undefined {
@@ -2062,7 +2092,7 @@ class ValueFlowAnalyzer implements ValueFlow {
           this.active.add(paramKey);
           try {
             return this.resolveValue(
-              source.key,
+              nodeKey,
               targetValue,
               { fieldName: ref.path.at(-1) },
               depth + 1,
@@ -4308,6 +4338,11 @@ class ValueFlowAnalyzer implements ValueFlow {
       if (
         inferred.sensitivity !== "unknown" &&
         !value.sensitivityClasses.includes(inferred.sensitivity) &&
+        !(
+          value.sensitivityBasis.includes("credential_placeholder_inference") &&
+          typeof value.constant === "string" &&
+          isCredentialPlaceholder(value.constant)
+        ) &&
         !value.sensitivityBasis.some((basis) => basis.startsWith("trusted_"))
       )
         value = {

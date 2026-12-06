@@ -1022,6 +1022,11 @@ function httpRules(
             : {};
           const constantUrl = resolvedPrefix.exactUrl;
           const dynamic = rawDynamic && !constantUrl;
+          const literalUrl = !rawDynamic
+            ? new URL(value)
+            : (constantUrl ??
+              resolvedPrefix.fixedOrigin ??
+              fixedDestination(value));
           const guard = flow.isBlockedByUpstreamGuard(node.key);
           if (guard) {
             if (result === egress) {
@@ -1041,6 +1046,19 @@ function httpRules(
                 "info",
               );
             } else {
+              if (literalUrl && localOrPrivateHost(literalUrl.hostname)) {
+                const configured = finding(
+                  result,
+                  location,
+                  "configured_nonpublic_destination",
+                  [],
+                  "configuration",
+                  "medium",
+                );
+                configured?.assumptions.push(
+                  "dns_redirects_and_network_unverified",
+                );
+              }
               const added = finding(
                 result,
                 location,
@@ -1063,11 +1081,6 @@ function httpRules(
           const traced = dynamic
             ? dynamicEvidence(context, result, node, value, "/parameters/url")
             : undefined;
-          const literalUrl = !rawDynamic
-            ? new URL(value)
-            : (constantUrl ??
-              resolvedPrefix.fixedOrigin ??
-              fixedDestination(value));
           if (
             literalUrl &&
             !["http:", "https:"].includes(literalUrl.protocol)

@@ -382,6 +382,7 @@ function declaredApprovalGates(
       node.disabled ||
       node.type !== "n8n-nodes-base.if" ||
       ![2, 2.1, 2.2].includes(node.typeVersion) ||
+      node.raw.alwaysOutputData === true ||
       node.raw.continueOnFail === true ||
       (node.raw.onError !== undefined && node.raw.onError !== "stopWorkflow") ||
       context.unsupportedEdges.some((edge) => edge.to === node.key)

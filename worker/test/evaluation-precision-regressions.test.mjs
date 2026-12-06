@@ -629,6 +629,7 @@ test("CMP-16: Python DB-API analyzer detects external/dynamic SQL while sparing 
     connections: {},
   };
   const pythonExecutable = (() => {
+    if (process.env.PYTHON) return process.env.PYTHON;
     for (const cmd of process.platform === "win32"
       ? ["python", "python3"]
       : ["python3", "python"]) {

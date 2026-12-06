@@ -102,7 +102,7 @@ let rootWriteDenied = false;
 try { fs.writeFileSync('/opt/worker/isolation-probe','test'); } catch(e) { rootWriteDenied = ['EROFS','EACCES'].includes(e.code); }
 const networkFailure = await new Promise(resolve => { const socket = net.connect({host:'198.51.100.1',port:9}); socket.setTimeout(1200,()=>{socket.destroy();resolve('timeout')}); socket.on('error',e=>resolve(e.code)); socket.on('connect',()=>{socket.destroy();resolve('connected')}); });
 const artifactPaths = [...fs.readdirSync('/opt/worker/dist',{recursive:true}).filter(name=>name.endsWith('.js')).map(name=>'dist/'+name),'tools/native-inspection.py','package-lock.json'];
-const artifactHashes = Object.fromEntries(artifactPaths.map(path=>[path,crypto.createHash('sha256').update(fs.readFileSync('/opt/worker/'+path)).digest('hex')]));
+const artifactHashes = Object.fromEntries([...artifactPaths.map(path=>[path,crypto.createHash('sha256').update(fs.readFileSync('/opt/worker/'+path)).digest('hex')]),['tools/requirements-nlp.lock',crypto.createHash('sha256').update(fs.readFileSync('/opt/requirements-nlp.lock')).digest('hex')]]);
 console.log(JSON.stringify({uid:process.getuid(),interfaces:fs.readdirSync('/sys/class/net').sort(),rootWriteDenied,networkFailure,memory:read('/sys/fs/cgroup/memory.max'),pids:read('/sys/fs/cgroup/pids.max'),cpu:read('/sys/fs/cgroup/cpu.max'),noNewPrivileges:/NoNewPrivs:\\s+1/.test(read('/proc/self/status')),noCapabilities:/CapEff:\\s+0+/.test(read('/proc/self/status')),artifactHashes}));
 `,
 );
@@ -130,6 +130,7 @@ const expectedArtifactPaths = [
     .map((name) => `dist/${name}`),
   "tools/native-inspection.py",
   "package-lock.json",
+  "tools/requirements-nlp.lock",
 ].sort();
 assert.deepEqual(
   Object.keys(probe.artifactHashes).sort(),
@@ -582,6 +583,7 @@ for (const file of [
   "Dockerfile.assessment",
   "Dockerfile.assessment-runtime",
   "tools/requirements-nlp.txt",
+  "tools/requirements-nlp.lock",
   "validation/verify-assessment-runtime.mjs",
 ])
   hashes[file] = hash(await readFile(file));

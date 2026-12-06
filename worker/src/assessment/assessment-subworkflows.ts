@@ -322,6 +322,134 @@ export function buildSubworkflowFlows(
     gap(link, code);
     markBindingPartial(childKey, code);
   };
+  // Shared by ordinary calls and same-file reentry: explicit mapper values
+  // are evaluated at the caller and retain the same bounds and partial flags.
+  const mapExplicitInput = (
+    node: NormalizedNode,
+    original: AbstractValue,
+    mapper: unknown,
+    resolveArgument: (raw: unknown, name: string) => AbstractValue,
+    link: SubworkflowLink,
+    initial: AbstractValue,
+    removedFields: Set<string>,
+    preTriggerPartialCodes: string[],
+  ): { input: AbstractValue; exactExplicitFields: boolean } => {
+    let input = initial;
+    let exactExplicitFields = true;
+    if (mapper !== undefined && node.typeVersion >= 1.2) {
+      if (
+        !isObject(mapper) ||
+        (mapper.mappingMode !== undefined &&
+          mapper.mappingMode !== "defineBelow") ||
+        (mapper.value !== null &&
+          mapper.value !== undefined &&
+          !isObject(mapper.value))
+      ) {
+        gap(link, "subworkflow_argument_mapping_unresolved");
+        exactExplicitFields = false;
+        const raw = isObject(mapper) ? mapper.value : mapper;
+        const possible = boundedArgumentSummary(
+          node.key,
+          isObject(raw) ? Object.values(raw) : [raw],
+          (value) => resolveArgument(value, "unknown"),
+          "subworkflow_argument_mapping_unresolved",
+        );
+        input = incompleteArgumentValue(
+          unionValues([original, possible], node.key),
+          "subworkflow_argument_mapping_unresolved",
+        );
+        if (
+          possible.diagnosticCodes.includes(
+            "subworkflow_argument_summary_limit",
+          )
+        )
+          gap(link, "subworkflow_argument_summary_limit");
+      } else {
+        const removed = Array.isArray(mapper.schema)
+          ? mapper.schema
+              .filter(isObject)
+              .filter(
+                (field) =>
+                  field.removed === true &&
+                  typeof field.displayName === "string",
+              )
+              .map((field) => fieldPointer(String(field.displayName)))
+          : [];
+        removed.forEach((name) => removedFields.add(name));
+        const entries = Object.entries(
+          isObject(mapper.value) ? mapper.value : {},
+        ).filter(([name]) => !removedFields.has(fieldPointer(name)));
+        const fields: Record<string, AbstractValue> = Object.fromEntries(
+          Object.entries(original.fields ?? {}).filter(
+            ([name]) => !removedFields.has(name),
+          ),
+        );
+        const remainder: AbstractValue[] = original.fieldsComplete
+          ? []
+          : [
+              incompleteArgumentValue(
+                original,
+                "subworkflow_inherited_input_shape_unresolved",
+              ),
+            ];
+        const overflow: unknown[] = [];
+        for (const [index, [name, raw]] of entries.entries()) {
+          if (index >= 128 || !safeName(name)) {
+            overflow.push(raw);
+            if (!safeName(name))
+              gap(link, "subworkflow_argument_key_unresolved");
+            continue;
+          }
+          fields[fieldPointer(name)] = resolveArgument(raw, name);
+        }
+        if (overflow.length) {
+          gap(link, "subworkflow_binding_limit");
+          exactExplicitFields = false;
+          const summary = boundedArgumentSummary(
+            node.key,
+            overflow,
+            (value) => resolveArgument(value, "overflow"),
+            "subworkflow_binding_limit",
+          );
+          remainder.push(summary);
+          if (
+            summary.diagnosticCodes.includes(
+              "subworkflow_argument_summary_limit",
+            )
+          )
+            gap(link, "subworkflow_argument_summary_limit");
+        }
+        input = mappedValue(
+          fields,
+          node.key,
+          remainder.length
+            ? incompleteArgumentValue(
+                unionValues(remainder, node.key),
+                "subworkflow_argument_remainder_unresolved",
+              )
+            : undefined,
+        );
+        if (link.callSummary)
+          link.callSummary.inputBindingCount = Math.min(128, entries.length);
+        if (overflow.length)
+          input = {
+            ...partialValue(input, "subworkflow_binding_limit"),
+            fieldsComplete: false,
+          };
+        if (removed.length && !original.fieldsComplete)
+          gap(link, "subworkflow_removed_input_shape_unresolved");
+        if (
+          mapper.attemptToConvertTypes === true ||
+          mapper.convertFieldsToString === true
+        ) {
+          gap(link, "subworkflow_type_conversion_unresolved");
+          preTriggerPartialCodes.push("subworkflow_type_conversion_unresolved");
+          input = partialValue(input, "subworkflow_type_conversion_unresolved");
+        }
+      }
+    }
+    return { input, exactExplicitFields };
+  };
   const prepare = (
     parent: AssessmentInput,
     node: NormalizedNode,
@@ -480,122 +608,18 @@ export function buildSubworkflowFlows(
         }
         return value;
       };
-      if (mapper !== undefined && node.typeVersion >= 1.2) {
-        if (
-          !isObject(mapper) ||
-          (mapper.mappingMode !== undefined &&
-            mapper.mappingMode !== "defineBelow") ||
-          (mapper.value !== null &&
-            mapper.value !== undefined &&
-            !isObject(mapper.value))
-        ) {
-          gap(link, "subworkflow_argument_mapping_unresolved");
-          exactExplicitFields = false;
-          const raw = isObject(mapper) ? mapper.value : mapper;
-          const possible = boundedArgumentSummary(
-            node.key,
-            isObject(raw) ? Object.values(raw) : [raw],
-            (value) => resolveArgument(value, "unknown"),
-            "subworkflow_argument_mapping_unresolved",
-          );
-          input = incompleteArgumentValue(
-            unionValues([original, possible], node.key),
-            "subworkflow_argument_mapping_unresolved",
-          );
-          if (
-            possible.diagnosticCodes.includes(
-              "subworkflow_argument_summary_limit",
-            )
-          )
-            gap(link, "subworkflow_argument_summary_limit");
-        } else {
-          const removed = Array.isArray(mapper.schema)
-            ? mapper.schema
-                .filter(isObject)
-                .filter(
-                  (field) =>
-                    field.removed === true &&
-                    typeof field.displayName === "string",
-                )
-                .map((field) => fieldPointer(String(field.displayName)))
-            : [];
-          removed.forEach((name) => removedFields.add(name));
-          const entries = Object.entries(
-            isObject(mapper.value) ? mapper.value : {},
-          ).filter(([name]) => !removedFields.has(fieldPointer(name)));
-          const fields: Record<string, AbstractValue> = Object.fromEntries(
-            Object.entries(original.fields ?? {}).filter(
-              ([name]) => !removedFields.has(name),
-            ),
-          );
-          const remainder: AbstractValue[] = original.fieldsComplete
-            ? []
-            : [
-                incompleteArgumentValue(
-                  original,
-                  "subworkflow_inherited_input_shape_unresolved",
-                ),
-              ];
-          const overflow: unknown[] = [];
-          for (const [index, [name, raw]] of entries.entries()) {
-            if (index >= 128 || !safeName(name)) {
-              overflow.push(raw);
-              if (!safeName(name))
-                gap(link, "subworkflow_argument_key_unresolved");
-              continue;
-            }
-            fields[fieldPointer(name)] = resolveArgument(raw, name);
-          }
-          if (overflow.length) {
-            gap(link, "subworkflow_binding_limit");
-            exactExplicitFields = false;
-            const summary = boundedArgumentSummary(
-              node.key,
-              overflow,
-              (value) => resolveArgument(value, "overflow"),
-              "subworkflow_binding_limit",
-            );
-            remainder.push(summary);
-            if (
-              summary.diagnosticCodes.includes(
-                "subworkflow_argument_summary_limit",
-              )
-            )
-              gap(link, "subworkflow_argument_summary_limit");
-          }
-          input = mappedValue(
-            fields,
-            node.key,
-            remainder.length
-              ? incompleteArgumentValue(
-                  unionValues(remainder, node.key),
-                  "subworkflow_argument_remainder_unresolved",
-                )
-              : undefined,
-          );
-          link.callSummary.inputBindingCount = Math.min(128, entries.length);
-          if (overflow.length)
-            input = {
-              ...partialValue(input, "subworkflow_binding_limit"),
-              fieldsComplete: false,
-            };
-          if (removed.length && !original.fieldsComplete)
-            gap(link, "subworkflow_removed_input_shape_unresolved");
-          if (
-            mapper.attemptToConvertTypes === true ||
-            mapper.convertFieldsToString === true
-          ) {
-            gap(link, "subworkflow_type_conversion_unresolved");
-            preTriggerPartialCodes.push(
-              "subworkflow_type_conversion_unresolved",
-            );
-            input = partialValue(
-              input,
-              "subworkflow_type_conversion_unresolved",
-            );
-          }
-        }
-      }
+      const mapped = mapExplicitInput(
+        node,
+        original,
+        mapper,
+        resolveArgument,
+        link,
+        input,
+        removedFields,
+        preTriggerPartialCodes,
+      );
+      input = mapped.input;
+      exactExplicitFields &&= mapped.exactExplicitFields;
       if (
         toolCall &&
         isObject(node.parameters.fields) &&
@@ -951,14 +975,27 @@ export function buildSubworkflowFlows(
             try {
               const callerFlow = scope.get(input.analysisKey) ?? flow;
               if (callerFlow) {
-                const callerInputs = selfLinks
-                  .map((item) => item.caller.nodeKey)
-                  .filter(
-                    (callerKey): callerKey is string => callerKey !== null,
-                  )
-                  .map((callerKey) =>
-                    callerFlow.resolveExpression(callerKey, "$json"),
+                const callerInputs = selfLinks.flatMap((link) => {
+                  const caller = input.context.nodeByKey.get(
+                    link.caller.nodeKey ?? "",
                   );
+                  if (!caller) return [];
+                  const original = callerFlow.resolveExpression(
+                    caller.key,
+                    "$json",
+                  );
+                  const mapped = mapExplicitInput(
+                    caller,
+                    original,
+                    caller.parameters.workflowInputs,
+                    (raw) => callerFlow.resolve(caller.key, raw),
+                    link,
+                    original,
+                    new Set<string>(),
+                    [],
+                  );
+                  return [mapped.input];
+                });
                 const combined = callerInputs.length
                   ? unionValues(callerInputs, key)
                   : mappedValue({}, key);
@@ -968,6 +1005,8 @@ export function buildSubworkflowFlows(
                 );
                 if (!cell.codes.includes("subworkflow_self_reentry_unverified"))
                   cell.codes.push("subworkflow_self_reentry_unverified");
+                cell.revision++;
+                cell.valueRevision++;
               }
             } finally {
               selfPreparing.delete(input.analysisKey);
