@@ -8,7 +8,8 @@ const setupSentinelPrefix =
 const allCapsEnvPlaceholder =
   /^(?:[A-Z]{2,20}_){0,4}(?:API_?KEY|ACCESS_?TOKEN|REFRESH_?TOKEN|AUTH_?TOKEN|BEARER_?TOKEN|CLIENT_?SECRET|WEBHOOK_?SECRET|SECRET_?KEY|PRIVATE_?KEY|PASSWORD|PASSWD|SECRET|TOKEN|AUTH|CREDENTIAL)$/;
 const repeatedMask = /^(?:x{4,}|X{4,}|\*{4,}|0{6,}|\.{4,})$/;
-const highEntropyHexOrBase64 = /^[A-Za-z0-9+/=_-]{16,}$/;
+const credentialLabel =
+  /^(?:api[-_ ]?key|access[-_ ]?token|refresh[-_ ]?token|client[-_ ]?secret|webhook[-_ ]?secret|password|passwd|secret|token|credential)s?$/i;
 
 function hasRandomMixedCaseSegment(value: string): boolean {
   for (const part of value.split(/[-_\s]+/)) {
@@ -46,13 +47,20 @@ export function isCredentialPlaceholder(raw: string): boolean {
     if (
       !inner ||
       providerSecretPrefix.test(inner) ||
-      (/\d/.test(inner) && highEntropyHexOrBase64.test(inner))
+      /\d/.test(inner) ||
+      hasRandomMixedCaseSegment(inner)
     )
       return false;
-    return !/[a-f0-9]{16,}/i.test(inner);
+    // Delimiters can be part of a real password. Require a semantic setup
+    // marker instead of treating every bracketed word as a placeholder.
+    return (
+      allCapsEnvPlaceholder.test(inner) ||
+      setupSentinelPrefix.test(inner) ||
+      credentialLabel.test(inner)
+    );
   }
 
-  // Reject any value containing digits outside explicit wrapped markers so
+  // Reject any value containing digits so
   // tokens like "secret123" or "AKIAIOSFODNN7EXAMPLE" remain secret candidates.
   if (/\d/.test(candidate)) return false;
 

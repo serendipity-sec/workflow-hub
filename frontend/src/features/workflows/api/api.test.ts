@@ -13,10 +13,12 @@ import {
   deleteWorkflow,
   listMyWorkflows,
   listVersions,
+  publishVersion,
   registerVersion,
   restoreVersion,
   restoreWorkflow,
   setDownloadAvailability,
+  withdrawVersion,
 } from './api';
 
 function ok(data: unknown, status = 200) {
@@ -177,5 +179,77 @@ describe('delete and restore', () => {
       ['/api/workflows/w/restore', { method: 'POST' }],
     ]);
     expect(result.unavailableVersionIds).toEqual(['x']);
+  });
+});
+
+describe('publishVersion', () => {
+  const input = {
+    redistributionType: 'CUSTOM' as const,
+    redistributionNote: '교육용',
+    authorDisplayName: '홍길동',
+    sourceUrl: 'https://example.com/flow',
+    sensitiveDataReview: {
+      noSecrets: true,
+      noDirectAuthHeaders: true,
+      noPinData: true,
+      noPersonalData: true,
+      noInternalAddresses: true,
+    },
+  };
+
+  it('posts the form as JSON to the publish path of the chosen version', async () => {
+    authenticatedFetch.mockResolvedValue(
+      ok({
+        workflowId: 'w 1',
+        versionId: 'v/1',
+        publicationStatus: 'published',
+      }),
+    );
+
+    const result = await publishVersion('w 1', 'v/1', input);
+
+    const [path, init] = authenticatedFetch.mock.calls[0];
+    expect(path).toBe('/api/workflows/w%201/versions/v%2F1/publish');
+    expect(init?.method).toBe('POST');
+    expect(new Headers(init?.headers).get('Content-Type')).toBe(
+      'application/json',
+    );
+    expect(JSON.parse(init?.body as string)).toEqual(input);
+    expect(result.publicationStatus).toBe('published');
+  });
+
+  it('does not add fields the form left out', async () => {
+    authenticatedFetch.mockResolvedValue(
+      ok({ workflowId: 'w', versionId: 'v', publicationStatus: 'published' }),
+    );
+
+    await publishVersion('w', 'v', {
+      redistributionType: 'MIT',
+      sensitiveDataReview: input.sensitiveDataReview,
+    });
+
+    const body = JSON.parse(
+      authenticatedFetch.mock.calls[0][1]?.body as string,
+    );
+    expect(Object.keys(body).sort()).toEqual([
+      'redistributionType',
+      'sensitiveDataReview',
+    ]);
+  });
+});
+
+describe('withdrawVersion', () => {
+  it('posts to the withdraw path without a body and returns the new state', async () => {
+    authenticatedFetch.mockResolvedValue(
+      ok({ workflowId: 'w', versionId: 'v', publicationStatus: 'withdrawn' }),
+    );
+
+    const result = await withdrawVersion('w', 'v');
+
+    expect(authenticatedFetch).toHaveBeenCalledWith(
+      '/api/workflows/w/versions/v/withdraw',
+      { method: 'POST' },
+    );
+    expect(result.publicationStatus).toBe('withdrawn');
   });
 });

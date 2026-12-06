@@ -206,6 +206,7 @@ export function finishedRun(
           sinkReachableGapCount: report.counts.analysisGaps,
           environmentCheckCount: report.counts.environmentChecks,
           securityReviewRequired: scenario !== 'zero',
+          personalDataWarning: null,
         },
         reportAvailable: true,
         error: null,

@@ -2,7 +2,11 @@ import { z } from "zod";
 import { assessmentReportSchema } from "../contracts/assessment-contract.js";
 import { runAssessmentFile } from "../runtime/assessment-runner.js";
 import type { AssessmentRunOptions } from "../runtime/assessment-runner.js";
-import { buildServiceReport, serviceReportSchema } from "./service-report.js";
+import {
+  buildServiceReport,
+  serviceReportRenderingProfiles,
+  serviceReportSchema,
+} from "./service-report.js";
 import {
   createLlmContext,
   llmReviewSchema,
@@ -24,10 +28,13 @@ export const inspectionSchema = z
       value.inspectionVersion === value.serviceReport.serviceReportVersion &&
       value.serviceReport.inputSha256 === value.inputSha256 &&
       value.llm.inputSha256 === value.inputSha256 &&
-      JSON.stringify(value.serviceReport) ===
-        JSON.stringify(buildServiceReport(value.assessment)) &&
-      JSON.stringify(value.llm.context) ===
-        JSON.stringify(createLlmContext(value.assessment)),
+      serviceReportRenderingProfiles(value.assessment).some(
+        (profile) =>
+          JSON.stringify(value.serviceReport) ===
+            JSON.stringify(buildServiceReport(value.assessment, profile)) &&
+          JSON.stringify(value.llm.context) ===
+            JSON.stringify(createLlmContext(value.assessment, profile)),
+      ),
     {
       message:
         "Inspection components must be bound to the same unmodified assessment",

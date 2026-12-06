@@ -1,7 +1,10 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { assessmentReportSchema } from "../contracts/assessment-contract.js";
-import type { FileAssessment } from "../contracts/assessment-contract.js";
+import type {
+  AssessmentReport,
+  FileAssessment,
+} from "../contracts/assessment-contract.js";
 import {
   categories,
   staticLocationSchema,
@@ -1453,13 +1456,31 @@ const legacyServiceReportVersions = new Set([
   "0.8.0",
 ]);
 
+export type ServiceReportRenderingProfile = "original" | "precision";
+
+/** Two historical builds used 0.12.1; both exact presentations remain readable. */
+export function serviceReportRenderingProfiles(
+  report: AssessmentReport,
+): readonly ServiceReportRenderingProfile[] {
+  if (report.engineVersion === "0.12.1") return ["original", "precision"];
+  return report.engineVersion === "0.12.2" ? ["precision"] : ["original"];
+}
+
 /** A deterministic presentation layer. This does not change scanner coverage or authorize publication. */
-export function buildServiceReport(input: unknown): ServiceReport {
+export function buildServiceReport(
+  input: unknown,
+  renderingProfile?: ServiceReportRenderingProfile,
+): ServiceReport {
   const report = assessmentReportSchema.parse(input);
+  const profiles = serviceReportRenderingProfiles(report);
+  const selectedProfile = renderingProfile ?? profiles[0]!;
+  if (!profiles.includes(selectedProfile))
+    throw new Error("Unsupported service report rendering profile");
+  const precisionRendering = selectedProfile === "precision";
   // Reproduce historical artifacts and their LLM binding with their old semantics.
   const scoped = !legacyServiceReportVersions.has(report.engineVersion);
   const reachabilityScoped = scoped && report.engineVersion !== "0.9.0";
-  const extendedDiagnostics = ["0.12.0", "0.12.1"].includes(
+  const extendedDiagnostics = ["0.12.0", "0.12.1", "0.12.2"].includes(
     report.engineVersion,
   );
   const groupAnalysisGaps = extendedDiagnostics;
@@ -1801,6 +1822,7 @@ export function buildServiceReport(input: unknown): ServiceReport {
       const nodeKey = entry.finding.location.nodeKey;
       const primaryCode = entry.finding.evidence[0]?.code;
       const match =
+        precisionRendering &&
         report.assessmentVersion === "1.1.0" &&
         nodeKey !== null &&
         primaryCode !== undefined

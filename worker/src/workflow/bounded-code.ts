@@ -599,7 +599,8 @@ export function analyzeBoundedCode(
     if (
       hardOpaque ||
       node.type !== "Identifier" ||
-      typeof node.name !== "string"
+      typeof node.name !== "string" ||
+      typeProofs.fact(node).kind !== "array"
     )
       return false;
     const binding = state.env.get(node.name);

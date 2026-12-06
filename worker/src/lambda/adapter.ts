@@ -14,7 +14,7 @@ export const defaultVersions = {
   contractVersion: "1.0.0",
   inspectionVersion: "1.1.0",
   assessmentVersion: "1.1.0",
-  engineVersion: "0.12.1",
+  engineVersion: "0.12.2",
   rulesVersion: staticVersions.rules,
   adapterVersion: versions.adapter,
 };
