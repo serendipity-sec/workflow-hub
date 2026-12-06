@@ -38,6 +38,7 @@ import { canRetryLoad, describeWorkflowError } from '../lib/errorMessages';
 import { formatBytes } from '../lib/fileIdentityView';
 import { publicationLabel, publicationNotice } from '../lib/publication';
 import { HashCopyButton } from './FileIdentity';
+import { GuidePanel } from './GuidePanel';
 import { PublishPanel } from './PublishPanel';
 import type {
   DeletionResult,
@@ -47,17 +48,24 @@ import type {
 import '../workflows.css';
 
 type Action =
-  'download' | 'availability' | 'delete' | 'restore' | 'publish' | 'withdraw';
+  | 'download'
+  | 'availability'
+  | 'delete'
+  | 'restore'
+  | 'publish'
+  | 'withdraw'
+  | 'guide';
 type Busy = { versionId: string; action: Action; target?: boolean };
 
 /**
- * The publish form or the withdraw question open under one version.
- * `signal` is the list reload it was opened in: the rows are rebuilt on every
- * reload, so a panel from an earlier one must not come back empty.
+ * The publish form, withdraw question, or application guide panel open under
+ * one version. `signal` is the list reload it was opened in: the rows are
+ * rebuilt on every reload, so a panel from an earlier one must not come back
+ * empty.
  */
 type Panel = {
   versionId: string;
-  kind: 'publish' | 'withdraw';
+  kind: 'publish' | 'withdraw' | 'guide';
   signal: number;
 };
 
@@ -70,6 +78,9 @@ type Actions = {
   /** Rejects with the error the publish form shows; a stale version is shown above the list. */
   publish: (version: VersionMetadata, input: PublishInput) => Promise<void>;
   withdraw: (version: VersionMetadata) => void;
+  setGuideBusy: (version: VersionMetadata, busy: boolean) => void;
+  guideSaved: (notice: string) => Promise<void>;
+  guideStale: () => Promise<void>;
 };
 
 /**
@@ -107,6 +118,7 @@ export function VersionList({
   const [reloadKey, setReloadKey] = useState(0);
   // Kept here, not in the rows, so a reload or toggle cannot drop the lock.
   const [busy, setBusy] = useState<Busy | null>(null);
+  const busyRef = useRef<Busy | null>(null);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel | null>(null);
   // The version the server reported as the last one after a version-only delete.
@@ -121,6 +133,7 @@ export function VersionList({
   }, []);
 
   function updateBusy(next: Busy | null) {
+    busyRef.current = next;
     setBusy(next);
     onBusyChange(next !== null);
   }
@@ -239,6 +252,21 @@ export function VersionList({
         reload();
         await onChanged(publicationNotice(result, version.versionLabel));
       }),
+    setGuideBusy: (version, active) => {
+      if (active) {
+        updateBusy({ versionId: version.versionId, action: 'guide' });
+      } else if (
+        busyRef.current?.versionId === version.versionId &&
+        busyRef.current.action === 'guide'
+      ) {
+        updateBusy(null);
+      }
+    },
+    guideSaved: (notice) => onChanged(notice),
+    guideStale: async () => {
+      reload();
+      await onStale();
+    },
   };
 
   const idle = busy === null && !locked;
@@ -502,6 +530,17 @@ function VersionRows({
                                 name={version.versionLabel}
                                 sha256={version.sha256}
                               />
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                disabled={!idle}
+                                aria-expanded={open && panel?.kind === 'guide'}
+                                onClick={() =>
+                                  onPanelToggle(version.versionId, 'guide')
+                                }
+                              >
+                                적용 안내
+                              </Button>
                               {published ? (
                                 <Button
                                   variant="ghost"
@@ -595,6 +634,26 @@ function VersionRows({
                               onConfirm={() => actions.withdraw(version)}
                               onCancel={() =>
                                 onPanelToggle(version.versionId, 'withdraw')
+                              }
+                            />
+                          )}
+                          {open && panel?.kind === 'guide' && (
+                            <GuidePanel
+                              workflowId={workflowId}
+                              version={version}
+                              otherVersions={state.items.filter(
+                                (item) =>
+                                  item.versionId !== version.versionId &&
+                                  !isDeleted(item),
+                              )}
+                              disabled={!idle}
+                              onBusyChange={(active) =>
+                                actions.setGuideBusy(version, active)
+                              }
+                              onSaved={(notice) => actions.guideSaved(notice)}
+                              onStale={() => actions.guideStale()}
+                              onClose={() =>
+                                onPanelToggle(version.versionId, 'guide')
                               }
                             />
                           )}
