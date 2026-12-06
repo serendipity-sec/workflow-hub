@@ -44,6 +44,11 @@ export const reviewedBuiltinProfiles: ReadonlyMap<
   entry("stickyNote", [1], "workflow_annotation_declared"),
   entry("manualTrigger", [1], "manual_trigger_capability"),
   entry(
+    "executeWorkflowTrigger",
+    [1, 1.1, 1.2, 1.3],
+    "subworkflow_trigger_capability",
+  ),
+  entry(
     "scheduleTrigger",
     [1, 1.1, 1.2, 1.3, 1.4],
     "scheduled_trigger_capability",

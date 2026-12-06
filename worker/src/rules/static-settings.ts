@@ -1,8 +1,12 @@
 import { buildValueFlow } from "../workflow/value-flow.js";
+import type { ValueFlow } from "../workflow/value-flow.js";
 import { parameterTemplate } from "../workflow/parameter-template.js";
 import { parse } from "acorn";
 import { parseReference } from "../workflow/n8n.js";
-import { fixedHttpOriginPrefix } from "./local-destination.js";
+import {
+  fixedHttpOriginPrefix,
+  isFlowConstantString,
+} from "./local-destination.js";
 import type { NormalizedNode } from "../workflow/n8n.js";
 import { isObject } from "../workflow/static-context.js";
 import type { Context, JsonObject } from "../workflow/static-context.js";
@@ -22,6 +26,7 @@ const formTriggerVersions = new Set([2, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6]);
 const chatTriggerVersions = new Set([1, 1.1, 1.2, 1.3, 1.4]);
 const mcpTriggerVersions = new Set([1, 1.1, 2]);
 const httpVersions = new Set([3, 4, 4.1, 4.2, 4.3, 4.4, 4.5]);
+const emailSendVersions = new Set([1, 2, 2.1]);
 const codeVersions = new Set([1, 2]);
 const subworkflowVersions = new Set([1, 1.1, 1.2, 1.3, 1.4]);
 const rootLocation: StaticLocation = { nodeKey: null, pointer: "" };
@@ -266,14 +271,16 @@ function requestAuthentication(context: Context): RuleResult {
 
 function transportSettings(context: Context): RuleResult {
   const rule = makeRule("N8N_TRANSPORT_SETTINGS", "transport");
+  let flow: ValueFlow | undefined;
   for (const node of context.nodes) {
-    if (
-      node.type !== "n8n-nodes-base.httpRequest" &&
-      node.type !== "n8n-nodes-base.httpRequestTool"
-    )
-      continue;
+    const isHttp =
+      node.type === "n8n-nodes-base.httpRequest" ||
+      node.type === "n8n-nodes-base.httpRequestTool";
+    const isEmailSend = node.type === "n8n-nodes-base.emailSend";
+    if (!isHttp && !isEmailSend) continue;
     const scope = new Scope(rule, node);
-    if (!httpVersions.has(node.typeVersion)) {
+    const versions = isEmailSend ? emailSendVersions : httpVersions;
+    if (!versions.has(node.typeVersion)) {
       scope.diagnostic("unsupported_node_version", "/typeVersion");
       scope.finish();
       continue;
@@ -298,11 +305,29 @@ function transportSettings(context: Context): RuleResult {
         );
       }
     }
+    if (isEmailSend) {
+      scope.finish();
+      continue;
+    }
     const rawUrl = node.parameters.url;
     const urlLocation = present(node.parameters, "url")
       ? "/parameters/url"
       : "/parameters";
-    if (typeof rawUrl !== "string" || rawUrl.startsWith("=")) {
+    const resolvedConstantUrl =
+      typeof rawUrl === "string" && rawUrl.startsWith("=")
+        ? (() => {
+            const resolved = (flow ??= buildValueFlow(context)).resolve(
+              node.key,
+              rawUrl,
+            );
+            return isFlowConstantString(resolved)
+              ? resolved.constant
+              : undefined;
+          })()
+        : undefined;
+    const effectiveUrl =
+      resolvedConstantUrl !== undefined ? resolvedConstantUrl : rawUrl;
+    if (typeof effectiveUrl !== "string" || effectiveUrl.startsWith("=")) {
       scope.diagnostic("transport_url_unresolved", urlLocation);
       if (typeof rawUrl === "string") {
         if (rawUrl.slice(1).toLowerCase().startsWith("http://")) {
@@ -326,7 +351,7 @@ function transportSettings(context: Context): RuleResult {
         }
       }
     } else {
-      const url = URL.parse(rawUrl);
+      const url = URL.parse(effectiveUrl);
       if (!url || !["http:", "https:"].includes(url.protocol)) {
         scope.diagnostic("unsupported_transport_url", urlLocation);
       } else {
@@ -745,12 +770,42 @@ function dependencies(context: Context): RuleResult {
         node.parameters.source === "parameter" &&
         typeof node.parameters.workflowJson === "string" &&
         node.parameters.workflowJson.trim().length > 0;
-      scope.diagnostic(
-        inline
-          ? "inline_subworkflow_not_analyzed"
-          : "subworkflow_content_not_provided",
-        "/parameters",
-      );
+      const locator = node.parameters.workflowId;
+      const reference = isObject(locator) ? locator.value : locator;
+      const selfRef =
+        (node.parameters.source ?? "database") === "database" &&
+        isSelfWorkflowReference(reference, context);
+      if (selfRef) {
+        const hasActiveTrigger = context.nodes.some(
+          (candidate) =>
+            !candidate.disabled &&
+            candidate.type === "n8n-nodes-base.executeWorkflowTrigger",
+        );
+        if (hasActiveTrigger) {
+          scope.finding(
+            "subworkflow_self_reentry_declared",
+            present(node.parameters, "workflowId")
+              ? "/parameters/workflowId"
+              : "/parameters",
+            "info",
+            "configuration",
+            ["referenced_workflow_not_executed"],
+          );
+          scope.diagnostic(
+            "subworkflow_self_reentry_unverified",
+            "/parameters",
+          );
+        } else {
+          scope.diagnostic("subworkflow_self_trigger_missing", "/parameters");
+        }
+      } else {
+        scope.diagnostic(
+          inline
+            ? "inline_subworkflow_not_analyzed"
+            : "subworkflow_content_not_provided",
+          "/parameters",
+        );
+      }
     } else if (node.type.startsWith("@n8n/n8n-nodes-langchain.")) {
       scope.finding("ai_node_declared", "/type", "info", "configuration", [
         "model_and_tool_permissions_unverified",
@@ -824,3 +879,4 @@ export function analyzeSettings(context: Context): RuleResult[] {
 }
 import { reviewedBuiltinProfiles } from "../workflow/node-registry.js";
 import { isReviewedAiNode, coveredAiEdge } from "./ai-flow.js";
+import { isSelfWorkflowReference } from "../workflow/parameter-template.js";

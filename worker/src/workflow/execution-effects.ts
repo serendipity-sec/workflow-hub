@@ -391,19 +391,31 @@ function effectProfile(
       ],
     };
   if (
-    [
-      "n8n-nodes-base.emailSend",
-      "n8n-nodes-base.slack",
-      "n8n-nodes-base.telegram",
-    ].includes(type)
-  )
+    type === "n8n-nodes-base.emailSend" ||
+    (type === "n8n-nodes-base.gmail" &&
+      (p.resource ?? "message") === "message" &&
+      (!p.operation ||
+        p.operation === "send" ||
+        p.operation === "sendAndWait")) ||
+    type === "n8n-nodes-base.slack" ||
+    type === "n8n-nodes-base.telegram"
+  ) {
+    const operation = typeof p.operation === "string" ? p.operation : "send";
+    const supportedMail =
+      (type === "n8n-nodes-base.emailSend" &&
+        (p.resource ?? "email") === "email" &&
+        ["send", "sendAndWait"].includes(operation)) ||
+      (type === "n8n-nodes-base.gmail" &&
+        (p.resource ?? "message") === "message" &&
+        ["send", "sendAndWait"].includes(operation));
     return {
       kind: "send",
-      operation: typeof p.operation === "string" ? p.operation : "send",
+      operation,
       paths:
-        /\/(?:toEmail|toRecipients|channel|channelId|chatId|text|html|message|subject)$/,
-      gaps: ["effect_service_operation_unresolved"],
+        /\/(?:toEmail|toRecipients|sendTo|channel|channelId|chatId|text|html|message|subject)$/,
+      gaps: supportedMail ? [] : ["effect_service_operation_unresolved"],
     };
+  }
   return;
 }
 

@@ -9,7 +9,11 @@ import type {
 } from "../contracts/static-contract.js";
 import type { AbstractValue, ValueFlow } from "../workflow/value-flow.js";
 import { isExternalValue } from "../workflow/value-flow.js";
-import { localOrPrivateHost } from "./local-destination.js";
+import {
+  isFlowConstantString,
+  localOrPrivateHost,
+  resolvedHttpOriginPrefix,
+} from "./local-destination.js";
 
 const base = "n8n-nodes-base.";
 const external = isExternalValue;
@@ -45,6 +49,7 @@ class Scope {
     field: string,
     value?: AbstractValue,
     severity: Finding["severity"] = "info",
+    extraEvidence: Finding["evidence"] = [],
   ) {
     const location = locationFor(this.node, "/parameters" + field);
     const id = stableId(this.rule.ruleId, location, code);
@@ -66,7 +71,10 @@ class Scope {
       this.diagnostic("definition_finding_limit");
       return;
     }
-    const evidence: Finding["evidence"] = [{ code, location }];
+    const evidence: Finding["evidence"] = [
+      { code, location },
+      ...extraEvidence,
+    ];
     if ((value?.origins.length ?? 0) > 32)
       this.diagnostic("definition_origin_limit");
     for (const origin of value?.origins.slice(0, 32) ?? []) {
@@ -321,22 +329,44 @@ function mappedHttp(context: Context, flow: ValueFlow): RuleResult {
       scope.finish();
       continue;
     }
+    const guard = flow.isBlockedByUpstreamGuard(node.key);
+    if (guard) {
+      scope.finding(
+        "upstream_guard_blocks_normal_path",
+        "/url",
+        undefined,
+        "info",
+        [
+          {
+            code: "code_guard_blocks_normal_path",
+            location: locationFor(guard, "/parameters/jsCode"),
+          },
+        ],
+      );
+      scope.finish();
+      continue;
+    }
     const value = flow.resolve(node.key, raw);
-    const constant = (value as AbstractValue & { constant?: unknown }).constant;
-    const exact =
-      value.status === "resolved" && typeof constant === "string"
-        ? constant
-        : undefined;
+    const exact = isFlowConstantString(value) ? value.constant : undefined;
     const expression =
       exact === undefined && raw.startsWith("=") && /\{\{|\}\}/.test(raw);
     const literal = exact ?? (raw.startsWith("=") ? raw.slice(1) : raw);
-    // Only an origin entirely before interpolation is fixed. A literal suffix,
-    // encoding call or a host/path condition never proves an allowlist.
+    // Only an origin entirely before interpolation (or composed purely of
+    // literal constants before a `/`, `?`, or `#` delimiter) is fixed. A literal
+    // suffix, encoding call or host/path condition never proves an allowlist.
     const prefix = expression
       ? literal.slice(0, literal.indexOf("{{"))
       : literal;
-    const match = /^https?:\/\/[^/?#{}\\\s]+[/?#]/i.exec(prefix);
-    if (expression && !match)
+    const literalMatch = /^https?:\/\/[^/?#{}\\\s]+[/?#]/i.exec(prefix);
+    const resolvedOrigin = expression
+      ? resolvedHttpOriginPrefix(node.key, raw, flow).fixedOrigin
+      : undefined;
+    const fixedUrl = !expression
+      ? URL.parse(literal)
+      : literalMatch
+        ? URL.parse(literalMatch[0])
+        : (resolvedOrigin ?? null);
+    if (expression && !fixedUrl)
       scope.value(flow, "/url", raw, "http_destination");
     else if (expression)
       scope.finding(
@@ -344,11 +374,7 @@ function mappedHttp(context: Context, flow: ValueFlow): RuleResult {
         "/url",
         flow.resolve(node.key, raw),
       );
-    const url = !expression
-      ? URL.parse(literal)
-      : match
-        ? URL.parse(match[0])
-        : null;
+    const url = fixedUrl;
     if (url && localOrPrivateHost(url.hostname))
       scope.finding(
         "http_local_or_private_destination_candidate",
@@ -358,7 +384,7 @@ function mappedHttp(context: Context, flow: ValueFlow): RuleResult {
       );
     if (
       expression &&
-      match &&
+      fixedUrl &&
       flow.resolve(node.key, raw).status !== "resolved"
     )
       scope.diagnostic("http_resource_provenance_unresolved");

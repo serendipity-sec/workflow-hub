@@ -12,11 +12,25 @@ type Kind =
   | "regexp"
   | "date";
 type Fact = { kind: Kind; element?: Fact; splitElement?: Fact };
+type ScopeBounds = { start: number; end: number };
+type Frame = { node: unknown; scope: ScopeBounds | undefined };
 const unknown: Fact = { kind: "unknown" };
+const scopeNodeTypes = new Set([
+  "Program",
+  "BlockStatement",
+  "FunctionDeclaration",
+  "FunctionExpression",
+  "ArrowFunctionExpression",
+  "CatchClause",
+  "ForStatement",
+  "ForInStatement",
+  "ForOfStatement",
+]);
 
 /** Small parse-only proofs. Ambiguous bindings, writes and excess syntax fail closed. */
 export function builtinProofs(ast: unknown) {
   const bindings = new Map<string, Record<string, unknown>>();
+  const bindingScopes = new Map<string, ScopeBounds | undefined>();
   const ambiguous = new Set<string>();
   const written = new Set<string>();
   const mutable = new Set<string>();
@@ -42,10 +56,17 @@ export function builtinProofs(ast: unknown) {
       : [],
   );
   let hasMemberWrites = false;
-  const pending = [ast];
+  const rootScope: ScopeBounds | undefined =
+    isObject(ast) &&
+    typeof ast.start === "number" &&
+    typeof ast.end === "number"
+      ? { start: ast.start, end: ast.end }
+      : undefined;
+  const pending: Frame[] = [{ node: ast, scope: rootScope }];
   let remaining = 10000;
   const bind = (
     pattern: unknown,
+    scope: ScopeBounds | undefined,
     initializer?: Record<string, unknown>,
     canWrite = false,
   ) => {
@@ -60,6 +81,7 @@ export function builtinProofs(ast: unknown) {
           part.name,
           part === pattern ? (initializer ?? part) : part,
         );
+        bindingScopes.set(part.name, scope);
       } else parts.push(...Object.values(part).flat());
     }
   };
@@ -88,8 +110,16 @@ export function builtinProofs(ast: unknown) {
     }
   };
   while (pending.length && --remaining > 0) {
-    const node = pending.pop();
+    const frame = pending.pop()!;
+    const node = frame.node;
     if (!isObject(node)) continue;
+    const nodeScope: ScopeBounds | undefined =
+      typeof node.type === "string" &&
+      scopeNodeTypes.has(node.type) &&
+      typeof node.start === "number" &&
+      typeof node.end === "number"
+        ? { start: node.start, end: node.end }
+        : frame.scope;
     if (
       node.type === "VariableDeclaration" &&
       node.kind === "let" &&
@@ -104,12 +134,15 @@ export function builtinProofs(ast: unknown) {
     if (node.type === "VariableDeclarator")
       bind(
         node.id,
+        // `var` hoists to function/program scope, handled conservatively via
+        // top-level vs block scope: only block/program bindings get block scope.
+        nodeScope,
         topLevelDeclarations.has(node) && isObject(node.init)
           ? node.init
           : undefined,
       );
     if (node.type === "ClassDeclaration" || node.type === "ClassExpression")
-      bind(node.id);
+      bind(node.id, nodeScope);
     if (
       [
         "FunctionExpression",
@@ -117,11 +150,16 @@ export function builtinProofs(ast: unknown) {
         "ArrowFunctionExpression",
       ].includes(String(node.type))
     ) {
-      if (node.id) bind(node.id);
+      if (node.id)
+        bind(
+          node.id,
+          node.type === "FunctionDeclaration" ? frame.scope : nodeScope,
+        );
       if (Array.isArray(node.params))
-        node.params.forEach((param) => bind(param, undefined, true));
+        node.params.forEach((param) => bind(param, nodeScope, undefined, true));
     }
-    if (node.type === "CatchClause") bind(node.param, undefined, true);
+    if (node.type === "CatchClause")
+      bind(node.param, nodeScope, undefined, true);
     if (
       node.type === "AssignmentExpression" ||
       node.type === "UpdateExpression"
@@ -155,11 +193,31 @@ export function builtinProofs(ast: unknown) {
         });
       }
     }
-    for (const child of Object.values(node)) {
-      if (Array.isArray(child)) pending.push(...child);
-      else if (isObject(child)) pending.push(child);
+    for (const [key, child] of Object.entries(node)) {
+      const childScope =
+        key === "id" && node.type === "FunctionDeclaration"
+          ? frame.scope
+          : nodeScope;
+      if (Array.isArray(child)) {
+        for (const item of child)
+          if (isObject(item)) pending.push({ node: item, scope: childScope });
+      } else if (isObject(child))
+        pending.push({ node: child, scope: childScope });
     }
   }
+  const inLexicalScope = (
+    name: string,
+    node: Record<string, unknown>,
+  ): boolean => {
+    const scope = bindingScopes.get(name);
+    return (
+      scope !== undefined &&
+      typeof node.start === "number" &&
+      typeof node.end === "number" &&
+      node.start >= scope.start &&
+      node.end <= scope.end
+    );
+  };
   const isGlobal = (name: string) =>
     remaining > 0 && !bindings.has(name) && !written.has(name);
   const initializedReference = (node: Record<string, unknown>): boolean => {
@@ -168,6 +226,7 @@ export function builtinProofs(ast: unknown) {
     return (
       binding !== undefined &&
       !ambiguous.has(node.name) &&
+      inLexicalScope(node.name, node) &&
       typeof binding.end === "number" &&
       typeof node.start === "number" &&
       binding.end <= node.start
@@ -259,10 +318,12 @@ export function builtinProofs(ast: unknown) {
             if (callback.index === 2) return receiver;
           }
         }
-        // Do not infer values before their initializer has executed (TDZ/hoisting).
+        // Do not infer values before their initializer has executed or outside
+        // the binding's owning lexical block/scope (TDZ/hoisting/block exit).
         if (
-          typeof binding.end === "number" &&
-          typeof node.start === "number" &&
+          !inLexicalScope(name, node) ||
+          typeof binding.end !== "number" ||
+          typeof node.start !== "number" ||
           binding.end > node.start
         )
           return unknown;

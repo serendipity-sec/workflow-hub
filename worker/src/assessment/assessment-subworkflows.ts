@@ -19,7 +19,9 @@ import {
   type ValueFlow,
 } from "../workflow/value-flow.js";
 import { containsFromAi } from "../workflow/execution-effects.js";
+import { isSelfWorkflowReference } from "../workflow/parameter-template.js";
 import { rebindCall } from "../workflow/item-proofs.js";
+export { isSelfWorkflowReference };
 import type { NormalizedNode } from "../workflow/n8n.js";
 
 export interface AssessmentInput {
@@ -93,6 +95,24 @@ export function planSubworkflows(
           : isWorkflowTool(node)
             ? undefined
             : locator;
+        if (isSelfWorkflowReference(reference, parent.context)) {
+          const hasActiveTrigger = parent.context.nodes.some(
+            (candidate) =>
+              !candidate.disabled &&
+              candidate.type === "n8n-nodes-base.executeWorkflowTrigger",
+          );
+          link.source = "inline_definition";
+          link.status = "cycle";
+          link.childAnalysisKey = null;
+          link.childInputSha256 = parent.inputSha256;
+          link.codes = hasActiveTrigger
+            ? [
+                "subworkflow_self_reentry_static_only",
+                "subworkflow_self_reentry_unverified",
+              ]
+            : ["subworkflow_self_trigger_missing"];
+          continue;
+        }
         if (
           typeof reference !== "string" ||
           !reference ||
@@ -268,6 +288,7 @@ export function buildSubworkflowFlows(
     ...new Set(stateCells(key).flatMap((cell) => cell.codes)),
   ];
   const preparing = new Set<string>();
+  const selfPreparing = new Set<string>();
   const cyclicBindings = new Set<string>();
   const mappingFlows = new Map<string, Map<string, ValueFlow>>();
   const outputs = new Map<string, AbstractValue>();
@@ -894,6 +915,12 @@ export function buildSubworkflowFlows(
       const node = parent.context.nodeByKey.get(input.caller!.nodeKey!)!;
       binding = prepare(parent, node, input, link);
     }
+    const selfLinks = links.filter(
+      (item) =>
+        item.parentAnalysisKey === input.analysisKey &&
+        item.codes.includes("subworkflow_self_reentry_static_only") &&
+        !input.context.nodeByKey.get(item.caller.nodeKey ?? "")?.disabled,
+    );
     const flow = buildValueFlow(input.context, {
       sourceAnnotations: annotationsFor(input),
       callContext: input.analysisKey,
@@ -908,11 +935,46 @@ export function buildSubworkflowFlows(
             (revision, cell) => revision + cell.valueRevision,
             0,
           ),
-        get: (key) =>
-          input.context.nodeByKey.get(key)?.type ===
-          "n8n-nodes-base.executeWorkflowTrigger"
-            ? cellFor(input.analysisKey).value
-            : undefined,
+        get: (key) => {
+          if (
+            input.context.nodeByKey.get(key)?.type !==
+            "n8n-nodes-base.executeWorkflowTrigger"
+          )
+            return undefined;
+          const cell = cellFor(input.analysisKey);
+          if (
+            !cell.value &&
+            selfLinks.length &&
+            !selfPreparing.has(input.analysisKey)
+          ) {
+            selfPreparing.add(input.analysisKey);
+            try {
+              const callerFlow = scope.get(input.analysisKey) ?? flow;
+              if (callerFlow) {
+                const callerInputs = selfLinks
+                  .map((item) => item.caller.nodeKey)
+                  .filter(
+                    (callerKey): callerKey is string => callerKey !== null,
+                  )
+                  .map((callerKey) =>
+                    callerFlow.resolveExpression(callerKey, "$json"),
+                  );
+                const combined = callerInputs.length
+                  ? unionValues(callerInputs, key)
+                  : mappedValue({}, key);
+                cell.value = rebindCall(
+                  partialValue(combined, "subworkflow_self_reentry_unverified"),
+                  input.analysisKey,
+                );
+                if (!cell.codes.includes("subworkflow_self_reentry_unverified"))
+                  cell.codes.push("subworkflow_self_reentry_unverified");
+              }
+            } finally {
+              selfPreparing.delete(input.analysisKey);
+            }
+          }
+          return cell.value;
+        },
         diagnosticCodes: () => [...cellFor(input.analysisKey).codes],
         subworkflowDiagnosticCodes: (nodeKey) => {
           const link = links.find(

@@ -312,7 +312,8 @@ def run(mode, fields):
                     diagnostic("python_ast_limit", index)
                     continue
                 aliases = {name: "builtins." + name for name in ("eval", "exec", "compile", "print", "open", "__import__")}
-                tainted = {"_query"} if field.get("inputProfile") == "model_tool" else {"_json", "_input", "_items", "_item", "items"}
+                tainted = {"_query", "query"} if field.get("inputProfile") == "model_tool" else {"_json", "_input", "_items", "_item", "items"}
+                non_static = set(tainted)
                 for item in nodes:
                     if isinstance(item, ast.Import):
                         for entry in item.names:
@@ -325,6 +326,24 @@ def run(mode, fields):
                                 aliases[entry.asname or entry.name] = item.module + "." + entry.name
                     elif isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                         aliases.pop(item.name, None)
+                        non_static.add(item.name)
+                        if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                            for arg in [*item.args.posonlyargs, *item.args.args, *item.args.kwonlyargs]:
+                                non_static.add(arg.arg)
+                            if item.args.vararg:
+                                non_static.add(item.args.vararg.arg)
+                            if item.args.kwarg:
+                                non_static.add(item.args.kwarg.arg)
+                    elif isinstance(item, (ast.For, ast.AsyncFor)):
+                        for binding in ast.walk(item.target):
+                            if isinstance(binding, ast.Name):
+                                non_static.add(binding.id)
+                    elif isinstance(item, ast.ExceptHandler) and item.name:
+                        non_static.add(item.name)
+                    elif isinstance(item, ast.AugAssign):
+                        for binding in ast.walk(item.target):
+                            if isinstance(binding, ast.Name):
+                                non_static.add(binding.id)
 
                 def name_of(item):
                     # Iterative resolution prevents RecursionError on deep chains
@@ -343,10 +362,82 @@ def run(mode, fields):
                 def external(item):
                     return any(isinstance(part, ast.Name) and part.id in tainted for part in ast.walk(item))
 
+                db_connect_calls = {
+                    "sqlite3.connect",
+                    "psycopg2.connect",
+                    "psycopg.connect",
+                    "pymysql.connect",
+                    "MySQLdb.connect",
+                    "mysql.connector.connect",
+                    "pyodbc.connect",
+                    "duckdb.connect",
+                    "aiosqlite.connect",
+                    "asyncpg.connect",
+                    "sqlalchemy.create_engine",
+                }
+                db_connections = set()
+                db_cursors = set()
+                static_strings = set()
+
+                def is_connect_expr(expr):
+                    return isinstance(expr, ast.Call) and (
+                        name_of(expr.func) in db_connect_calls
+                        or (
+                            isinstance(expr.func, ast.Attribute)
+                            and expr.func.attr == "connect"
+                            and isinstance(expr.func.value, ast.Name)
+                            and expr.func.value.id in db_connections
+                        )
+                    )
+
+                def is_cursor_expr(expr):
+                    return (
+                        isinstance(expr, ast.Call)
+                        and isinstance(expr.func, ast.Attribute)
+                        and expr.func.attr == "cursor"
+                        and (
+                            (
+                                isinstance(expr.func.value, ast.Name)
+                                and expr.func.value.id in db_connections
+                            )
+                            or is_connect_expr(expr.func.value)
+                        )
+                    )
+
+                def is_static_sql_expr(expr):
+                    if isinstance(expr, ast.Constant) and isinstance(expr.value, str):
+                        return True
+                    if isinstance(expr, ast.Name):
+                        return (
+                            expr.id in static_strings
+                            and expr.id not in non_static
+                            and expr.id not in tainted
+                        )
+                    if isinstance(expr, ast.BinOp) and isinstance(expr.op, ast.Add):
+                        return is_static_sql_expr(expr.left) and is_static_sql_expr(
+                            expr.right
+                        )
+                    return False
+
                 # Bounded union dataflow: reassignment/control flow is conservative.
                 for _ in range(8):
                     changed = False
                     for item in nodes:
+                        if isinstance(item, (ast.With, ast.AsyncWith)):
+                            for witem in item.items:
+                                if not witem.optional_vars:
+                                    continue
+                                if is_connect_expr(witem.context_expr):
+                                    for binding in ast.walk(witem.optional_vars):
+                                        if isinstance(binding, ast.Name) and binding.id not in db_connections:
+                                            db_connections.add(binding.id)
+                                            changed = True
+                                elif is_cursor_expr(witem.context_expr):
+                                    for binding in ast.walk(witem.optional_vars):
+                                        if isinstance(binding, ast.Name) and binding.id not in db_cursors:
+                                            db_cursors.add(binding.id)
+                                            changed = True
+                            continue
                         if not isinstance(item, (ast.Assign, ast.AnnAssign, ast.NamedExpr)) or item.value is None:
                             continue
                         targets = item.targets if isinstance(item, ast.Assign) else [item.target]
@@ -360,6 +451,21 @@ def run(mode, fields):
                                     if external(item.value) and binding.id not in tainted:
                                         tainted.add(binding.id)
                                         changed = True
+                                    if is_connect_expr(item.value) and binding.id not in db_connections:
+                                        db_connections.add(binding.id)
+                                        changed = True
+                                    elif is_cursor_expr(item.value) and binding.id not in db_cursors:
+                                        db_cursors.add(binding.id)
+                                        changed = True
+                                    if is_static_sql_expr(item.value):
+                                        if binding.id not in non_static and binding.id not in static_strings:
+                                            static_strings.add(binding.id)
+                                            changed = True
+                                    else:
+                                        if binding.id not in non_static:
+                                            non_static.add(binding.id)
+                                            static_strings.discard(binding.id)
+                                            changed = True
                     if not changed:
                         break
                 else:
@@ -371,7 +477,40 @@ def run(mode, fields):
                     call = name_of(item.func)
                     arguments = list(item.args) + [entry.value for entry in item.keywords]
                     influenced = any(external(argument) for argument in arguments)
-                    if call in ("os.system", "os.popen", "subprocess.getoutput", "subprocess.getstatusoutput") or (call.startswith("subprocess.") and call.rsplit(".", 1)[1] in ("run", "Popen", "call", "check_call", "check_output")):
+                    if (
+                        isinstance(item.func, ast.Attribute)
+                        and item.func.attr in ("execute", "executemany", "executescript")
+                        and (
+                            (
+                                isinstance(item.func.value, ast.Name)
+                                and item.func.value.id in (db_connections | db_cursors)
+                            )
+                            or is_cursor_expr(item.func.value)
+                            or is_connect_expr(item.func.value)
+                        )
+                    ):
+                        finding(index, "python_sql_execution_call", line=item.lineno)
+                        sql_arg = (
+                            item.args[0]
+                            if item.args
+                            else next(
+                                (
+                                    entry.value
+                                    for entry in item.keywords
+                                    if entry.arg in ("sql", "query")
+                                ),
+                                None,
+                            )
+                        )
+                        if sql_arg is not None and not is_static_sql_expr(sql_arg):
+                            finding(
+                                index,
+                                "python_external_input_sql_call"
+                                if external(sql_arg)
+                                else "python_dynamic_sql_call",
+                                line=item.lineno,
+                            )
+                    elif call in ("os.system", "os.popen", "subprocess.getoutput", "subprocess.getstatusoutput") or (call.startswith("subprocess.") and call.rsplit(".", 1)[1] in ("run", "Popen", "call", "check_call", "check_output")):
                         shell = call in ("os.system", "os.popen", "subprocess.getoutput", "subprocess.getstatusoutput") or any(entry.arg == "shell" and isinstance(entry.value, ast.Constant) and entry.value.value is True for entry in item.keywords)
                         finding(index, "python_process_execution_call", line=item.lineno)
                         if influenced:

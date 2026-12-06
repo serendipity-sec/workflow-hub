@@ -41,7 +41,8 @@ register(
    approval_subject_and_runtime_enforcement_unverified tool_effect_actual_permissions_unverified
    idempotency_server_enforcement_unverified memory_subject_boundary_unverified
    idempotency_scope_or_server_contract_unverified tool_approval_policy_or_path_unverified
-   retry_approval_scope_unresolved error_catch_and_storage_scope_unverified execution_cycle_limit_unverified`,
+   retry_approval_scope_unresolved error_catch_and_storage_scope_unverified execution_cycle_limit_unverified
+   code_guard_blocks_normal_path`,
   {
     kind: "environment_evidence",
     scopeOnly: false,
@@ -354,7 +355,9 @@ register(
    binary_connection_unresolved ai_chat_message_type_unresolved binary_expression_effects_unresolved
    code_loop_carried_state_unverified tool_cross_field_match
    code_logging_scope_unresolved code_log_loop_summary code_log_alias_mutation_unresolved
-   code_log_call_unresolved code_log_scope_limit code_log_async_resumption_unresolved`,
+   code_log_call_unresolved code_log_scope_limit code_log_async_resumption_unresolved
+   code_static_data_unverified node_parameter_reference_unresolved
+   subworkflow_self_reentry_static_only subworkflow_self_reentry_unverified subworkflow_self_trigger_missing`,
   {
     kind: "analyzer_extension",
     scopeOnly: false,

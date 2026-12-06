@@ -9,6 +9,7 @@ import type {
 import { isObject } from "../workflow/static-context.js";
 import type { Context, ScalarField } from "../workflow/static-context.js";
 import type { GitleaksResult } from "../runtime/gitleaks.js";
+import { isCredentialPlaceholder } from "../workflow/credential-placeholder.js";
 
 const rootLocation: StaticLocation = { nodeKey: null, pointer: "" };
 const findingLimit = 32;
@@ -34,6 +35,12 @@ function addCandidate(
   rule: RuleResult,
   field: ScalarField,
   code: string,
+  options?: {
+    severity?: Finding["severity"];
+    claim?: Finding["claim"];
+    assumptions?: string[];
+    remediation?: Finding["remediation"];
+  },
 ): void {
   // Hash the private source pointer; expose only the masked location.
   const id = stableId(
@@ -50,12 +57,16 @@ function addCandidate(
     id,
     ruleId: rule.ruleId,
     category: rule.category,
-    severity: rule.category === "secrets" ? "high" : "medium",
-    claim: "candidate",
+    severity:
+      options?.severity ?? (rule.category === "secrets" ? "high" : "medium"),
+    claim: options?.claim ?? "candidate",
     location: field.location,
     evidence: [{ code, location: field.location }],
-    assumptions: ["static_definition_only", "candidate_not_verified"],
-    remediation: {
+    assumptions: options?.assumptions ?? [
+      "static_definition_only",
+      "candidate_not_verified",
+    ],
+    remediation: options?.remediation ?? {
       code:
         rule.category === "secrets"
           ? "remove_literal_secret"
@@ -141,8 +152,26 @@ export function analyzeContent(
     }
   }
   for (const field of context.fields) {
-    if (literalCredential(context, field))
-      addCandidate(secrets, field, "literal_credential_field");
+    if (literalCredential(context, field)) {
+      if (isCredentialPlaceholder(field.value))
+        addCandidate(secrets, field, "credential_placeholder_configured", {
+          severity: "info",
+          claim: "configuration",
+          assumptions: [
+            "static_definition_only",
+            "placeholder_not_verified_live",
+          ],
+          remediation: {
+            code: "configure_credential_reference",
+            checks: [
+              "replace_placeholder_with_credential_reference",
+              "verify_required_behavior",
+              "rescan_changed_file",
+            ],
+          },
+        });
+      else addCandidate(secrets, field, "literal_credential_field");
+    }
     let candidates = 0;
     const scan = (
       pattern: RegExp,

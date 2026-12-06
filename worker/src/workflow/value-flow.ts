@@ -20,6 +20,7 @@ import {
   matchLocalCatalogEffect,
 } from "./node-catalog.js";
 import { preserveValueShape } from "./value-shape.js";
+import { isCredentialPlaceholder } from "./credential-placeholder.js";
 import { analyzeCodeLogs, type CodeLogResult } from "./code-log-flow.js";
 import type { NormalizedNode } from "./n8n.js";
 import { isObject, stringSelector } from "./static-context.js";
@@ -107,6 +108,8 @@ export interface AbstractValue {
   projectionDependencies?: AbstractValue[];
   /** Serialized contents were fully mapped; this does not preserve JSON shape. */
   contentComplete?: true;
+  /** True only when a standard Code node stops with a throw on all non-opaque paths. */
+  alwaysThrows?: boolean;
 }
 export interface FlowDiagnostic {
   nodeKey: string;
@@ -157,6 +160,7 @@ export interface ValueFlow {
     value: AbstractValue,
     path: string[],
   ): AbstractValue;
+  isBlockedByUpstreamGuard(nodeKey: string): NormalizedNode | undefined;
   readonly diagnostics: FlowDiagnostic[];
 }
 
@@ -711,6 +715,8 @@ export function buildValueFlow(
       value(() => analyzer.output(nodeKey, path, port)),
     selectValue: (nodeKey, input, path) =>
       value(() => analyzer.selectValue(nodeKey, input, path)),
+    isBlockedByUpstreamGuard: (nodeKey) =>
+      analyzer.isBlockedByUpstreamGuard(nodeKey),
     projectOrigin: (origin, path) =>
       runObserved(
         () => analyzer.projectOrigin(origin, path),
@@ -1219,6 +1225,52 @@ class ValueFlowAnalyzer implements ValueFlow {
     return this.nodeValue(nodeKey, parts(fieldPath), port, 0);
   }
 
+  isBlockedByUpstreamGuard(
+    nodeKey: string,
+    visiting = new Set<string>(),
+  ): NormalizedNode | undefined {
+    if (visiting.has(nodeKey)) return undefined;
+    const node = this.context.nodeByKey.get(nodeKey);
+    if (!node) return undefined;
+    if (
+      node.type.toLowerCase().includes("trigger") ||
+      node.type === prefix + "webhook" ||
+      node.type === prefix + "emailReadImap"
+    )
+      return undefined;
+    if (this.context.unsupportedEdges.some((edge) => edge.to === nodeKey))
+      return undefined;
+    const incoming = this.context.edges.filter((edge) => edge.to === nodeKey);
+    if (!incoming.length) return undefined;
+    visiting.add(nodeKey);
+    let firstGuard: NormalizedNode | undefined;
+    try {
+      for (const edge of incoming) {
+        const from = this.context.nodeByKey.get(edge.from);
+        if (!from) return undefined;
+        if (
+          !from.disabled &&
+          from.type === prefix + "code" &&
+          from.raw.continueOnFail !== true &&
+          (from.raw.onError === undefined ||
+            from.raw.onError === "stopWorkflow")
+        ) {
+          const codeOutput = this.codeValue(from, [], 0);
+          if (codeOutput.alwaysThrows === true) {
+            firstGuard ??= from;
+            continue;
+          }
+        }
+        const nested = this.isBlockedByUpstreamGuard(from.key, visiting);
+        if (!nested) return undefined;
+        firstGuard ??= nested;
+      }
+      return firstGuard;
+    } finally {
+      visiting.delete(nodeKey);
+    }
+  }
+
   projectOrigin(origin: Origin, path: string[]): AbstractValue | undefined {
     if (!safeParts(path) || !this.bounded(origin.nodeKey, 0)) return;
     if (
@@ -1401,11 +1453,16 @@ class ValueFlowAnalyzer implements ValueFlow {
       };
     }
     const inferred = this.classify(fieldName);
+    const placeholderSecret =
+      inferred.sensitivity === "secret_candidate" &&
+      typeof value === "string" &&
+      isCredentialPlaceholder(value);
     const stringPii =
       typeof value === "string" &&
       /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(value);
-    const sensitivity =
-      inferred.sensitivity !== "unknown"
+    const sensitivity = placeholderSecret
+      ? "public_literal"
+      : inferred.sensitivity !== "unknown"
         ? inferred.sensitivity
         : stringPii
           ? "pii_candidate"
@@ -1433,11 +1490,13 @@ class ValueFlowAnalyzer implements ValueFlow {
         sensitivity,
         ...(stringPii ? ["pii_candidate" as const] : []),
       ]),
-      sensitivityBasis: inferred.basis.length
-        ? inferred.basis
-        : stringPii
-          ? ["literal_format_inference"]
-          : ["literal_definition"],
+      sensitivityBasis: placeholderSecret
+        ? ["credential_placeholder_inference"]
+        : inferred.basis.length
+          ? inferred.basis
+          : stringPii
+            ? ["literal_format_inference"]
+            : ["literal_definition"],
       trust: "internal",
       transforms: [],
       guards: [],
@@ -1969,6 +2028,73 @@ class ValueFlowAnalyzer implements ValueFlow {
           sensitivityBasis: ["credential_reference"],
           trust: "internal",
         };
+      }
+      if (ref.kind === "node_param") {
+        const matchingNodes = this.context.nodes.filter(
+          (candidate) => candidate.name === ref.name,
+        );
+        const source =
+          matchingNodes.length === 1 ? matchingNodes[0] : undefined;
+        if (!source)
+          return this.unknown(nodeKey, "node_parameter_reference_unresolved");
+        const paramKey = `param:${source.key}:${pointer(ref.path)}`;
+        if (this.active.has(paramKey)) {
+          this.note(nodeKey, "cyclic_dataflow");
+          return this.unknown(nodeKey, "cyclic_dataflow");
+        }
+        let targetValue: unknown = source.parameters;
+        for (const segment of ref.path) {
+          if (Array.isArray(targetValue) && /^\d+$/.test(segment)) {
+            targetValue = targetValue[Number(segment)];
+          } else if (
+            isObject(targetValue) &&
+            Object.hasOwn(targetValue, segment)
+          ) {
+            targetValue = targetValue[segment];
+          } else {
+            targetValue = undefined;
+            break;
+          }
+        }
+        if (targetValue === undefined)
+          return this.unknown(nodeKey, "node_parameter_reference_unresolved");
+        if (typeof targetValue === "string" && targetValue.startsWith("=")) {
+          this.active.add(paramKey);
+          try {
+            return this.resolveValue(
+              source.key,
+              targetValue,
+              { fieldName: ref.path.at(-1) },
+              depth + 1,
+            );
+          } finally {
+            this.active.delete(paramKey);
+          }
+        }
+        const containsDynamicExpression = (value: unknown): boolean => {
+          const stack: unknown[] = [value];
+          let budget = 512;
+          while (stack.length && budget-- > 0) {
+            const current = stack.pop();
+            if (typeof current === "string" && current.startsWith("="))
+              return true;
+            if (Array.isArray(current)) stack.push(...current);
+            else if (isObject(current)) stack.push(...Object.values(current));
+          }
+          return budget <= 0;
+        };
+        if (containsDynamicExpression(targetValue))
+          return this.unknown(
+            nodeKey,
+            "node_parameter_reference_unresolved",
+            this.parameterExpressions(source.key, targetValue, depth + 1),
+          );
+        return this.literal(
+          source.key,
+          targetValue,
+          ref.path.at(-1) ?? "",
+          depth + 1,
+        );
       }
       const source = this.context.nodeByName.get(ref.name!);
       if (!source || !this.connected(source.key, nodeKey))
@@ -2633,7 +2759,7 @@ class ValueFlowAnalyzer implements ValueFlow {
 
   private reference(ast: Record<string, unknown>):
     | {
-        kind: "current" | "direct" | "credential";
+        kind: "current" | "direct" | "credential" | "node_param";
         name?: string;
         path: string[];
         selector?: ItemContext["selector"];
@@ -2683,6 +2809,13 @@ class ValueFlowAnalyzer implements ValueFlow {
     )
       return { kind: "direct", name: suffix[0], path: suffix.slice(2) };
     if (
+      current.type === "Identifier" &&
+      current.name === "$node" &&
+      suffix.length >= 3 &&
+      suffix[1] === "parameter"
+    )
+      return { kind: "node_param", name: suffix[0], path: suffix.slice(2) };
+    if (
       current.type === "CallExpression" &&
       isObject(current.callee) &&
       current.callee.name === "$" &&
@@ -2690,16 +2823,22 @@ class ValueFlowAnalyzer implements ValueFlow {
       current.arguments.length === 1 &&
       isObject(current.arguments[0]) &&
       current.arguments[0].type === "Literal" &&
-      typeof current.arguments[0].value === "string" &&
-      suffix[0] === "item" &&
-      suffix[1] === "json"
-    )
-      return {
-        kind: "direct",
-        name: current.arguments[0].value,
-        path: suffix.slice(2),
-        selector: "paired",
-      };
+      typeof current.arguments[0].value === "string"
+    ) {
+      if (suffix[0] === "item" && suffix[1] === "json")
+        return {
+          kind: "direct",
+          name: current.arguments[0].value,
+          path: suffix.slice(2),
+          selector: "paired",
+        };
+      if (suffix[0] === "params" && suffix.length >= 2)
+        return {
+          kind: "node_param",
+          name: current.arguments[0].value,
+          path: suffix.slice(1),
+        };
+    }
     if (
       current.type === "Identifier" &&
       ["$env", "$credentials"].includes(String(current.name))
@@ -3493,7 +3632,13 @@ class ValueFlowAnalyzer implements ValueFlow {
       node.type === prefix + "gmail" &&
       [2.1, 2.2].includes(node.typeVersion) &&
       (node.parameters.resource ?? "message") === "message" &&
-      ["get", "getAll"].includes(stringSelector(operation));
+      (["get", "getAll"].includes(stringSelector(operation)) ||
+        operation === "sendAndWait");
+    const emailWait =
+      node.type === prefix + "emailSend" &&
+      node.typeVersion === 2.1 &&
+      (node.parameters.resource ?? "email") === "email" &&
+      operation === "sendAndWait";
     const airtable =
       node.type === prefix + "airtable" &&
       [2, 2.1, 2.2].includes(node.typeVersion) &&
@@ -3522,11 +3667,21 @@ class ValueFlowAnalyzer implements ValueFlow {
       operation === "get";
     const trigger =
       node.type === prefix + "errorTrigger" && node.typeVersion === 1;
-    if (gmail || airtable || sheets || http || trigger || notion || docs) {
+    if (
+      gmail ||
+      emailWait ||
+      airtable ||
+      sheets ||
+      http ||
+      trigger ||
+      notion ||
+      docs
+    ) {
       const source = this.source(node, path, "node_output", depth + 1);
       source.trust = "external";
       if (
         gmail &&
+        operation !== "sendAndWait" &&
         (!path.length ||
           path.some((part) =>
             /^(?:from|to|cc|bcc|sender|replyTo|text|html|snippet)$/i.test(part),
@@ -5103,6 +5258,28 @@ class ValueFlowAnalyzer implements ValueFlow {
           ...value.sensitivityClasses,
         ]).sort((a, b) => severity(b) - severity(a))
       : result.sensitivityClasses;
+    const combinedPaths = unique([...result.paths, ...value.paths]);
+    const pathLimitExceeded =
+      combinedPaths.length > valueFlowLimits.alternatives;
+    const boundedPaths = (() => {
+      if (!pathLimitExceeded) return combinedPaths;
+      const isDisabledPath = (entry: string[]) =>
+        entry.some((key) => this.context.nodeByKey.get(key)?.disabled);
+      const disabledPaths = combinedPaths.filter(isDisabledPath);
+      const activePaths = combinedPaths.filter(
+        (entry) => !isDisabledPath(entry),
+      );
+      if (!disabledPaths.length || !activePaths.length)
+        return combinedPaths.slice(0, valueFlowLimits.alternatives);
+      const disabledCap = Math.min(
+        disabledPaths.length,
+        Math.floor(valueFlowLimits.alternatives / 2),
+      );
+      return [
+        ...disabledPaths.slice(0, disabledCap),
+        ...activePaths.slice(0, valueFlowLimits.alternatives - disabledCap),
+      ];
+    })();
     return {
       ...result,
       ...(runtimeShapeOnly
@@ -5119,13 +5296,11 @@ class ValueFlowAnalyzer implements ValueFlow {
             guards: [],
           }
         : {}),
-      paths: unique([...result.paths, ...value.paths]).slice(
-        0,
-        valueFlowLimits.alternatives,
-      ),
+      paths: boundedPaths,
       diagnosticCodes: unique([
         ...result.diagnosticCodes,
         ...value.diagnosticCodes,
+        ...(pathLimitExceeded ? ["flow_alternative_limit"] : []),
       ]),
     };
   }
