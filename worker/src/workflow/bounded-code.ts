@@ -2,6 +2,7 @@ import type { AbstractValue } from "./value-flow.js";
 import { preserveValueShape } from "./value-shape.js";
 import { createHash } from "node:crypto";
 import { tokenizer, type Token } from "acorn";
+import { builtinProofs } from "./js-builtin-proofs.js";
 
 type Ast = Record<string, unknown>;
 const object = (value: unknown): value is Ast =>
@@ -67,7 +68,7 @@ interface State {
   env: Map<string, Binding>;
   returns: AbstractValue[];
   stopped: boolean;
-  stopReason?: "return" | "break" | "continue";
+  stopReason?: "return" | "throw" | "break" | "continue";
   writes: Set<string>;
 }
 export interface BoundedCodeHost {
@@ -357,7 +358,7 @@ export function observeInvalidCode(
 export function analyzeBoundedCode(
   program: Ast,
   host: BoundedCodeHost,
-): AbstractValue {
+): AbstractValue & { alwaysThrows?: boolean } {
   const pending: {
     value: unknown;
     parent?: Ast;
@@ -374,6 +375,27 @@ export function analyzeBoundedCode(
   const fact = (value: Ast): void => {
     if (sourceFacts.length < 256) sourceFacts.push(value);
     else observationLimited = true;
+  };
+  const inputHelperCall = (value: Ast): Ast | undefined => {
+    let current: unknown = value;
+    for (let depth = 0; depth < 32 && object(current); depth++) {
+      const callee = current.callee;
+      if (
+        current.type === "CallExpression" &&
+        object(callee) &&
+        callee.type === "MemberExpression" &&
+        callee.computed !== true &&
+        object(callee.object) &&
+        callee.object.type === "Identifier" &&
+        callee.object.name === "$input" &&
+        ["all", "first", "last"].includes(keyOf(callee) ?? "") &&
+        Array.isArray(current.arguments) &&
+        current.arguments.length === 0
+      )
+        return current;
+      current = object(current.object) ? current.object : current.callee;
+    }
+    return undefined;
   };
   while (pending.length) {
     const frame = pending.pop()!;
@@ -398,7 +420,15 @@ export function analyzeBoundedCode(
         )
       ) {
         if (shadowed.has(String(root.name))) bindingUnresolved = true;
-        else fact(value);
+        else {
+          const call =
+            frame.field === "callee" && frame.parent?.type === "CallExpression"
+              ? inputHelperCall(frame.parent)
+              : undefined;
+          // Observe the input data, not the callable .all/.map member. The
+          // transfer interpreter still handles unsupported calls separately.
+          fact(call ?? value);
+        }
       }
     } else if (
       value.type === "Literal" &&
@@ -511,9 +541,12 @@ export function analyzeBoundedCode(
       ],
     );
   }
-  let opaque = false;
+  let hardOpaque = false;
+  let guardPrunedBranch = false;
+  const typeProofs = builtinProofs(program);
   let objectMutation = false;
   let exceptionFlow = false;
+  let tryDepth = 0;
   let steps = 0;
   let nextObjectId = 0;
   let shapeWork = 0;
@@ -546,11 +579,174 @@ export function analyzeBoundedCode(
       );
   };
   const embeddedObjects = new Set<number>();
+  const escapedObjects = new Set<number>();
+  const mutatedObjectIds = new Set<number>();
   const loopExitStack: State[][] = [];
   const diagnosticValues: AbstractValue[] = [];
   const observedValues: AbstractValue[] = [];
   const cleanDateValueIds = new Set<string>();
   const collectionIndexValueIds = new Set<string>();
+  const cryptoModuleValueIds = new Set<string>();
+  const cryptoHasherValueIds = new Set<string>();
+  const staticDataValueIds = new Set<string>();
+  const isEmptyLiteralArray = (value: AbstractValue): boolean =>
+    value.fields !== undefined &&
+    value.fieldsComplete === true &&
+    Object.keys(value.fields).length === 0 &&
+    value.origins.every((origin) => origin.kind === "literal") &&
+    value.diagnosticCodes.length === 0;
+  const isUnmutatedEmptyOwnedArray = (node: Ast, state: State): boolean => {
+    if (
+      hardOpaque ||
+      node.type !== "Identifier" ||
+      typeof node.name !== "string" ||
+      typeProofs.fact(node).kind !== "array"
+    )
+      return false;
+    const binding = state.env.get(node.name);
+    return Boolean(
+      binding?.owned &&
+      binding.objectId !== undefined &&
+      !escapedObjects.has(binding.objectId) &&
+      !mutatedObjectIds.has(binding.objectId) &&
+      isEmptyLiteralArray(binding.value),
+    );
+  };
+  const markEscaped = (ast: Ast, state: State): void => {
+    const pending: unknown[] = [ast];
+    while (pending.length) {
+      const node = pending.pop();
+      if (!object(node)) continue;
+      if (node.type === "Identifier" && typeof node.name === "string") {
+        const id = state.env.get(node.name)?.objectId;
+        if (id !== undefined) escapedObjects.add(id);
+      }
+      for (const [key, child] of Object.entries(node)) {
+        if (
+          (node.type === "MemberExpression" &&
+            key === "property" &&
+            node.computed !== true) ||
+          (node.type === "Property" && key === "key" && node.computed !== true)
+        )
+          continue;
+        if (Array.isArray(child)) pending.push(...child);
+        else if (object(child)) pending.push(child);
+      }
+    }
+  };
+  const invalidateNonOwnedAndEscaped = (
+    state: State,
+    value: AbstractValue,
+  ): void => {
+    for (const [name, alias] of state.env) {
+      if (
+        !alias.owned ||
+        (alias.objectId !== undefined && escapedObjects.has(alias.objectId))
+      ) {
+        const wasStaticData = staticDataValueIds.has(alias.value.valueId);
+        alias.value = unknown("code_object_mutation_unresolved", [
+          alias.value,
+          value,
+        ]);
+        if (wasStaticData) staticDataValueIds.add(alias.value.valueId);
+        state.writes.add(name);
+      }
+    }
+  };
+  const constLiteralValue = (
+    expr: Ast,
+    state: State,
+  ): { value: string | number | boolean | null | undefined } | undefined => {
+    if (expr.type === "Literal" && !expr.regex) {
+      if (
+        expr.value === null ||
+        typeof expr.value === "string" ||
+        typeof expr.value === "number" ||
+        typeof expr.value === "boolean"
+      )
+        return { value: expr.value };
+      return undefined;
+    }
+    if (expr.type === "Identifier" && typeof expr.name === "string") {
+      if (expr.name === "undefined" && !state.env.has("undefined"))
+        return { value: undefined };
+      const binding = state.env.get(expr.name);
+      if (
+        !hardOpaque &&
+        binding &&
+        !binding.mutable &&
+        binding.value.status === "resolved" &&
+        binding.value.constant !== undefined &&
+        binding.value.origins.every((origin) => origin.kind === "literal")
+      )
+        return { value: binding.value.constant };
+      return undefined;
+    }
+    if (
+      expr.type === "MemberExpression" &&
+      keyOf(expr) === "length" &&
+      object(expr.object) &&
+      isUnmutatedEmptyOwnedArray(expr.object, state)
+    )
+      return { value: 0 };
+    return undefined;
+  };
+  const evalConstantBool = (expr: Ast, state: State): boolean | undefined => {
+    if (expr.type === "Literal") return expr.regex ? true : Boolean(expr.value);
+    if (
+      expr.type === "UnaryExpression" &&
+      expr.operator === "!" &&
+      object(expr.argument)
+    ) {
+      const inner = evalConstantBool(expr.argument, state);
+      return inner === undefined ? undefined : !inner;
+    }
+    if (
+      expr.type === "LogicalExpression" &&
+      object(expr.left) &&
+      object(expr.right)
+    ) {
+      const left = evalConstantBool(expr.left, state);
+      const right = evalConstantBool(expr.right, state);
+      if (expr.operator === "||") {
+        if (left === true || right === true) return true;
+        if (left === false && right === false) return false;
+      }
+      if (expr.operator === "&&") {
+        if (left === false || right === false) return false;
+        if (left === true && right === true) return true;
+      }
+      return undefined;
+    }
+    if (
+      expr.type === "CallExpression" &&
+      object(expr.callee) &&
+      expr.callee.type === "MemberExpression" &&
+      expr.callee.computed !== true &&
+      keyOf(expr.callee) === "includes" &&
+      object(expr.callee.object) &&
+      Array.isArray(expr.arguments) &&
+      expr.arguments.length === 1 &&
+      object(expr.arguments[0]) &&
+      expr.arguments[0].type !== "SpreadElement" &&
+      isUnmutatedEmptyOwnedArray(expr.callee.object, state)
+    )
+      return false;
+    if (
+      expr.type === "BinaryExpression" &&
+      (expr.operator === "===" || expr.operator === "!==") &&
+      object(expr.left) &&
+      object(expr.right)
+    ) {
+      const left = constLiteralValue(expr.left, state);
+      const right = constLiteralValue(expr.right, state);
+      if (left && right)
+        return expr.operator === "==="
+          ? left.value === right.value
+          : left.value !== right.value;
+    }
+    return undefined;
+  };
   const isCleanLiteralValue = (value: AbstractValue): boolean =>
     value.status === "resolved" &&
     value.origins.every((origin) => origin.kind === "literal") &&
@@ -585,7 +781,7 @@ export function analyzeBoundedCode(
   };
   const limit = (): boolean => {
     if (++steps <= 2048 && host.bounded()) return true;
-    opaque = true;
+    hardOpaque = true;
     unknown("code_transfer_budget_exceeded");
     return false;
   };
@@ -593,7 +789,7 @@ export function analyzeBoundedCode(
     const fits = shapeFits(
       [...state.env.values()].map((binding) => binding.value),
     );
-    if (!fits) opaque = true;
+    if (!fits) hardOpaque = true;
     return {
       env: new Map(
         [...state.env].map(([name, binding]) => [
@@ -642,7 +838,7 @@ export function analyzeBoundedCode(
   const madeObject = (fields: Record<string, AbstractValue>): AbstractValue => {
     const values = Object.values(fields);
     if (!shapeFits(values)) {
-      opaque = true;
+      hardOpaque = true;
       return unknown("code_value_shape_limit", values);
     }
     return host.evaluate({
@@ -659,7 +855,7 @@ export function analyzeBoundedCode(
   const array = (items: AbstractValue[]): AbstractValue => {
     if (items.length > 128) return unknown("flow_field_limit", items);
     if (!shapeFits(items)) {
-      opaque = true;
+      hardOpaque = true;
       return unknown("code_value_shape_limit", items);
     }
     return host.evaluate({
@@ -694,7 +890,7 @@ export function analyzeBoundedCode(
     code = "code_collection_cardinality_unverified",
   ): AbstractValue => {
     if (!shapeFits([item])) {
-      opaque = true;
+      hardOpaque = true;
       return unknown("code_value_shape_limit", [item]);
     }
     const representative = candidate(item);
@@ -760,11 +956,22 @@ export function analyzeBoundedCode(
     while (pending.length) {
       const node = pending.pop();
       if (!object(node)) continue;
+      if (
+        ["UnaryExpression", "BinaryExpression", "TemplateLiteral"].includes(
+          String(node.type),
+        )
+      )
+        continue;
       if (node.type === "Identifier") {
         const id = state.env.get(String(node.name))?.objectId;
         if (id !== undefined) embeddedObjects.add(id);
       }
-      for (const child of Object.values(node)) {
+      for (const [key, child] of Object.entries(node)) {
+        if (
+          (node.type === "MemberExpression" && key === "property") ||
+          (node.type === "Property" && key === "key" && node.computed !== true)
+        )
+          continue;
         if (Array.isArray(child)) pending.push(...child);
         else if (object(child)) pending.push(child);
       }
@@ -773,7 +980,7 @@ export function analyzeBoundedCode(
   const choice = (values: AbstractValue[], depth = 0): AbstractValue => {
     if (!values.length) return host.literal(undefined);
     if (!shapeFits(values)) {
-      opaque = true;
+      hardOpaque = true;
       return unknown("code_value_shape_limit", values);
     }
     if (values.length === 1) return structuredClone(values[0]!);
@@ -919,7 +1126,7 @@ export function analyzeBoundedCode(
       fn.params.length > 4 ||
       !object(fn.body)
     ) {
-      opaque = true;
+      hardOpaque = true;
       return unknown("code_function_profile_unresolved", args);
     }
     const parameters = new Set(
@@ -952,7 +1159,7 @@ export function analyzeBoundedCode(
         !parameters.has(part.name) &&
         !lexicalConstants.has(part.name)
       ) {
-        opaque = true;
+        hardOpaque = true;
         return unknown("code_closure_capture_unresolved", [
           ...args,
           ...[...state.env.values()].map((binding) => binding.value),
@@ -993,7 +1200,7 @@ export function analyzeBoundedCode(
         typeof param.name !== "string" ||
         roots.has(param.name)
       ) {
-        opaque = true;
+        hardOpaque = true;
         return unknown("code_parameter_binding_unresolved", args);
       }
       child.env.set(param.name, {
@@ -1015,7 +1222,7 @@ export function analyzeBoundedCode(
         !fn.params.some((param) => object(param) && param.name === name) &&
         child.env.get(name)?.value.valueId !== before
       ) {
-        opaque = true;
+        hardOpaque = true;
         return unknown("code_closure_mutation_unresolved", [
           ...(state.env.get(name) ? [state.env.get(name)!.value] : []),
           ...child.returns,
@@ -1023,7 +1230,7 @@ export function analyzeBoundedCode(
         ]);
       }
     }
-    if (selfReferenced) opaque = true;
+    if (selfReferenced) hardOpaque = true;
     return choice(child.returns);
   };
   const expression = (ast: Ast, state: State, depth = 0): AbstractValue => {
@@ -1034,14 +1241,14 @@ export function analyzeBoundedCode(
       const local = state.env.get(ast.name);
       if (local) {
         if (!shapeFits([local.value])) {
-          opaque = true;
+          hardOpaque = true;
           return unknown("code_value_shape_limit", [local.value]);
         }
         return structuredClone(local.value);
       }
       if (ast.name === "undefined") return host.literal(undefined);
       if (roots.has(ast.name)) return host.evaluate(ast);
-      opaque = true;
+      hardOpaque = true;
       return unknown("code_identifier_unresolved");
     }
     if (ast.type === "Literal") return host.evaluate(ast);
@@ -1104,7 +1311,7 @@ export function analyzeBoundedCode(
       const uncertain: AbstractValue[] = [];
       for (const property of ast.properties) {
         if (!object(property)) {
-          opaque = true;
+          hardOpaque = true;
           continue;
         }
         if (property.type === "SpreadElement" && object(property.argument)) {
@@ -1126,7 +1333,7 @@ export function analyzeBoundedCode(
           !object(property.key) ||
           !object(property.value)
         ) {
-          opaque = true;
+          hardOpaque = true;
           continue;
         }
         const name =
@@ -1136,7 +1343,7 @@ export function analyzeBoundedCode(
               : undefined
             : (property.key.name ?? property.key.value);
         if (typeof name !== "string" && typeof name !== "number") {
-          opaque = true;
+          hardOpaque = true;
           unknown("code_object_key_unresolved", [
             expression(property.key, state, depth + 1),
             expression(property.value, state, depth + 1),
@@ -1144,7 +1351,7 @@ export function analyzeBoundedCode(
           continue;
         }
         if (specialKeys.has(String(name))) {
-          opaque = true;
+          hardOpaque = true;
           unknown("code_prototype_semantics_unresolved", [
             expression(property.value, state, depth + 1),
           ]);
@@ -1231,6 +1438,31 @@ export function analyzeBoundedCode(
         return madeObject({ json: host.input() });
       const receiver = expression(ast.object, state, depth + 1);
       const key = keyOf(ast);
+      if (key === "length" && isUnmutatedEmptyOwnedArray(ast.object, state))
+        return host.literal(0);
+      if (
+        key === "length" &&
+        ["array", "string"].includes(typeProofs.fact(ast.object).kind)
+      ) {
+        // A proven intrinsic length is scalar metadata, not a projected data
+        // field. Preserve its source sensitivity and uncertainty, never a
+        // concrete count, guard, or representative collection element.
+        return {
+          ...receiver,
+          constant: undefined,
+          fields: undefined,
+          fieldsComplete: false,
+          fullObject: false,
+          representativeElement: undefined,
+          representativeSelection: undefined,
+          projectionAlternatives: undefined,
+          projectionDependencies: undefined,
+          guards: [],
+          valueId: createHash("sha256")
+            .update(JSON.stringify(["code_intrinsic_length", receiver.valueId]))
+            .digest("hex"),
+        };
+      }
       if (key !== undefined) return projectField(receiver, key);
       const index = object(ast.property)
         ? expression(ast.property, state, depth + 1)
@@ -1401,8 +1633,33 @@ export function analyzeBoundedCode(
             callee: { ...callee, object: marker(receiver) },
             arguments: args.map(marker),
           });
-        opaque = true;
+        hardOpaque = true;
         return unknown("code_call_effect_unresolved", [receiver, ...args]);
+      }
+      if (
+        callee.type === "MemberExpression" &&
+        callee.computed !== true &&
+        method === "test" &&
+        object(callee.object) &&
+        callee.object.type === "Literal" &&
+        object(callee.object.regex) &&
+        ast.arguments.length === 1 &&
+        object(ast.arguments[0]) &&
+        ast.arguments[0].type !== "SpreadElement"
+      )
+        return builtinResult([expression(ast.arguments[0], state, depth + 1)]);
+      if (
+        callee.type === "MemberExpression" &&
+        callee.computed !== true &&
+        method === "includes" &&
+        object(callee.object) &&
+        ast.arguments.length === 1 &&
+        object(ast.arguments[0]) &&
+        ast.arguments[0].type !== "SpreadElement" &&
+        isUnmutatedEmptyOwnedArray(callee.object, state)
+      ) {
+        expression(ast.arguments[0], state, depth + 1);
+        return host.literal(false);
       }
       if (
         callee.type === "MemberExpression" &&
@@ -1423,6 +1680,58 @@ export function analyzeBoundedCode(
         !ast.arguments.length
       )
         return madeObject({ json: host.input() });
+      if (
+        callee.type === "MemberExpression" &&
+        callee.computed !== true &&
+        ["first", "last", "all"].includes(method ?? "") &&
+        !ast.arguments.length &&
+        object(callee.object) &&
+        callee.object.type === "CallExpression" &&
+        object(callee.object.callee) &&
+        callee.object.callee.type === "Identifier" &&
+        callee.object.callee.name === "$" &&
+        !state.env.has("$") &&
+        !functions.has("$") &&
+        Array.isArray(callee.object.arguments) &&
+        callee.object.arguments.length === 1 &&
+        object(callee.object.arguments[0]) &&
+        callee.object.arguments[0].type === "Literal" &&
+        typeof callee.object.arguments[0].value === "string"
+      ) {
+        if (method === "all") {
+          const itemJson = host.evaluate({
+            type: "MemberExpression",
+            computed: false,
+            object: {
+              type: "CallExpression",
+              callee: {
+                type: "MemberExpression",
+                computed: false,
+                object: callee.object,
+                property: { type: "Identifier", name: "first" },
+              },
+              arguments: [],
+            },
+            property: { type: "Identifier", name: "json" },
+          });
+          return collection(
+            madeObject({
+              json: itemJson,
+              binary: unknown("binary_payload_unavailable", [itemJson]),
+            }),
+          );
+        }
+        const jsonValue = host.evaluate({
+          type: "MemberExpression",
+          computed: false,
+          object: ast,
+          property: { type: "Identifier", name: "json" },
+        });
+        return madeObject({
+          json: jsonValue,
+          binary: unknown("binary_payload_unavailable", [jsonValue]),
+        });
+      }
       if (
         callee.type === "Identifier" &&
         typeof callee.name === "string" &&
@@ -1515,7 +1824,7 @@ export function analyzeBoundedCode(
             guards: [],
           };
         if (method === "forEach") {
-          opaque = true;
+          hardOpaque = true;
           return unknown("code_callback_mutation_unresolved", [
             receiver,
             mapped,
@@ -1651,19 +1960,194 @@ export function analyzeBoundedCode(
             return cleanClockValue("", "code_clean_date_format", steps);
           return builtinResult([receiver, ...args]);
         }
-        opaque = true;
+        hardOpaque = true;
         return unknown("code_call_effect_unresolved", [receiver, ...args]);
       }
-      opaque = true;
+      if (
+        callee.type === "Identifier" &&
+        callee.name === "require" &&
+        !state.env.has("require") &&
+        !functions.has("require") &&
+        ast.arguments.length === 1 &&
+        object(ast.arguments[0]) &&
+        ast.arguments[0].type === "Literal" &&
+        ["crypto", "node:crypto"].includes(String(ast.arguments[0].value))
+      ) {
+        const mod: AbstractValue = {
+          ...host.literal(null),
+          constant: undefined,
+          guards: [],
+          valueId: createHash("sha256")
+            .update(JSON.stringify(["code_crypto_module", steps]))
+            .digest("hex"),
+        };
+        cryptoModuleValueIds.add(mod.valueId);
+        return mod;
+      }
+      if (
+        callee.type === "Identifier" &&
+        callee.name === "$getWorkflowStaticData" &&
+        !state.env.has("$getWorkflowStaticData") &&
+        !functions.has("$getWorkflowStaticData") &&
+        ast.arguments.length === 1 &&
+        object(ast.arguments[0]) &&
+        ast.arguments[0].type === "Literal" &&
+        ["global", "node"].includes(String(ast.arguments[0].value))
+      ) {
+        const sd: AbstractValue = {
+          ...unknown("code_static_data_unverified", []),
+          valueId: createHash("sha256")
+            .update(JSON.stringify(["code_workflow_static_data", steps]))
+            .digest("hex"),
+        };
+        staticDataValueIds.add(sd.valueId);
+        return sd;
+      }
+      if (
+        callee.type === "MemberExpression" &&
+        callee.computed !== true &&
+        ["from", "byteLength"].includes(method ?? "") &&
+        object(callee.object) &&
+        callee.object.type === "Identifier" &&
+        callee.object.name === "Buffer" &&
+        !state.env.has("Buffer") &&
+        !functions.has("Buffer") &&
+        ast.arguments.length >= 1 &&
+        ast.arguments.length <= 3 &&
+        ast.arguments.every(
+          (argument) => object(argument) && argument.type !== "SpreadElement",
+        )
+      ) {
+        return builtinResult(
+          ast.arguments.map((argument) =>
+            expression(argument as Ast, state, depth + 1),
+          ),
+        );
+      }
+      if (
+        callee.type === "MemberExpression" &&
+        callee.computed !== true &&
+        [
+          "createHmac",
+          "createHash",
+          "timingSafeEqual",
+          "randomUUID",
+          "update",
+          "digest",
+        ].includes(method ?? "") &&
+        object(callee.object) &&
+        ast.arguments.every(
+          (argument) => object(argument) && argument.type !== "SpreadElement",
+        ) &&
+        (callee.object.type !== "Identifier" ||
+          (typeof callee.object.name === "string" &&
+            state.env.has(callee.object.name) &&
+            (cryptoModuleValueIds.has(
+              state.env.get(callee.object.name)!.value.valueId,
+            ) ||
+              cryptoHasherValueIds.has(
+                state.env.get(callee.object.name)!.value.valueId,
+              ))))
+      ) {
+        const recv = expression(callee.object, state, depth + 1);
+        const args = ast.arguments.map((argument) =>
+          expression(argument as Ast, state, depth + 1),
+        );
+        const isMod = cryptoModuleValueIds.has(recv.valueId);
+        const isHasher = cryptoHasherValueIds.has(recv.valueId);
+        if (isMod && method === "createHmac" && args.length === 2) {
+          const h: AbstractValue = {
+            ...builtinResult(args),
+            valueId: createHash("sha256")
+              .update(JSON.stringify(["code_crypto_hasher", steps]))
+              .digest("hex"),
+          };
+          cryptoHasherValueIds.add(h.valueId);
+          return h;
+        }
+        if (
+          isMod &&
+          method === "createHash" &&
+          args.length >= 1 &&
+          args.length <= 2
+        ) {
+          const h: AbstractValue = {
+            ...builtinResult(args),
+            valueId: createHash("sha256")
+              .update(JSON.stringify(["code_crypto_hasher", steps]))
+              .digest("hex"),
+          };
+          cryptoHasherValueIds.add(h.valueId);
+          return h;
+        }
+        if (isMod && method === "timingSafeEqual" && args.length === 2)
+          return builtinResult(args);
+        if (isMod && method === "randomUUID" && args.length === 0)
+          return cleanClockValue("", "code_crypto_random_uuid", steps);
+        if (
+          isHasher &&
+          method === "update" &&
+          args.length >= 1 &&
+          args.length <= 2
+        ) {
+          const h: AbstractValue = {
+            ...builtinResult([recv, ...args]),
+            valueId: createHash("sha256")
+              .update(JSON.stringify(["code_crypto_hasher_update", steps]))
+              .digest("hex"),
+          };
+          cryptoHasherValueIds.add(h.valueId);
+          return h;
+        }
+        if (isHasher && method === "digest" && args.length <= 1)
+          return builtinResult([recv, ...args]);
+        hardOpaque = true;
+        return unknown("code_call_effect_unresolved", [recv, ...args]);
+      }
+      hardOpaque = true;
+      for (const arg of ast.arguments) if (object(arg)) markEscaped(arg, state);
       return unknown(
         "code_call_effect_unresolved",
         ast.arguments
           .filter(object)
-          .map((arg) => expression(arg, state, depth + 1)),
+          .map((arg) =>
+            expression(
+              arg.type === "SpreadElement" && object(arg.argument)
+                ? arg.argument
+                : arg,
+              state,
+              depth + 1,
+            ),
+          ),
       );
     }
     if (ast.type === "NewExpression") {
-      opaque = true;
+      const standardErrorCtors = new Set([
+        "Error",
+        "TypeError",
+        "RangeError",
+        "URIError",
+        "SyntaxError",
+        "ReferenceError",
+      ]);
+      if (
+        object(ast.callee) &&
+        ast.callee.type === "Identifier" &&
+        typeof ast.callee.name === "string" &&
+        standardErrorCtors.has(ast.callee.name) &&
+        !state.env.has(ast.callee.name) &&
+        !functions.has(ast.callee.name) &&
+        Array.isArray(ast.arguments) &&
+        ast.arguments.every(
+          (argument) => object(argument) && argument.type !== "SpreadElement",
+        )
+      ) {
+        const errArgs = ast.arguments.map((argument) =>
+          expression(argument as Ast, state, depth + 1),
+        );
+        return builtinResult(errArgs.length ? errArgs : [host.literal("")]);
+      }
+      hardOpaque = true;
       return unknown("code_expression_profile_unresolved", [
         ...(object(ast.callee)
           ? [expression(ast.callee, state, depth + 1)]
@@ -1728,7 +2212,7 @@ export function analyzeBoundedCode(
       assign(ast.argument, next, state);
       return ast.prefix === true ? next : prior;
     }
-    opaque = true;
+    hardOpaque = true;
     return unknown("code_expression_profile_unresolved");
   };
   const assign = (target: Ast, value: AbstractValue, state: State): void => {
@@ -1736,7 +2220,7 @@ export function analyzeBoundedCode(
     if (target.type === "Identifier" && typeof target.name === "string") {
       const old = state.env.get(target.name);
       if (!old?.mutable) {
-        opaque = true;
+        hardOpaque = true;
         unknown("code_assignment_target_unresolved", [value]);
         return;
       }
@@ -1759,7 +2243,7 @@ export function analyzeBoundedCode(
       const binding = state.env.get(target.object.name),
         key = keyOf(target);
       if (key !== undefined && specialKeys.has(key)) {
-        opaque = true;
+        hardOpaque = true;
         unknown("code_prototype_semantics_unresolved", [value]);
         return;
       }
@@ -1767,7 +2251,7 @@ export function analyzeBoundedCode(
         binding?.objectId !== undefined &&
         embeddedObjects.has(binding.objectId)
       ) {
-        opaque = true;
+        hardOpaque = true;
         unknown("code_nested_alias_mutation_unresolved", [
           binding.value,
           value,
@@ -1780,10 +2264,14 @@ export function analyzeBoundedCode(
         binding.value.fieldsComplete === true &&
         key !== undefined
       ) {
+        if (binding.objectId !== undefined)
+          mutatedObjectIds.add(binding.objectId);
         const fields: Record<string, AbstractValue> = Object.create(null);
         for (const [path, child] of Object.entries(binding.value.fields))
           fields[path.slice(1).replace(/~1/g, "/").replace(/~0/g, "~")] = child;
-        fields[key] = value;
+        fields[key] = Object.hasOwn(fields, key)
+          ? unknown("code_object_mutation_unresolved", [fields[key]!, value])
+          : value;
         const replacement = madeObject(fields);
         const oldId = binding.objectId;
         for (const [name, alias] of state.env)
@@ -1793,8 +2281,56 @@ export function analyzeBoundedCode(
           }
         return;
       }
+      if (
+        binding &&
+        !binding.owned &&
+        staticDataValueIds.has(binding.value.valueId)
+      ) {
+        unknown("code_object_mutation_unresolved", [value]);
+        invalidateNonOwnedAndEscaped(state, value);
+        return;
+      }
     }
-    opaque = true;
+    if (target.type === "MemberExpression") {
+      const segments: { computed: boolean; key?: string; property: Ast }[] = [];
+      let current: Ast | undefined = target;
+      while (
+        current &&
+        current.type === "MemberExpression" &&
+        object(current.object)
+      ) {
+        segments.unshift({
+          computed: current.computed === true,
+          key: keyOf(current),
+          property: object(current.property) ? current.property : target,
+        });
+        current = current.object;
+      }
+      const rootName =
+        current?.type === "Identifier" && typeof current.name === "string"
+          ? current.name
+          : undefined;
+      const rootBinding = rootName ? state.env.get(rootName) : undefined;
+      const intermediates = segments.slice(0, -1);
+      const leaf = segments.at(-1);
+      if (
+        rootBinding &&
+        !rootBinding.owned &&
+        staticDataValueIds.has(rootBinding.value.valueId) &&
+        leaf &&
+        intermediates.every(
+          (seg) =>
+            !seg.computed && seg.key !== undefined && !specialKeys.has(seg.key),
+        ) &&
+        (leaf.key === undefined || !specialKeys.has(leaf.key))
+      ) {
+        if (leaf.computed) expression(leaf.property, state);
+        unknown("code_object_mutation_unresolved", [value]);
+        invalidateNonOwnedAndEscaped(state, value);
+        return;
+      }
+    }
+    hardOpaque = true;
     unknown("code_assignment_target_unresolved", [value]);
   };
   const isolatedJsonParseTry = (item: Ast, state: State): boolean => {
@@ -1870,14 +2406,14 @@ export function analyzeBoundedCode(
     loopDepth = 0,
   ): void => {
     if (depth > 12) {
-      opaque = true;
+      hardOpaque = true;
       unknown("code_statement_depth_limit");
       return;
     }
     for (const item of body) {
-      if (state.stopped || opaque || !limit()) return;
+      if (state.stopped || hardOpaque || !limit()) return;
       if (!object(item)) {
-        opaque = true;
+        hardOpaque = true;
         continue;
       }
       if (item.type === "BlockStatement" && Array.isArray(item.body)) {
@@ -1929,7 +2465,7 @@ export function analyzeBoundedCode(
             roots.has(declaration.id.name) ||
             state.env.has(declaration.id.name)
           ) {
-            opaque = true;
+            hardOpaque = true;
             continue;
           }
           if (
@@ -1939,7 +2475,7 @@ export function analyzeBoundedCode(
             )
           ) {
             if (functions.has(declaration.id.name) || depth !== 0) {
-              opaque = true;
+              hardOpaque = true;
               continue;
             }
             functions.set(declaration.id.name, declaration.init);
@@ -1987,24 +2523,34 @@ export function analyzeBoundedCode(
         state.stopReason = "return";
         continue;
       }
+      if (item.type === "ThrowStatement") {
+        if (object(item.argument)) expression(item.argument, state);
+        if (tryDepth > 0) exceptionFlow = true;
+        state.stopped = true;
+        state.stopReason = "throw";
+        continue;
+      }
       if (
         item.type === "IfStatement" &&
         object(item.test) &&
         object(item.consequent)
       ) {
         expression(item.test, state);
+        const knownBranch = evalConstantBool(item.test, state);
+        if (knownBranch !== undefined) guardPrunedBranch = true;
         const yes = clone(state),
           no = clone(state);
-        execute(
-          item.consequent.type === "BlockStatement" &&
-            Array.isArray(item.consequent.body)
-            ? item.consequent.body
-            : [item.consequent],
-          yes,
-          depth + 1,
-          loopDepth,
-        );
-        if (object(item.alternate))
+        if (knownBranch !== false)
+          execute(
+            item.consequent.type === "BlockStatement" &&
+              Array.isArray(item.consequent.body)
+              ? item.consequent.body
+              : [item.consequent],
+            yes,
+            depth + 1,
+            loopDepth,
+          );
+        if (knownBranch !== true && object(item.alternate))
           execute(
             item.alternate.type === "BlockStatement" &&
               Array.isArray(item.alternate.body)
@@ -2014,7 +2560,14 @@ export function analyzeBoundedCode(
             depth + 1,
             loopDepth,
           );
-        mergeState(state, [yes, no]);
+        mergeState(
+          state,
+          knownBranch === true
+            ? [yes]
+            : knownBranch === false
+              ? [no]
+              : [yes, no],
+        );
         continue;
       }
       if (
@@ -2030,7 +2583,12 @@ export function analyzeBoundedCode(
         if (!isolatedParse) exceptionFlow = true;
         const normal = clone(state),
           failed = clone(state);
-        execute(item.block.body, normal, depth + 1, loopDepth);
+        tryDepth++;
+        try {
+          execute(item.block.body, normal, depth + 1, loopDepth);
+        } finally {
+          tryDepth--;
+        }
         if (
           object(item.handler) &&
           object(item.handler.body) &&
@@ -2051,7 +2609,7 @@ export function analyzeBoundedCode(
         }
         mergeState(state, [normal, failed]);
         if (object(item.finalizer) && Array.isArray(item.finalizer.body)) {
-          opaque = true;
+          hardOpaque = true;
           unknown("code_finally_semantics_unresolved");
         }
         continue;
@@ -2162,6 +2720,10 @@ export function analyzeBoundedCode(
           objectMutation = true;
           const binding = state.env.get(String(expr.callee.object.name));
           if (binding?.owned) {
+            if (binding.objectId !== undefined)
+              mutatedObjectIds.add(binding.objectId);
+            for (const arg of expr.arguments)
+              if (object(arg)) embedReferences(arg, state);
             const existing = binding.value.fields
               ? Object.values(binding.value.fields)
               : [binding.value];
@@ -2175,7 +2737,7 @@ export function analyzeBoundedCode(
               binding.objectId !== undefined &&
               embeddedObjects.has(binding.objectId)
             ) {
-              opaque = true;
+              hardOpaque = true;
               unknown("code_nested_alias_mutation_unresolved", values);
               continue;
             }
@@ -2193,7 +2755,7 @@ export function analyzeBoundedCode(
         continue;
       }
       if (item.type === "EmptyStatement") continue;
-      opaque = true;
+      hardOpaque = true;
       unknown("code_statement_profile_unresolved");
     }
   };
@@ -2209,21 +2771,30 @@ export function analyzeBoundedCode(
       host.input(),
     ]);
   execute(program.body, initial);
-  const isEmptyLiteralArray = (value: AbstractValue): boolean =>
-    value.fields !== undefined &&
-    value.fieldsComplete === true &&
-    Object.keys(value.fields).length === 0 &&
-    value.origins.every((origin) => origin.kind === "literal") &&
-    value.diagnosticCodes.length === 0;
   const nonEmptyReturns = initial.returns.filter(
     (value) => !isEmptyLiteralArray(value),
   );
   const returned = choice(
     nonEmptyReturns.length ? nonEmptyReturns : initial.returns,
   );
+  if (
+    !hardOpaque &&
+    !exceptionFlow &&
+    guardPrunedBranch &&
+    !initial.returns.length &&
+    initial.stopped &&
+    initial.stopReason === "throw"
+  )
+    return {
+      ...opaqueCodeObservation(host, "code_guard_blocks_normal_path", [
+        ...observedSources,
+        ...diagnosticValues,
+      ]),
+      alwaysThrows: true,
+    };
   if (objectMutation) unknown("code_object_mutation_unresolved");
   if (exceptionFlow) unknown("code_try_state_unresolved");
-  if (opaque || objectMutation || exceptionFlow || !initial.returns.length)
+  if (hardOpaque || exceptionFlow || !initial.returns.length)
     return opaqueCodeObservation(host, "code_effects_partially_analyzed", [
       host.input(),
       returned,

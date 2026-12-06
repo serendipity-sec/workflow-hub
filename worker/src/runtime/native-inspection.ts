@@ -137,6 +137,9 @@ const findingCode = z.enum([
   "python_log_call",
   "python_external_input_log_call",
   "python_file_access_call",
+  "python_sql_execution_call",
+  "python_dynamic_sql_call",
+  "python_external_input_sql_call",
 ]);
 const diagnosticCode = z.enum([
   "native_tool_unavailable",
@@ -795,15 +798,17 @@ export function analyzeNativeInspection(
         addDiagnostic(target, "native_finding_limit", null);
         continue;
       }
+      const isInfoConfig = item.code === "python_sql_execution_call";
       const finding: Finding = {
         id,
         ruleId: target.ruleId,
         category: target.category,
-        severity:
-          mode.mode === "nlp" || target.category === "output"
+        severity: isInfoConfig
+          ? "info"
+          : mode.mode === "nlp" || target.category === "output"
             ? "medium"
             : "high",
-        claim: "candidate",
+        claim: isInfoConfig ? "configuration" : "candidate",
         location: field.location,
         evidence: [{ code: item.code, location: field.location }],
         assumptions: [

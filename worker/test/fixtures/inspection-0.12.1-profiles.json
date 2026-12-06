@@ -1,0 +1,2015 @@
+{
+  "assessment": {
+    "assessmentVersion": "1.1.0",
+    "engineVersion": "0.12.1",
+    "inputSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+    "execution": "not_run",
+    "boundary": {
+      "kind": "caller_managed",
+      "isolationVerified": false
+    },
+    "status": "partial",
+    "files": [
+      {
+        "analysisKey": "b46fa5c17b8337dba36f8c60cc3838221fa24d193f62822b8a5c8330644f41e8",
+        "inputSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+        "depth": 0,
+        "parentAnalysisKey": null,
+        "caller": null,
+        "base": {
+          "contractVersion": "2.0.0",
+          "engineVersion": "0.2.0",
+          "rulesVersion": "0.2.0",
+          "adapterVersion": "n8n@2.48.7/workflow-json@1",
+          "inputSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+          "execution": "not_run",
+          "status": "analyzed",
+          "rules": [
+            {
+              "ruleId": "CONTENT_SECRET_CANDIDATE",
+              "category": "secrets",
+              "profileVersion": "1.1.0",
+              "coverage": [
+                {
+                  "location": {
+                    "nodeKey": null,
+                    "pointer": ""
+                  },
+                  "status": "checked",
+                  "findingIds": [],
+                  "diagnosticIds": []
+                }
+              ],
+              "findings": [],
+              "diagnostics": []
+            },
+            {
+              "ruleId": "CONTENT_PII_CANDIDATE",
+              "category": "pii",
+              "profileVersion": "1.1.0",
+              "coverage": [
+                {
+                  "location": {
+                    "nodeKey": null,
+                    "pointer": ""
+                  },
+                  "status": "checked",
+                  "findingIds": [],
+                  "diagnosticIds": []
+                }
+              ],
+              "findings": [],
+              "diagnostics": []
+            },
+            {
+              "ruleId": "N8N_REQUEST_AUTH_SETTINGS",
+              "category": "request_auth",
+              "profileVersion": "1.0.0",
+              "coverage": [
+                {
+                  "location": {
+                    "nodeKey": null,
+                    "pointer": ""
+                  },
+                  "status": "not_applicable",
+                  "findingIds": [],
+                  "diagnosticIds": []
+                }
+              ],
+              "findings": [],
+              "diagnostics": []
+            },
+            {
+              "ruleId": "N8N_TRANSPORT_SETTINGS",
+              "category": "transport",
+              "profileVersion": "1.0.0",
+              "coverage": [
+                {
+                  "location": {
+                    "nodeKey": null,
+                    "pointer": ""
+                  },
+                  "status": "not_applicable",
+                  "findingIds": [],
+                  "diagnosticIds": []
+                }
+              ],
+              "findings": [],
+              "diagnostics": []
+            },
+            {
+              "ruleId": "N8N_EXECUTABLE_CONTENT",
+              "category": "code_execution",
+              "profileVersion": "1.1.0",
+              "coverage": [
+                {
+                  "location": {
+                    "nodeKey": "8c31e6e7223097e2e4847773c47a4efab6aaf79deeecc92a7759891c74976dde",
+                    "pointer": "/nodes/1"
+                  },
+                  "status": "checked",
+                  "findingIds": [
+                    "bb3e753431c616fc916eadb7d68938684e1e0a0c1facbfb672ca5d9b8f346571"
+                  ],
+                  "diagnosticIds": []
+                },
+                {
+                  "location": {
+                    "nodeKey": "ffa98e02f7ce33fc935f02b3b668f6ad57661814dade5f41453fbee2b70cdd95",
+                    "pointer": "/nodes/2"
+                  },
+                  "status": "checked",
+                  "findingIds": [
+                    "b374183619531d0d5118d7ae1958d3e190e5b8627c0450f9906528f84b555a76"
+                  ],
+                  "diagnosticIds": []
+                }
+              ],
+              "findings": [
+                {
+                  "id": "bb3e753431c616fc916eadb7d68938684e1e0a0c1facbfb672ca5d9b8f346571",
+                  "ruleId": "N8N_EXECUTABLE_CONTENT",
+                  "category": "code_execution",
+                  "severity": "medium",
+                  "claim": "configuration",
+                  "location": {
+                    "nodeKey": "8c31e6e7223097e2e4847773c47a4efab6aaf79deeecc92a7759891c74976dde",
+                    "pointer": "/nodes/1/parameters/command"
+                  },
+                  "evidence": [
+                    {
+                      "code": "command_execution_capability",
+                      "location": {
+                        "nodeKey": "8c31e6e7223097e2e4847773c47a4efab6aaf79deeecc92a7759891c74976dde",
+                        "pointer": "/nodes/1/parameters/command"
+                      }
+                    }
+                  ],
+                  "assumptions": [
+                    "static_file_configuration_only",
+                    "runtime_account_permissions_unverified"
+                  ],
+                  "remediation": {
+                    "code": "review_configuration_and_required_access",
+                    "checks": [
+                      "rescan_exact_file",
+                      "verify_runtime_conditions_separately"
+                    ]
+                  }
+                },
+                {
+                  "id": "b374183619531d0d5118d7ae1958d3e190e5b8627c0450f9906528f84b555a76",
+                  "ruleId": "N8N_EXECUTABLE_CONTENT",
+                  "category": "code_execution",
+                  "severity": "medium",
+                  "claim": "configuration",
+                  "location": {
+                    "nodeKey": "ffa98e02f7ce33fc935f02b3b668f6ad57661814dade5f41453fbee2b70cdd95",
+                    "pointer": "/nodes/2/parameters/command"
+                  },
+                  "evidence": [
+                    {
+                      "code": "command_execution_capability",
+                      "location": {
+                        "nodeKey": "ffa98e02f7ce33fc935f02b3b668f6ad57661814dade5f41453fbee2b70cdd95",
+                        "pointer": "/nodes/2/parameters/command"
+                      }
+                    }
+                  ],
+                  "assumptions": [
+                    "static_file_configuration_only",
+                    "runtime_account_permissions_unverified"
+                  ],
+                  "remediation": {
+                    "code": "review_configuration_and_required_access",
+                    "checks": [
+                      "rescan_exact_file",
+                      "verify_runtime_conditions_separately"
+                    ]
+                  }
+                }
+              ],
+              "diagnostics": []
+            },
+            {
+              "ruleId": "N8N_DEPENDENCY_CAPABILITIES",
+              "category": "dependencies",
+              "profileVersion": "1.2.0",
+              "coverage": [
+                {
+                  "location": {
+                    "nodeKey": "e4bb9f1ece9af9264a3b9e3913bbdb2cf497457167b14ced5f85688bfde74644",
+                    "pointer": "/nodes/0"
+                  },
+                  "status": "checked",
+                  "findingIds": [
+                    "5d323eba506de0813258809a789909c9451630cb20386b6ca5bbb6adedd3dc61"
+                  ],
+                  "diagnosticIds": []
+                },
+                {
+                  "location": {
+                    "nodeKey": "8c31e6e7223097e2e4847773c47a4efab6aaf79deeecc92a7759891c74976dde",
+                    "pointer": "/nodes/1"
+                  },
+                  "status": "checked",
+                  "findingIds": [
+                    "cae28e7b34023fbc0d9a68684cd2af3f73805205e507d256481c70c363846b41"
+                  ],
+                  "diagnosticIds": []
+                },
+                {
+                  "location": {
+                    "nodeKey": "ffa98e02f7ce33fc935f02b3b668f6ad57661814dade5f41453fbee2b70cdd95",
+                    "pointer": "/nodes/2"
+                  },
+                  "status": "checked",
+                  "findingIds": [
+                    "64e6050e9c952f924d7a4e658e0b47e8a1a10f203b2fe720a971df557fb3bb9c"
+                  ],
+                  "diagnosticIds": []
+                }
+              ],
+              "findings": [
+                {
+                  "id": "5d323eba506de0813258809a789909c9451630cb20386b6ca5bbb6adedd3dc61",
+                  "ruleId": "N8N_DEPENDENCY_CAPABILITIES",
+                  "category": "dependencies",
+                  "severity": "info",
+                  "claim": "configuration",
+                  "location": {
+                    "nodeKey": "e4bb9f1ece9af9264a3b9e3913bbdb2cf497457167b14ced5f85688bfde74644",
+                    "pointer": "/nodes/0/type"
+                  },
+                  "evidence": [
+                    {
+                      "code": "manual_trigger_capability",
+                      "location": {
+                        "nodeKey": "e4bb9f1ece9af9264a3b9e3913bbdb2cf497457167b14ced5f85688bfde74644",
+                        "pointer": "/nodes/0/type"
+                      }
+                    }
+                  ],
+                  "assumptions": [
+                    "static_file_configuration_only",
+                    "capability_inventory_only",
+                    "operation_and_dataflow_not_established_by_inventory",
+                    "installed_package_version_unverified"
+                  ],
+                  "remediation": {
+                    "code": "review_configuration_and_required_access",
+                    "checks": [
+                      "rescan_exact_file",
+                      "verify_runtime_conditions_separately"
+                    ]
+                  }
+                },
+                {
+                  "id": "cae28e7b34023fbc0d9a68684cd2af3f73805205e507d256481c70c363846b41",
+                  "ruleId": "N8N_DEPENDENCY_CAPABILITIES",
+                  "category": "dependencies",
+                  "severity": "info",
+                  "claim": "configuration",
+                  "location": {
+                    "nodeKey": "8c31e6e7223097e2e4847773c47a4efab6aaf79deeecc92a7759891c74976dde",
+                    "pointer": "/nodes/1/type"
+                  },
+                  "evidence": [
+                    {
+                      "code": "local_command_capability",
+                      "location": {
+                        "nodeKey": "8c31e6e7223097e2e4847773c47a4efab6aaf79deeecc92a7759891c74976dde",
+                        "pointer": "/nodes/1/type"
+                      }
+                    }
+                  ],
+                  "assumptions": [
+                    "static_file_configuration_only",
+                    "runtime_account_permissions_unverified",
+                    "installed_package_version_unverified"
+                  ],
+                  "remediation": {
+                    "code": "review_configuration_and_required_access",
+                    "checks": [
+                      "rescan_exact_file",
+                      "verify_runtime_conditions_separately"
+                    ]
+                  }
+                },
+                {
+                  "id": "64e6050e9c952f924d7a4e658e0b47e8a1a10f203b2fe720a971df557fb3bb9c",
+                  "ruleId": "N8N_DEPENDENCY_CAPABILITIES",
+                  "category": "dependencies",
+                  "severity": "info",
+                  "claim": "configuration",
+                  "location": {
+                    "nodeKey": "ffa98e02f7ce33fc935f02b3b668f6ad57661814dade5f41453fbee2b70cdd95",
+                    "pointer": "/nodes/2/type"
+                  },
+                  "evidence": [
+                    {
+                      "code": "remote_shell_or_file_capability",
+                      "location": {
+                        "nodeKey": "ffa98e02f7ce33fc935f02b3b668f6ad57661814dade5f41453fbee2b70cdd95",
+                        "pointer": "/nodes/2/type"
+                      }
+                    }
+                  ],
+                  "assumptions": [
+                    "static_file_configuration_only",
+                    "runtime_account_permissions_unverified",
+                    "installed_package_version_unverified"
+                  ],
+                  "remediation": {
+                    "code": "review_configuration_and_required_access",
+                    "checks": [
+                      "rescan_exact_file",
+                      "verify_runtime_conditions_separately"
+                    ]
+                  }
+                }
+              ],
+              "diagnostics": []
+            },
+            {
+              "ruleId": "N8N_HTTP_EGRESS",
+              "category": "egress",
+              "profileVersion": "1.5.0",
+              "coverage": [
+                {
+                  "location": {
+                    "nodeKey": null,
+                    "pointer": "/nodes"
+                  },
+                  "status": "not_applicable",
+                  "findingIds": [],
+                  "diagnosticIds": []
+                }
+              ],
+              "findings": [],
+              "diagnostics": []
+            },
+            {
+              "ruleId": "N8N_HTTP_SSRF",
+              "category": "ssrf",
+              "profileVersion": "1.5.0",
+              "coverage": [
+                {
+                  "location": {
+                    "nodeKey": null,
+                    "pointer": "/nodes"
+                  },
+                  "status": "not_applicable",
+                  "findingIds": [],
+                  "diagnosticIds": []
+                }
+              ],
+              "findings": [],
+              "diagnostics": []
+            },
+            {
+              "ruleId": "N8N_SQL_TEXT_FLOW",
+              "category": "sql",
+              "profileVersion": "1.6.0",
+              "coverage": [
+                {
+                  "location": {
+                    "nodeKey": null,
+                    "pointer": "/nodes"
+                  },
+                  "status": "not_applicable",
+                  "findingIds": [],
+                  "diagnosticIds": []
+                }
+              ],
+              "findings": [],
+              "diagnostics": []
+            },
+            {
+              "ruleId": "N8N_RESPONSE_EXPOSURE",
+              "category": "output",
+              "profileVersion": "1.5.0",
+              "coverage": [
+                {
+                  "location": {
+                    "nodeKey": null,
+                    "pointer": "/nodes"
+                  },
+                  "status": "not_applicable",
+                  "findingIds": [],
+                  "diagnosticIds": []
+                }
+              ],
+              "findings": [],
+              "diagnostics": []
+            }
+          ]
+        },
+        "extensionRules": [
+          {
+            "ruleId": "N8N_EXTENDED_OUTBOUND_DATA",
+            "category": "egress",
+            "profileVersion": "1.6.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": "/nodes"
+                },
+                "status": "not_applicable",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "N8N_EXTENDED_OUTPUT_DATA",
+            "category": "output",
+            "profileVersion": "1.7.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": "/nodes"
+                },
+                "status": "not_applicable",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "N8N_ADVANCED_SQL",
+            "category": "sql",
+            "profileVersion": "1.6.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": "/nodes"
+                },
+                "status": "not_applicable",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "N8N_ADVANCED_EXECUTION",
+            "category": "code_execution",
+            "profileVersion": "1.5.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": "8c31e6e7223097e2e4847773c47a4efab6aaf79deeecc92a7759891c74976dde",
+                  "pointer": "/nodes/1/parameters"
+                },
+                "status": "checked",
+                "findingIds": [
+                  "0b94e52fbd4176eb409aec32ae3486a389edd24bc026d99d1051899954b96b79"
+                ],
+                "diagnosticIds": []
+              },
+              {
+                "location": {
+                  "nodeKey": "ffa98e02f7ce33fc935f02b3b668f6ad57661814dade5f41453fbee2b70cdd95",
+                  "pointer": "/nodes/2/parameters"
+                },
+                "status": "checked",
+                "findingIds": [
+                  "43b70621b73332a63a714b08b34178fe494fc9be22a16b919ba0e473e0fd5948"
+                ],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [
+              {
+                "id": "0b94e52fbd4176eb409aec32ae3486a389edd24bc026d99d1051899954b96b79",
+                "ruleId": "N8N_ADVANCED_EXECUTION",
+                "category": "code_execution",
+                "severity": "medium",
+                "claim": "configuration",
+                "location": {
+                  "nodeKey": "8c31e6e7223097e2e4847773c47a4efab6aaf79deeecc92a7759891c74976dde",
+                  "pointer": "/nodes/1/parameters"
+                },
+                "evidence": [
+                  {
+                    "code": "command_execution_capability",
+                    "location": {
+                      "nodeKey": "8c31e6e7223097e2e4847773c47a4efab6aaf79deeecc92a7759891c74976dde",
+                      "pointer": "/nodes/1/parameters"
+                    }
+                  }
+                ],
+                "assumptions": [
+                  "static_definition_only",
+                  "runtime_permissions_unverified"
+                ],
+                "remediation": {
+                  "code": "review_context_specific_input_handling",
+                  "checks": [
+                    "preserve_required_operation",
+                    "verify_same_value_binding",
+                    "rescan_same_profile",
+                    "verify_runtime_conditions"
+                  ]
+                }
+              },
+              {
+                "id": "43b70621b73332a63a714b08b34178fe494fc9be22a16b919ba0e473e0fd5948",
+                "ruleId": "N8N_ADVANCED_EXECUTION",
+                "category": "code_execution",
+                "severity": "medium",
+                "claim": "configuration",
+                "location": {
+                  "nodeKey": "ffa98e02f7ce33fc935f02b3b668f6ad57661814dade5f41453fbee2b70cdd95",
+                  "pointer": "/nodes/2/parameters"
+                },
+                "evidence": [
+                  {
+                    "code": "command_execution_capability",
+                    "location": {
+                      "nodeKey": "ffa98e02f7ce33fc935f02b3b668f6ad57661814dade5f41453fbee2b70cdd95",
+                      "pointer": "/nodes/2/parameters"
+                    }
+                  }
+                ],
+                "assumptions": [
+                  "static_definition_only",
+                  "runtime_permissions_unverified"
+                ],
+                "remediation": {
+                  "code": "review_context_specific_input_handling",
+                  "checks": [
+                    "preserve_required_operation",
+                    "verify_same_value_binding",
+                    "rescan_same_profile",
+                    "verify_runtime_conditions"
+                  ]
+                }
+              }
+            ],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "GOOGLE_VISUALIZATION_QUERY",
+            "category": "sql",
+            "profileVersion": "1.0.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": ""
+                },
+                "status": "not_applicable",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "N8N_TOOL_EFFECT_ARGUMENTS",
+            "category": "code_execution",
+            "profileVersion": "1.1.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": ""
+                },
+                "status": "not_applicable",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "N8N_EXECUTION_EFFECT_PATHS",
+            "category": "code_execution",
+            "profileVersion": "1.0.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": ""
+                },
+                "status": "not_applicable",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "N8N_DATABASE_OPERATIONS",
+            "category": "sql",
+            "profileVersion": "1.0.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": "/nodes"
+                },
+                "status": "not_applicable",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "N8N_FILE_OPERATION_PATHS",
+            "category": "code_execution",
+            "profileVersion": "1.0.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": "ffa98e02f7ce33fc935f02b3b668f6ad57661814dade5f41453fbee2b70cdd95",
+                  "pointer": "/nodes/2/parameters"
+                },
+                "status": "partial",
+                "findingIds": [],
+                "diagnosticIds": [
+                  "75b4b5fb73338acbbcca1c9a011977e56fd24247f4634e2de66601671cb98fa9"
+                ]
+              }
+            ],
+            "findings": [],
+            "diagnostics": [
+              {
+                "id": "75b4b5fb73338acbbcca1c9a011977e56fd24247f4634e2de66601671cb98fa9",
+                "code": "remote_host_permissions_and_directory_unverified",
+                "location": {
+                  "nodeKey": "ffa98e02f7ce33fc935f02b3b668f6ad57661814dade5f41453fbee2b70cdd95",
+                  "pointer": "/nodes/2/parameters"
+                }
+              }
+            ]
+          },
+          {
+            "ruleId": "N8N_MAPPED_HTTP_DESTINATION",
+            "category": "ssrf",
+            "profileVersion": "1.0.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": "/nodes"
+                },
+                "status": "not_applicable",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "N8N_AI_CONNECTION_CONTRACTS",
+            "category": "dependencies",
+            "profileVersion": "1.2.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": ""
+                },
+                "status": "not_applicable",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "N8N_AI_PROMPT_DATA",
+            "category": "egress",
+            "profileVersion": "1.2.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": ""
+                },
+                "status": "not_applicable",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "N8N_AI_VECTOR_DATA",
+            "category": "egress",
+            "profileVersion": "1.2.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": ""
+                },
+                "status": "not_applicable",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "PRESIDIO_PII_CANDIDATES",
+            "category": "pii",
+            "profileVersion": "1.3.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": ""
+                },
+                "status": "checked",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "PYTHON_STATIC_CAPABILITIES",
+            "category": "code_execution",
+            "profileVersion": "1.1.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": ""
+                },
+                "status": "not_applicable",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "PYTHON_STATIC_OUTPUT",
+            "category": "output",
+            "profileVersion": "1.1.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": ""
+                },
+                "status": "not_applicable",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "CONTEXT_PACKAGE_ADVISORIES",
+            "category": "dependencies",
+            "profileVersion": "1.0.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": ""
+                },
+                "status": "not_applicable",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "CONTEXT_RUNTIME_EVIDENCE",
+            "category": "dependencies",
+            "profileVersion": "1.0.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": ""
+                },
+                "status": "unsupported",
+                "findingIds": [],
+                "diagnosticIds": [
+                  "34f7ff35a13e9b5e53d7b9ec9ab080e8d7bb11cab17446717ef9a274a8fdf9ee"
+                ]
+              }
+            ],
+            "findings": [],
+            "diagnostics": [
+              {
+                "id": "34f7ff35a13e9b5e53d7b9ec9ab080e8d7bb11cab17446717ef9a274a8fdf9ee",
+                "code": "runtime_evidence_missing",
+                "location": {
+                  "nodeKey": null,
+                  "pointer": ""
+                }
+              }
+            ]
+          },
+          {
+            "ruleId": "CONTEXT_AI_APPROVAL_BOUNDARY",
+            "category": "dependencies",
+            "profileVersion": "1.0.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": ""
+                },
+                "status": "not_applicable",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "CONTEXT_SYNTHETIC_RECEIPTS",
+            "category": "dependencies",
+            "profileVersion": "1.0.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": ""
+                },
+                "status": "not_applicable",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "N8N_SUBWORKFLOW_DEFINITIONS",
+            "category": "dependencies",
+            "profileVersion": "1.0.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": ""
+                },
+                "status": "not_applicable",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "N8N_VALUE_FLOW_COVERAGE",
+            "category": "egress",
+            "profileVersion": "1.5.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": ""
+                },
+                "status": "not_applicable",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          }
+        ],
+        "evidence": {
+          "status": "not_provided",
+          "independentlyVerified": false,
+          "normalizedSha256": null,
+          "sources": [],
+          "syntheticReceipts": []
+        },
+        "dependencies": [],
+        "policy": {
+          "status": "not_provided",
+          "decision": "inconclusive",
+          "policyKey": null,
+          "evaluatedAt": "2026-12-06T00:00:00Z",
+          "codes": ["policy_not_provided"],
+          "findingDecisions": [],
+          "publication": {
+            "status": "hold",
+            "codes": ["completed_policy_evaluation_required"]
+          },
+          "authority": "local_policy_evaluation_only"
+        },
+        "tools": {
+          "gitleaks": {
+            "tool": "gitleaks",
+            "version": "8.30.1",
+            "status": "completed",
+            "findings": []
+          },
+          "native": {
+            "tool": "native_inspection",
+            "version": "1.0.0",
+            "modes": [
+              {
+                "mode": "nlp",
+                "status": "completed",
+                "findings": [],
+                "diagnostics": [],
+                "versions": {
+                  "python": "3.12.10",
+                  "presidio": "2.2.366",
+                  "spacy": "3.8.18",
+                  "model": "en_core_web_sm@3.8.0"
+                }
+              },
+              {
+                "mode": "python",
+                "status": "completed",
+                "findings": [],
+                "diagnostics": [],
+                "versions": {
+                  "python": "3.12.10",
+                  "presidio": null,
+                  "spacy": null,
+                  "model": null
+                }
+              }
+            ]
+          }
+        },
+        "remediation": [
+          {
+            "contractVersion": "1.0.0",
+            "id": "fb0f468e69906467a9187c034c0f08d7172128575fd4f740af4a8e569f1313e9",
+            "inputSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+            "location": {
+              "nodeKey": "8c31e6e7223097e2e4847773c47a4efab6aaf79deeecc92a7759891c74976dde",
+              "pointer": "/nodes/1"
+            },
+            "kind": "remove_dynamic_command",
+            "automatic": false,
+            "findingIds": [
+              "bb3e753431c616fc916eadb7d68938684e1e0a0c1facbfb672ca5d9b8f346571",
+              "0b94e52fbd4176eb409aec32ae3486a389edd24bc026d99d1051899954b96b79"
+            ],
+            "preconditions": [
+              "exact_input_hash_matches",
+              "manual_review_required"
+            ],
+            "checks": [
+              "prefer_non_shell_operation",
+              "avoid_untrusted_command_concatenation",
+              "restrict_runtime_permissions",
+              "reassess_exact_new_bytes",
+              "validate_normal_behavior_in_synthetic_environment"
+            ],
+            "execution": "not_run",
+            "normalBehavior": "requires_validation"
+          },
+          {
+            "contractVersion": "1.0.0",
+            "id": "cf768f0b26013619c85458efd8ff97d23b932e6c8f81ca2dc7b137d7487b9640",
+            "inputSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+            "location": {
+              "nodeKey": "ffa98e02f7ce33fc935f02b3b668f6ad57661814dade5f41453fbee2b70cdd95",
+              "pointer": "/nodes/2"
+            },
+            "kind": "remove_dynamic_command",
+            "automatic": false,
+            "findingIds": [
+              "b374183619531d0d5118d7ae1958d3e190e5b8627c0450f9906528f84b555a76",
+              "43b70621b73332a63a714b08b34178fe494fc9be22a16b919ba0e473e0fd5948"
+            ],
+            "preconditions": [
+              "exact_input_hash_matches",
+              "manual_review_required"
+            ],
+            "checks": [
+              "prefer_non_shell_operation",
+              "avoid_untrusted_command_concatenation",
+              "restrict_runtime_permissions",
+              "reassess_exact_new_bytes",
+              "validate_normal_behavior_in_synthetic_environment"
+            ],
+            "execution": "not_run",
+            "normalBehavior": "requires_validation"
+          }
+        ],
+        "functionSummary": {
+          "summaryVersion": "1.0.0",
+          "meaning": "declared_structure_only",
+          "nodes": [
+            {
+              "nodeKey": "e4bb9f1ece9af9264a3b9e3913bbdb2cf497457167b14ced5f85688bfde74644",
+              "pointer": "/nodes/0",
+              "identity": "explicit_id",
+              "disabled": false,
+              "kind": "manual",
+              "roles": ["trigger"]
+            },
+            {
+              "nodeKey": "8c31e6e7223097e2e4847773c47a4efab6aaf79deeecc92a7759891c74976dde",
+              "pointer": "/nodes/1",
+              "identity": "explicit_id",
+              "disabled": false,
+              "kind": "command",
+              "roles": ["execute"]
+            },
+            {
+              "nodeKey": "ffa98e02f7ce33fc935f02b3b668f6ad57661814dade5f41453fbee2b70cdd95",
+              "pointer": "/nodes/2",
+              "identity": "explicit_id",
+              "disabled": false,
+              "kind": "ssh",
+              "roles": ["execute", "read", "write"]
+            }
+          ],
+          "edges": [
+            {
+              "from": "e4bb9f1ece9af9264a3b9e3913bbdb2cf497457167b14ced5f85688bfde74644",
+              "to": "8c31e6e7223097e2e4847773c47a4efab6aaf79deeecc92a7759891c74976dde",
+              "channel": "main",
+              "output": 0,
+              "input": 0
+            },
+            {
+              "from": "8c31e6e7223097e2e4847773c47a4efab6aaf79deeecc92a7759891c74976dde",
+              "to": "ffa98e02f7ce33fc935f02b3b668f6ad57661814dade5f41453fbee2b70cdd95",
+              "channel": "main",
+              "output": 0,
+              "input": 0
+            }
+          ],
+          "limitations": [
+            "business_purpose_not_verified",
+            "node_roles_are_capabilities"
+          ]
+        },
+        "findingPresentation": {
+          "observations": [
+            "5d323eba506de0813258809a789909c9451630cb20386b6ca5bbb6adedd3dc61",
+            "cae28e7b34023fbc0d9a68684cd2af3f73805205e507d256481c70c363846b41",
+            "64e6050e9c952f924d7a4e658e0b47e8a1a10f203b2fe720a971df557fb3bb9c"
+          ],
+          "reviewCandidates": [
+            "bb3e753431c616fc916eadb7d68938684e1e0a0c1facbfb672ca5d9b8f346571",
+            "b374183619531d0d5118d7ae1958d3e190e5b8627c0450f9906528f84b555a76",
+            "0b94e52fbd4176eb409aec32ae3486a389edd24bc026d99d1051899954b96b79",
+            "43b70621b73332a63a714b08b34178fe494fc9be22a16b919ba0e473e0fd5948"
+          ],
+          "vulnerabilityCount": "not_established"
+        }
+      }
+    ],
+    "subworkflows": [],
+    "decision": "inconclusive",
+    "publication": "requires_service_authorization"
+  },
+  "profiles": {
+    "original": {
+      "serviceReport": {
+        "serviceReportVersion": "1.1.0",
+        "inputSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+        "engineVersion": "0.12.1",
+        "assessmentStatus": "partial",
+        "executionStatus": "completed",
+        "analysisStatus": "complete",
+        "staticCoverageStatus": "within_supported_profile",
+        "workflowExecution": "not_run",
+        "decision": "inconclusive",
+        "publication": "requires_service_authorization",
+        "vulnerabilityCount": "not_established",
+        "serviceScope": {
+          "profile": "initial_static_v1",
+          "environmentInput": "not_requested",
+          "environmentNotices": "usage_precautions",
+          "piiScope": "existing_detectors_context_completeness_excluded",
+          "workflowExecution": "not_run",
+          "usageNoticeCount": 2,
+          "excludedScopeNoticeCount": 0,
+          "highRiskFindingCount": 0,
+          "sinkReachableGapCount": 0,
+          "isolatedGapCount": 0,
+          "securityReviewRequired": false
+        },
+        "headline": "검토할 위험 후보와 사용 조건이 있습니다",
+        "explanation": "발견한 위험 후보, 확인한 기능, 분석하지 못한 위치와 사용 전 확인할 조건을 나누어 제공합니다. 워크플로는 실행하지 않았습니다.",
+        "functions": [
+          {
+            "analysisKey": "b46fa5c17b8337dba36f8c60cc3838221fa24d193f62822b8a5c8330644f41e8",
+            "inputSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+            "depth": 0,
+            "summaryAvailable": true,
+            "nodeCount": 3,
+            "activeNodeCount": 3,
+            "declaredCapabilities": [
+              "수동 시작",
+              "시스템 명령 기능",
+              "원격 SSH 기능"
+            ],
+            "explanation": "활성 노드 3개에서 선언된 기능: 수동 시작, 시스템 명령 기능, 원격 SSH 기능. 실제 업무 목적과 실행 순서는 별도 확인 대상입니다.",
+            "businessPurpose": "not_verified",
+            "policyDecision": "inconclusive",
+            "publicationStatus": "hold"
+          }
+        ],
+        "findings": [
+          {
+            "id": "40db8eadc4a3958e0d872d4d8fd0568c02821110cba6e14779226bf5c3be2f06",
+            "reference": {
+              "analysisKey": "b46fa5c17b8337dba36f8c60cc3838221fa24d193f62822b8a5c8330644f41e8",
+              "inputSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+              "kind": "finding",
+              "id": "bb3e753431c616fc916eadb7d68938684e1e0a0c1facbfb672ca5d9b8f346571"
+            },
+            "location": {
+              "nodeKey": "8c31e6e7223097e2e4847773c47a4efab6aaf79deeecc92a7759891c74976dde",
+              "pointer": "/nodes/1/parameters/command"
+            },
+            "category": "code_execution",
+            "severity": "medium",
+            "claim": "configuration",
+            "title": "명령·코드 실행 검토",
+            "explanation": "명령·코드 실행에서 검토가 필요한 설정을 확인했습니다. 실제 운영의 영향은 사용 조건과 함께 확인해야 합니다.",
+            "action": "외부 입력을 명령 문자열에 합치지 말고 실행 기능과 운영 권한을 제한하세요.",
+            "evidence": [
+              {
+                "location": {
+                  "nodeKey": "8c31e6e7223097e2e4847773c47a4efab6aaf79deeecc92a7759891c74976dde",
+                  "pointer": "/nodes/1/parameters/command"
+                },
+                "explanation": "명령·코드 실행 검사기가 이 위치를 근거로 기록했습니다. 원본 결과의 근거 식별자로 세부 코드를 확인할 수 있습니다."
+              }
+            ],
+            "omittedEvidence": 0,
+            "remediation": [
+              {
+                "id": "fb0f468e69906467a9187c034c0f08d7172128575fd4f740af4a8e569f1313e9",
+                "automatic": false,
+                "label": "외부 입력 명령 결합 제거",
+                "conditions": [
+                  "계획에 기록된 원본 파일 해시와 현재 파일이 일치해야 합니다.",
+                  "사람이 실제 사용 조건을 확인한 뒤 수정해야 합니다.",
+                  "수정본을 새 파일로 재검사하고 정상 업무 기능은 별도로 확인해야 합니다."
+                ],
+                "requiresRecheck": true,
+                "behaviorPreserved": "not_verified"
+              }
+            ],
+            "omittedRemediation": 0
+          },
+          {
+            "id": "c9d903a309f456dec6af42ff4a1fc0ce0f638467835699dda7af787a539e1a02",
+            "reference": {
+              "analysisKey": "b46fa5c17b8337dba36f8c60cc3838221fa24d193f62822b8a5c8330644f41e8",
+              "inputSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+              "kind": "finding",
+              "id": "b374183619531d0d5118d7ae1958d3e190e5b8627c0450f9906528f84b555a76"
+            },
+            "location": {
+              "nodeKey": "ffa98e02f7ce33fc935f02b3b668f6ad57661814dade5f41453fbee2b70cdd95",
+              "pointer": "/nodes/2/parameters/command"
+            },
+            "category": "code_execution",
+            "severity": "medium",
+            "claim": "configuration",
+            "title": "명령·코드 실행 검토",
+            "explanation": "명령·코드 실행에서 검토가 필요한 설정을 확인했습니다. 실제 운영의 영향은 사용 조건과 함께 확인해야 합니다.",
+            "action": "외부 입력을 명령 문자열에 합치지 말고 실행 기능과 운영 권한을 제한하세요.",
+            "evidence": [
+              {
+                "location": {
+                  "nodeKey": "ffa98e02f7ce33fc935f02b3b668f6ad57661814dade5f41453fbee2b70cdd95",
+                  "pointer": "/nodes/2/parameters/command"
+                },
+                "explanation": "명령·코드 실행 검사기가 이 위치를 근거로 기록했습니다. 원본 결과의 근거 식별자로 세부 코드를 확인할 수 있습니다."
+              }
+            ],
+            "omittedEvidence": 0,
+            "remediation": [
+              {
+                "id": "cf768f0b26013619c85458efd8ff97d23b932e6c8f81ca2dc7b137d7487b9640",
+                "automatic": false,
+                "label": "외부 입력 명령 결합 제거",
+                "conditions": [
+                  "계획에 기록된 원본 파일 해시와 현재 파일이 일치해야 합니다.",
+                  "사람이 실제 사용 조건을 확인한 뒤 수정해야 합니다.",
+                  "수정본을 새 파일로 재검사하고 정상 업무 기능은 별도로 확인해야 합니다."
+                ],
+                "requiresRecheck": true,
+                "behaviorPreserved": "not_verified"
+              }
+            ],
+            "omittedRemediation": 0
+          },
+          {
+            "id": "620a1b2c0529f3b302d946a2f84715f6414cf573d4dcff39c87ddf1f88e7c899",
+            "reference": {
+              "analysisKey": "b46fa5c17b8337dba36f8c60cc3838221fa24d193f62822b8a5c8330644f41e8",
+              "inputSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+              "kind": "finding",
+              "id": "0b94e52fbd4176eb409aec32ae3486a389edd24bc026d99d1051899954b96b79"
+            },
+            "location": {
+              "nodeKey": "8c31e6e7223097e2e4847773c47a4efab6aaf79deeecc92a7759891c74976dde",
+              "pointer": "/nodes/1/parameters"
+            },
+            "category": "code_execution",
+            "severity": "medium",
+            "claim": "configuration",
+            "title": "명령·코드 실행 검토",
+            "explanation": "명령·코드 실행에서 검토가 필요한 설정을 확인했습니다. 실제 운영의 영향은 사용 조건과 함께 확인해야 합니다.",
+            "action": "외부 입력을 명령 문자열에 합치지 말고 실행 기능과 운영 권한을 제한하세요.",
+            "evidence": [
+              {
+                "location": {
+                  "nodeKey": "8c31e6e7223097e2e4847773c47a4efab6aaf79deeecc92a7759891c74976dde",
+                  "pointer": "/nodes/1/parameters"
+                },
+                "explanation": "명령·코드 실행 검사기가 이 위치를 근거로 기록했습니다. 원본 결과의 근거 식별자로 세부 코드를 확인할 수 있습니다."
+              }
+            ],
+            "omittedEvidence": 0,
+            "remediation": [
+              {
+                "id": "fb0f468e69906467a9187c034c0f08d7172128575fd4f740af4a8e569f1313e9",
+                "automatic": false,
+                "label": "외부 입력 명령 결합 제거",
+                "conditions": [
+                  "계획에 기록된 원본 파일 해시와 현재 파일이 일치해야 합니다.",
+                  "사람이 실제 사용 조건을 확인한 뒤 수정해야 합니다.",
+                  "수정본을 새 파일로 재검사하고 정상 업무 기능은 별도로 확인해야 합니다."
+                ],
+                "requiresRecheck": true,
+                "behaviorPreserved": "not_verified"
+              }
+            ],
+            "omittedRemediation": 0
+          },
+          {
+            "id": "c81c397eb937cf969fd4258307acdbc182763d5a02332b245c14e99f1d793979",
+            "reference": {
+              "analysisKey": "b46fa5c17b8337dba36f8c60cc3838221fa24d193f62822b8a5c8330644f41e8",
+              "inputSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+              "kind": "finding",
+              "id": "43b70621b73332a63a714b08b34178fe494fc9be22a16b919ba0e473e0fd5948"
+            },
+            "location": {
+              "nodeKey": "ffa98e02f7ce33fc935f02b3b668f6ad57661814dade5f41453fbee2b70cdd95",
+              "pointer": "/nodes/2/parameters"
+            },
+            "category": "code_execution",
+            "severity": "medium",
+            "claim": "configuration",
+            "title": "명령·코드 실행 검토",
+            "explanation": "명령·코드 실행에서 검토가 필요한 설정을 확인했습니다. 실제 운영의 영향은 사용 조건과 함께 확인해야 합니다.",
+            "action": "외부 입력을 명령 문자열에 합치지 말고 실행 기능과 운영 권한을 제한하세요.",
+            "evidence": [
+              {
+                "location": {
+                  "nodeKey": "ffa98e02f7ce33fc935f02b3b668f6ad57661814dade5f41453fbee2b70cdd95",
+                  "pointer": "/nodes/2/parameters"
+                },
+                "explanation": "명령·코드 실행 검사기가 이 위치를 근거로 기록했습니다. 원본 결과의 근거 식별자로 세부 코드를 확인할 수 있습니다."
+              }
+            ],
+            "omittedEvidence": 0,
+            "remediation": [
+              {
+                "id": "cf768f0b26013619c85458efd8ff97d23b932e6c8f81ca2dc7b137d7487b9640",
+                "automatic": false,
+                "label": "외부 입력 명령 결합 제거",
+                "conditions": [
+                  "계획에 기록된 원본 파일 해시와 현재 파일이 일치해야 합니다.",
+                  "사람이 실제 사용 조건을 확인한 뒤 수정해야 합니다.",
+                  "수정본을 새 파일로 재검사하고 정상 업무 기능은 별도로 확인해야 합니다."
+                ],
+                "requiresRecheck": true,
+                "behaviorPreserved": "not_verified"
+              }
+            ],
+            "omittedRemediation": 0
+          }
+        ],
+        "observations": [
+          {
+            "id": "e1fa8d1b71d2e87736d5ec177a4ef92776185fc649a03060930a106c1e1e499e",
+            "reference": {
+              "analysisKey": "b46fa5c17b8337dba36f8c60cc3838221fa24d193f62822b8a5c8330644f41e8",
+              "inputSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+              "kind": "finding",
+              "id": "5d323eba506de0813258809a789909c9451630cb20386b6ca5bbb6adedd3dc61"
+            },
+            "location": {
+              "nodeKey": "e4bb9f1ece9af9264a3b9e3913bbdb2cf497457167b14ced5f85688bfde74644",
+              "pointer": "/nodes/0/type"
+            },
+            "category": "dependencies",
+            "severity": "info",
+            "claim": "configuration",
+            "title": "의존성과 권한 관찰",
+            "explanation": "의존성과 권한 관련 설정·기능을 관찰했습니다. 이 기록 자체는 취약점 판정이 아닙니다.",
+            "action": "업무에 필요한 기능인지 확인하고 관련 위험 후보와 사용 조건을 함께 확인하세요.",
+            "evidence": [
+              {
+                "location": {
+                  "nodeKey": "e4bb9f1ece9af9264a3b9e3913bbdb2cf497457167b14ced5f85688bfde74644",
+                  "pointer": "/nodes/0/type"
+                },
+                "explanation": "의존성과 권한 검사기가 이 위치를 근거로 기록했습니다. 원본 결과의 근거 식별자로 세부 코드를 확인할 수 있습니다."
+              }
+            ],
+            "omittedEvidence": 0,
+            "remediation": [],
+            "omittedRemediation": 0
+          },
+          {
+            "id": "e95afff5a0c5e1ca0ee5aedc2aa1e3b40f6650a09b136cce9b4796d079253da6",
+            "reference": {
+              "analysisKey": "b46fa5c17b8337dba36f8c60cc3838221fa24d193f62822b8a5c8330644f41e8",
+              "inputSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+              "kind": "finding",
+              "id": "cae28e7b34023fbc0d9a68684cd2af3f73805205e507d256481c70c363846b41"
+            },
+            "location": {
+              "nodeKey": "8c31e6e7223097e2e4847773c47a4efab6aaf79deeecc92a7759891c74976dde",
+              "pointer": "/nodes/1/type"
+            },
+            "category": "dependencies",
+            "severity": "info",
+            "claim": "configuration",
+            "title": "의존성과 권한 관찰",
+            "explanation": "의존성과 권한 관련 설정·기능을 관찰했습니다. 이 기록 자체는 취약점 판정이 아닙니다.",
+            "action": "업무에 필요한 기능인지 확인하고 관련 위험 후보와 사용 조건을 함께 확인하세요.",
+            "evidence": [
+              {
+                "location": {
+                  "nodeKey": "8c31e6e7223097e2e4847773c47a4efab6aaf79deeecc92a7759891c74976dde",
+                  "pointer": "/nodes/1/type"
+                },
+                "explanation": "의존성과 권한 검사기가 이 위치를 근거로 기록했습니다. 원본 결과의 근거 식별자로 세부 코드를 확인할 수 있습니다."
+              }
+            ],
+            "omittedEvidence": 0,
+            "remediation": [],
+            "omittedRemediation": 0
+          },
+          {
+            "id": "504b71c5beb3c01a9876228ab601627ce371c47dfcc2f3b7c3ed83a102586ad9",
+            "reference": {
+              "analysisKey": "b46fa5c17b8337dba36f8c60cc3838221fa24d193f62822b8a5c8330644f41e8",
+              "inputSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+              "kind": "finding",
+              "id": "64e6050e9c952f924d7a4e658e0b47e8a1a10f203b2fe720a971df557fb3bb9c"
+            },
+            "location": {
+              "nodeKey": "ffa98e02f7ce33fc935f02b3b668f6ad57661814dade5f41453fbee2b70cdd95",
+              "pointer": "/nodes/2/type"
+            },
+            "category": "dependencies",
+            "severity": "info",
+            "claim": "configuration",
+            "title": "의존성과 권한 관찰",
+            "explanation": "의존성과 권한 관련 설정·기능을 관찰했습니다. 이 기록 자체는 취약점 판정이 아닙니다.",
+            "action": "업무에 필요한 기능인지 확인하고 관련 위험 후보와 사용 조건을 함께 확인하세요.",
+            "evidence": [
+              {
+                "location": {
+                  "nodeKey": "ffa98e02f7ce33fc935f02b3b668f6ad57661814dade5f41453fbee2b70cdd95",
+                  "pointer": "/nodes/2/type"
+                },
+                "explanation": "의존성과 권한 검사기가 이 위치를 근거로 기록했습니다. 원본 결과의 근거 식별자로 세부 코드를 확인할 수 있습니다."
+              }
+            ],
+            "omittedEvidence": 0,
+            "remediation": [],
+            "omittedRemediation": 0
+          }
+        ],
+        "analysisGaps": [],
+        "environmentChecks": [
+          {
+            "id": "303856b14576fe058de851473df2833bf8fd11b3bef9590e9cb36ad74f7c1d25",
+            "reference": {
+              "analysisKey": "b46fa5c17b8337dba36f8c60cc3838221fa24d193f62822b8a5c8330644f41e8",
+              "inputSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+              "kind": "diagnostic",
+              "id": "75b4b5fb73338acbbcca1c9a011977e56fd24247f4634e2de66601671cb98fa9"
+            },
+            "location": {
+              "nodeKey": "ffa98e02f7ce33fc935f02b3b668f6ad57661814dade5f41453fbee2b70cdd95",
+              "pointer": "/nodes/2/parameters"
+            },
+            "code": "remote_host_permissions_and_directory_unverified",
+            "title": "사용 전 확인할 운영 조건",
+            "explanation": "실제 실행 계정·파일·DB·SSH·AI 도구의 권한과 승인 근거가 필요합니다.",
+            "action": "사용 전에 실행 계정의 최소 권한과 승인 절차를 확인하세요. 서비스가 비밀키나 환경 자료 입력을 요구하는 항목은 아닙니다."
+          },
+          {
+            "id": "660ee841e985f7e6a026ac54ebd6d7e55f557a08ea79fa82bf037ba5b581da90",
+            "reference": {
+              "analysisKey": "b46fa5c17b8337dba36f8c60cc3838221fa24d193f62822b8a5c8330644f41e8",
+              "inputSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+              "kind": "diagnostic",
+              "id": "34f7ff35a13e9b5e53d7b9ec9ab080e8d7bb11cab17446717ef9a274a8fdf9ee"
+            },
+            "location": {
+              "nodeKey": null,
+              "pointer": ""
+            },
+            "code": "runtime_evidence_missing",
+            "title": "사용 전 확인할 운영 조건",
+            "explanation": "실제 실행 계정·파일·DB·SSH·AI 도구의 권한과 승인 근거가 필요합니다.",
+            "action": "사용 전에 실행 계정의 최소 권한과 승인 절차를 확인하세요. 서비스가 비밀키나 환경 자료 입력을 요구하는 항목은 아닙니다."
+          }
+        ],
+        "scopeNotes": [],
+        "counts": {
+          "findings": 4,
+          "observations": 3,
+          "analysisGaps": 0,
+          "environmentChecks": 2,
+          "scopeNotes": 0
+        },
+        "omitted": {
+          "findings": 0,
+          "observations": 0,
+          "analysisGaps": 0,
+          "environmentChecks": 0,
+          "scopeNotes": 0
+        },
+        "truncated": false
+      },
+      "llm": {
+        "schemaVersion": "1.0.0",
+        "authority": "explanation_only",
+        "affectsVerdict": false,
+        "requiresHumanReview": true,
+        "workflowExecution": "not_run",
+        "inputSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+        "contextSha256": "d403f84337bb091560146b556be74bed9c6a4cdff8cd80e21cc30543ee2ecf01",
+        "model": "z-ai/glm-5.3-flash",
+        "context": {
+          "inputSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+          "engineVersion": "0.12.1",
+          "assessmentStatus": "partial",
+          "execution": "not_run",
+          "decision": "inconclusive",
+          "functions": [
+            {
+              "kind": "manual",
+              "count": 1
+            },
+            {
+              "kind": "command",
+              "count": 1
+            },
+            {
+              "kind": "ssh",
+              "count": 1
+            }
+          ],
+          "references": [
+            {
+              "id": "r1",
+              "analysisKey": "b46fa5c17b8337dba36f8c60cc3838221fa24d193f62822b8a5c8330644f41e8",
+              "fileSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+              "evidenceIds": [
+                "bb3e753431c616fc916eadb7d68938684e1e0a0c1facbfb672ca5d9b8f346571"
+              ],
+              "category": "code_execution",
+              "kind": "finding",
+              "description": "명령·코드 실행 검토 명령·코드 실행에서 검토가 필요한 설정을 확인했습니다. 실제 운영의 영향은 사용 조건과 함께 확인해야 합니다. 외부 입력을 명령 문자열에 합치지 말고 실행 기능과 운영 권한을 제한하세요.",
+              "severity": "medium",
+              "claim": "configuration",
+              "nodeIndex": 1
+            },
+            {
+              "id": "r2",
+              "analysisKey": "b46fa5c17b8337dba36f8c60cc3838221fa24d193f62822b8a5c8330644f41e8",
+              "fileSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+              "evidenceIds": [
+                "75b4b5fb73338acbbcca1c9a011977e56fd24247f4634e2de66601671cb98fa9"
+              ],
+              "category": "code_execution",
+              "kind": "environment_check",
+              "description": "사용 전 확인할 운영 조건 실제 실행 계정·파일·DB·SSH·AI 도구의 권한과 승인 근거가 필요합니다. 사용 전에 실행 계정의 최소 권한과 승인 절차를 확인하세요. 서비스가 비밀키나 환경 자료 입력을 요구하는 항목은 아닙니다.",
+              "severity": null,
+              "claim": null,
+              "nodeIndex": 2
+            },
+            {
+              "id": "r3",
+              "analysisKey": "b46fa5c17b8337dba36f8c60cc3838221fa24d193f62822b8a5c8330644f41e8",
+              "fileSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+              "evidenceIds": [
+                "34f7ff35a13e9b5e53d7b9ec9ab080e8d7bb11cab17446717ef9a274a8fdf9ee"
+              ],
+              "category": "dependencies",
+              "kind": "environment_check",
+              "description": "사용 전 확인할 운영 조건 실제 실행 계정·파일·DB·SSH·AI 도구의 권한과 승인 근거가 필요합니다. 사용 전에 실행 계정의 최소 권한과 승인 절차를 확인하세요. 서비스가 비밀키나 환경 자료 입력을 요구하는 항목은 아닙니다.",
+              "severity": null,
+              "claim": null,
+              "nodeIndex": null
+            },
+            {
+              "id": "r4",
+              "analysisKey": "b46fa5c17b8337dba36f8c60cc3838221fa24d193f62822b8a5c8330644f41e8",
+              "fileSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+              "evidenceIds": [
+                "b374183619531d0d5118d7ae1958d3e190e5b8627c0450f9906528f84b555a76"
+              ],
+              "category": "code_execution",
+              "kind": "finding",
+              "description": "명령·코드 실행 검토 명령·코드 실행에서 검토가 필요한 설정을 확인했습니다. 실제 운영의 영향은 사용 조건과 함께 확인해야 합니다. 외부 입력을 명령 문자열에 합치지 말고 실행 기능과 운영 권한을 제한하세요.",
+              "severity": "medium",
+              "claim": "configuration",
+              "nodeIndex": 2
+            },
+            {
+              "id": "r5",
+              "analysisKey": "b46fa5c17b8337dba36f8c60cc3838221fa24d193f62822b8a5c8330644f41e8",
+              "fileSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+              "evidenceIds": [
+                "0b94e52fbd4176eb409aec32ae3486a389edd24bc026d99d1051899954b96b79"
+              ],
+              "category": "code_execution",
+              "kind": "finding",
+              "description": "명령·코드 실행 검토 명령·코드 실행에서 검토가 필요한 설정을 확인했습니다. 실제 운영의 영향은 사용 조건과 함께 확인해야 합니다. 외부 입력을 명령 문자열에 합치지 말고 실행 기능과 운영 권한을 제한하세요.",
+              "severity": "medium",
+              "claim": "configuration",
+              "nodeIndex": 1
+            },
+            {
+              "id": "r6",
+              "analysisKey": "b46fa5c17b8337dba36f8c60cc3838221fa24d193f62822b8a5c8330644f41e8",
+              "fileSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+              "evidenceIds": [
+                "43b70621b73332a63a714b08b34178fe494fc9be22a16b919ba0e473e0fd5948"
+              ],
+              "category": "code_execution",
+              "kind": "finding",
+              "description": "명령·코드 실행 검토 명령·코드 실행에서 검토가 필요한 설정을 확인했습니다. 실제 운영의 영향은 사용 조건과 함께 확인해야 합니다. 외부 입력을 명령 문자열에 합치지 말고 실행 기능과 운영 권한을 제한하세요.",
+              "severity": "medium",
+              "claim": "configuration",
+              "nodeIndex": 2
+            }
+          ],
+          "omittedReferences": 0,
+          "instructions": "explain_observed_categories_only_no_new_findings_no_safety_verdict"
+        },
+        "status": "unavailable",
+        "code": "disabled"
+      }
+    },
+    "precision": {
+      "serviceReport": {
+        "serviceReportVersion": "1.1.0",
+        "inputSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+        "engineVersion": "0.12.1",
+        "assessmentStatus": "partial",
+        "executionStatus": "completed",
+        "analysisStatus": "complete",
+        "staticCoverageStatus": "within_supported_profile",
+        "workflowExecution": "not_run",
+        "decision": "inconclusive",
+        "publication": "requires_service_authorization",
+        "vulnerabilityCount": "not_established",
+        "serviceScope": {
+          "profile": "initial_static_v1",
+          "environmentInput": "not_requested",
+          "environmentNotices": "usage_precautions",
+          "piiScope": "existing_detectors_context_completeness_excluded",
+          "workflowExecution": "not_run",
+          "usageNoticeCount": 2,
+          "excludedScopeNoticeCount": 0,
+          "highRiskFindingCount": 0,
+          "sinkReachableGapCount": 0,
+          "isolatedGapCount": 0,
+          "securityReviewRequired": false
+        },
+        "headline": "검토할 위험 후보와 사용 조건이 있습니다",
+        "explanation": "발견한 위험 후보, 확인한 기능, 분석하지 못한 위치와 사용 전 확인할 조건을 나누어 제공합니다. 워크플로는 실행하지 않았습니다.",
+        "functions": [
+          {
+            "analysisKey": "b46fa5c17b8337dba36f8c60cc3838221fa24d193f62822b8a5c8330644f41e8",
+            "inputSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+            "depth": 0,
+            "summaryAvailable": true,
+            "nodeCount": 3,
+            "activeNodeCount": 3,
+            "declaredCapabilities": [
+              "수동 시작",
+              "시스템 명령 기능",
+              "원격 SSH 기능"
+            ],
+            "explanation": "활성 노드 3개에서 선언된 기능: 수동 시작, 시스템 명령 기능, 원격 SSH 기능. 실제 업무 목적과 실행 순서는 별도 확인 대상입니다.",
+            "businessPurpose": "not_verified",
+            "policyDecision": "inconclusive",
+            "publicationStatus": "hold"
+          }
+        ],
+        "findings": [
+          {
+            "id": "40db8eadc4a3958e0d872d4d8fd0568c02821110cba6e14779226bf5c3be2f06",
+            "reference": {
+              "analysisKey": "b46fa5c17b8337dba36f8c60cc3838221fa24d193f62822b8a5c8330644f41e8",
+              "inputSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+              "kind": "finding",
+              "id": "bb3e753431c616fc916eadb7d68938684e1e0a0c1facbfb672ca5d9b8f346571"
+            },
+            "location": {
+              "nodeKey": "8c31e6e7223097e2e4847773c47a4efab6aaf79deeecc92a7759891c74976dde",
+              "pointer": "/nodes/1/parameters/command"
+            },
+            "category": "code_execution",
+            "severity": "medium",
+            "claim": "configuration",
+            "title": "명령·코드 실행 검토",
+            "explanation": "명령·코드 실행에서 검토가 필요한 설정을 확인했습니다. 실제 운영의 영향은 사용 조건과 함께 확인해야 합니다.",
+            "action": "외부 입력을 명령 문자열에 합치지 말고 실행 기능과 운영 권한을 제한하세요.",
+            "evidence": [
+              {
+                "location": {
+                  "nodeKey": "8c31e6e7223097e2e4847773c47a4efab6aaf79deeecc92a7759891c74976dde",
+                  "pointer": "/nodes/1/parameters/command"
+                },
+                "explanation": "명령·코드 실행 검사기가 이 위치를 근거로 기록했습니다. 원본 결과의 근거 식별자로 세부 코드를 확인할 수 있습니다."
+              },
+              {
+                "location": {
+                  "nodeKey": "8c31e6e7223097e2e4847773c47a4efab6aaf79deeecc92a7759891c74976dde",
+                  "pointer": "/nodes/1/parameters"
+                },
+                "explanation": "명령·코드 실행 검사기가 이 위치를 근거로 기록했습니다. 원본 결과의 근거 식별자로 세부 코드를 확인할 수 있습니다."
+              }
+            ],
+            "omittedEvidence": 0,
+            "remediation": [
+              {
+                "id": "fb0f468e69906467a9187c034c0f08d7172128575fd4f740af4a8e569f1313e9",
+                "automatic": false,
+                "label": "외부 입력 명령 결합 제거",
+                "conditions": [
+                  "계획에 기록된 원본 파일 해시와 현재 파일이 일치해야 합니다.",
+                  "사람이 실제 사용 조건을 확인한 뒤 수정해야 합니다.",
+                  "수정본을 새 파일로 재검사하고 정상 업무 기능은 별도로 확인해야 합니다."
+                ],
+                "requiresRecheck": true,
+                "behaviorPreserved": "not_verified"
+              }
+            ],
+            "omittedRemediation": 0
+          },
+          {
+            "id": "c9d903a309f456dec6af42ff4a1fc0ce0f638467835699dda7af787a539e1a02",
+            "reference": {
+              "analysisKey": "b46fa5c17b8337dba36f8c60cc3838221fa24d193f62822b8a5c8330644f41e8",
+              "inputSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+              "kind": "finding",
+              "id": "b374183619531d0d5118d7ae1958d3e190e5b8627c0450f9906528f84b555a76"
+            },
+            "location": {
+              "nodeKey": "ffa98e02f7ce33fc935f02b3b668f6ad57661814dade5f41453fbee2b70cdd95",
+              "pointer": "/nodes/2/parameters/command"
+            },
+            "category": "code_execution",
+            "severity": "medium",
+            "claim": "configuration",
+            "title": "명령·코드 실행 검토",
+            "explanation": "명령·코드 실행에서 검토가 필요한 설정을 확인했습니다. 실제 운영의 영향은 사용 조건과 함께 확인해야 합니다.",
+            "action": "외부 입력을 명령 문자열에 합치지 말고 실행 기능과 운영 권한을 제한하세요.",
+            "evidence": [
+              {
+                "location": {
+                  "nodeKey": "ffa98e02f7ce33fc935f02b3b668f6ad57661814dade5f41453fbee2b70cdd95",
+                  "pointer": "/nodes/2/parameters/command"
+                },
+                "explanation": "명령·코드 실행 검사기가 이 위치를 근거로 기록했습니다. 원본 결과의 근거 식별자로 세부 코드를 확인할 수 있습니다."
+              },
+              {
+                "location": {
+                  "nodeKey": "ffa98e02f7ce33fc935f02b3b668f6ad57661814dade5f41453fbee2b70cdd95",
+                  "pointer": "/nodes/2/parameters"
+                },
+                "explanation": "명령·코드 실행 검사기가 이 위치를 근거로 기록했습니다. 원본 결과의 근거 식별자로 세부 코드를 확인할 수 있습니다."
+              }
+            ],
+            "omittedEvidence": 0,
+            "remediation": [
+              {
+                "id": "cf768f0b26013619c85458efd8ff97d23b932e6c8f81ca2dc7b137d7487b9640",
+                "automatic": false,
+                "label": "외부 입력 명령 결합 제거",
+                "conditions": [
+                  "계획에 기록된 원본 파일 해시와 현재 파일이 일치해야 합니다.",
+                  "사람이 실제 사용 조건을 확인한 뒤 수정해야 합니다.",
+                  "수정본을 새 파일로 재검사하고 정상 업무 기능은 별도로 확인해야 합니다."
+                ],
+                "requiresRecheck": true,
+                "behaviorPreserved": "not_verified"
+              }
+            ],
+            "omittedRemediation": 0
+          }
+        ],
+        "observations": [
+          {
+            "id": "e1fa8d1b71d2e87736d5ec177a4ef92776185fc649a03060930a106c1e1e499e",
+            "reference": {
+              "analysisKey": "b46fa5c17b8337dba36f8c60cc3838221fa24d193f62822b8a5c8330644f41e8",
+              "inputSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+              "kind": "finding",
+              "id": "5d323eba506de0813258809a789909c9451630cb20386b6ca5bbb6adedd3dc61"
+            },
+            "location": {
+              "nodeKey": "e4bb9f1ece9af9264a3b9e3913bbdb2cf497457167b14ced5f85688bfde74644",
+              "pointer": "/nodes/0/type"
+            },
+            "category": "dependencies",
+            "severity": "info",
+            "claim": "configuration",
+            "title": "의존성과 권한 관찰",
+            "explanation": "의존성과 권한 관련 설정·기능을 관찰했습니다. 이 기록 자체는 취약점 판정이 아닙니다.",
+            "action": "업무에 필요한 기능인지 확인하고 관련 위험 후보와 사용 조건을 함께 확인하세요.",
+            "evidence": [
+              {
+                "location": {
+                  "nodeKey": "e4bb9f1ece9af9264a3b9e3913bbdb2cf497457167b14ced5f85688bfde74644",
+                  "pointer": "/nodes/0/type"
+                },
+                "explanation": "의존성과 권한 검사기가 이 위치를 근거로 기록했습니다. 원본 결과의 근거 식별자로 세부 코드를 확인할 수 있습니다."
+              }
+            ],
+            "omittedEvidence": 0,
+            "remediation": [],
+            "omittedRemediation": 0
+          },
+          {
+            "id": "e95afff5a0c5e1ca0ee5aedc2aa1e3b40f6650a09b136cce9b4796d079253da6",
+            "reference": {
+              "analysisKey": "b46fa5c17b8337dba36f8c60cc3838221fa24d193f62822b8a5c8330644f41e8",
+              "inputSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+              "kind": "finding",
+              "id": "cae28e7b34023fbc0d9a68684cd2af3f73805205e507d256481c70c363846b41"
+            },
+            "location": {
+              "nodeKey": "8c31e6e7223097e2e4847773c47a4efab6aaf79deeecc92a7759891c74976dde",
+              "pointer": "/nodes/1/type"
+            },
+            "category": "dependencies",
+            "severity": "info",
+            "claim": "configuration",
+            "title": "의존성과 권한 관찰",
+            "explanation": "의존성과 권한 관련 설정·기능을 관찰했습니다. 이 기록 자체는 취약점 판정이 아닙니다.",
+            "action": "업무에 필요한 기능인지 확인하고 관련 위험 후보와 사용 조건을 함께 확인하세요.",
+            "evidence": [
+              {
+                "location": {
+                  "nodeKey": "8c31e6e7223097e2e4847773c47a4efab6aaf79deeecc92a7759891c74976dde",
+                  "pointer": "/nodes/1/type"
+                },
+                "explanation": "의존성과 권한 검사기가 이 위치를 근거로 기록했습니다. 원본 결과의 근거 식별자로 세부 코드를 확인할 수 있습니다."
+              }
+            ],
+            "omittedEvidence": 0,
+            "remediation": [],
+            "omittedRemediation": 0
+          },
+          {
+            "id": "504b71c5beb3c01a9876228ab601627ce371c47dfcc2f3b7c3ed83a102586ad9",
+            "reference": {
+              "analysisKey": "b46fa5c17b8337dba36f8c60cc3838221fa24d193f62822b8a5c8330644f41e8",
+              "inputSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+              "kind": "finding",
+              "id": "64e6050e9c952f924d7a4e658e0b47e8a1a10f203b2fe720a971df557fb3bb9c"
+            },
+            "location": {
+              "nodeKey": "ffa98e02f7ce33fc935f02b3b668f6ad57661814dade5f41453fbee2b70cdd95",
+              "pointer": "/nodes/2/type"
+            },
+            "category": "dependencies",
+            "severity": "info",
+            "claim": "configuration",
+            "title": "의존성과 권한 관찰",
+            "explanation": "의존성과 권한 관련 설정·기능을 관찰했습니다. 이 기록 자체는 취약점 판정이 아닙니다.",
+            "action": "업무에 필요한 기능인지 확인하고 관련 위험 후보와 사용 조건을 함께 확인하세요.",
+            "evidence": [
+              {
+                "location": {
+                  "nodeKey": "ffa98e02f7ce33fc935f02b3b668f6ad57661814dade5f41453fbee2b70cdd95",
+                  "pointer": "/nodes/2/type"
+                },
+                "explanation": "의존성과 권한 검사기가 이 위치를 근거로 기록했습니다. 원본 결과의 근거 식별자로 세부 코드를 확인할 수 있습니다."
+              }
+            ],
+            "omittedEvidence": 0,
+            "remediation": [],
+            "omittedRemediation": 0
+          }
+        ],
+        "analysisGaps": [],
+        "environmentChecks": [
+          {
+            "id": "303856b14576fe058de851473df2833bf8fd11b3bef9590e9cb36ad74f7c1d25",
+            "reference": {
+              "analysisKey": "b46fa5c17b8337dba36f8c60cc3838221fa24d193f62822b8a5c8330644f41e8",
+              "inputSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+              "kind": "diagnostic",
+              "id": "75b4b5fb73338acbbcca1c9a011977e56fd24247f4634e2de66601671cb98fa9"
+            },
+            "location": {
+              "nodeKey": "ffa98e02f7ce33fc935f02b3b668f6ad57661814dade5f41453fbee2b70cdd95",
+              "pointer": "/nodes/2/parameters"
+            },
+            "code": "remote_host_permissions_and_directory_unverified",
+            "title": "사용 전 확인할 운영 조건",
+            "explanation": "실제 실행 계정·파일·DB·SSH·AI 도구의 권한과 승인 근거가 필요합니다.",
+            "action": "사용 전에 실행 계정의 최소 권한과 승인 절차를 확인하세요. 서비스가 비밀키나 환경 자료 입력을 요구하는 항목은 아닙니다."
+          },
+          {
+            "id": "660ee841e985f7e6a026ac54ebd6d7e55f557a08ea79fa82bf037ba5b581da90",
+            "reference": {
+              "analysisKey": "b46fa5c17b8337dba36f8c60cc3838221fa24d193f62822b8a5c8330644f41e8",
+              "inputSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+              "kind": "diagnostic",
+              "id": "34f7ff35a13e9b5e53d7b9ec9ab080e8d7bb11cab17446717ef9a274a8fdf9ee"
+            },
+            "location": {
+              "nodeKey": null,
+              "pointer": ""
+            },
+            "code": "runtime_evidence_missing",
+            "title": "사용 전 확인할 운영 조건",
+            "explanation": "실제 실행 계정·파일·DB·SSH·AI 도구의 권한과 승인 근거가 필요합니다.",
+            "action": "사용 전에 실행 계정의 최소 권한과 승인 절차를 확인하세요. 서비스가 비밀키나 환경 자료 입력을 요구하는 항목은 아닙니다."
+          }
+        ],
+        "scopeNotes": [],
+        "counts": {
+          "findings": 2,
+          "observations": 3,
+          "analysisGaps": 0,
+          "environmentChecks": 2,
+          "scopeNotes": 0
+        },
+        "omitted": {
+          "findings": 0,
+          "observations": 0,
+          "analysisGaps": 0,
+          "environmentChecks": 0,
+          "scopeNotes": 0
+        },
+        "truncated": false
+      },
+      "llm": {
+        "schemaVersion": "1.0.0",
+        "authority": "explanation_only",
+        "affectsVerdict": false,
+        "requiresHumanReview": true,
+        "workflowExecution": "not_run",
+        "inputSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+        "contextSha256": "13de989d3669f87a7ba1ad1a5847b93d6d62ab457f9b457c6d3e1e892aad4a72",
+        "model": "z-ai/glm-5.3-flash",
+        "context": {
+          "inputSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+          "engineVersion": "0.12.1",
+          "assessmentStatus": "partial",
+          "execution": "not_run",
+          "decision": "inconclusive",
+          "functions": [
+            {
+              "kind": "manual",
+              "count": 1
+            },
+            {
+              "kind": "command",
+              "count": 1
+            },
+            {
+              "kind": "ssh",
+              "count": 1
+            }
+          ],
+          "references": [
+            {
+              "id": "r1",
+              "analysisKey": "b46fa5c17b8337dba36f8c60cc3838221fa24d193f62822b8a5c8330644f41e8",
+              "fileSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+              "evidenceIds": [
+                "bb3e753431c616fc916eadb7d68938684e1e0a0c1facbfb672ca5d9b8f346571"
+              ],
+              "category": "code_execution",
+              "kind": "finding",
+              "description": "명령·코드 실행 검토 명령·코드 실행에서 검토가 필요한 설정을 확인했습니다. 실제 운영의 영향은 사용 조건과 함께 확인해야 합니다. 외부 입력을 명령 문자열에 합치지 말고 실행 기능과 운영 권한을 제한하세요.",
+              "severity": "medium",
+              "claim": "configuration",
+              "nodeIndex": 1
+            },
+            {
+              "id": "r2",
+              "analysisKey": "b46fa5c17b8337dba36f8c60cc3838221fa24d193f62822b8a5c8330644f41e8",
+              "fileSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+              "evidenceIds": [
+                "75b4b5fb73338acbbcca1c9a011977e56fd24247f4634e2de66601671cb98fa9"
+              ],
+              "category": "code_execution",
+              "kind": "environment_check",
+              "description": "사용 전 확인할 운영 조건 실제 실행 계정·파일·DB·SSH·AI 도구의 권한과 승인 근거가 필요합니다. 사용 전에 실행 계정의 최소 권한과 승인 절차를 확인하세요. 서비스가 비밀키나 환경 자료 입력을 요구하는 항목은 아닙니다.",
+              "severity": null,
+              "claim": null,
+              "nodeIndex": 2
+            },
+            {
+              "id": "r3",
+              "analysisKey": "b46fa5c17b8337dba36f8c60cc3838221fa24d193f62822b8a5c8330644f41e8",
+              "fileSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+              "evidenceIds": [
+                "34f7ff35a13e9b5e53d7b9ec9ab080e8d7bb11cab17446717ef9a274a8fdf9ee"
+              ],
+              "category": "dependencies",
+              "kind": "environment_check",
+              "description": "사용 전 확인할 운영 조건 실제 실행 계정·파일·DB·SSH·AI 도구의 권한과 승인 근거가 필요합니다. 사용 전에 실행 계정의 최소 권한과 승인 절차를 확인하세요. 서비스가 비밀키나 환경 자료 입력을 요구하는 항목은 아닙니다.",
+              "severity": null,
+              "claim": null,
+              "nodeIndex": null
+            },
+            {
+              "id": "r4",
+              "analysisKey": "b46fa5c17b8337dba36f8c60cc3838221fa24d193f62822b8a5c8330644f41e8",
+              "fileSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+              "evidenceIds": [
+                "b374183619531d0d5118d7ae1958d3e190e5b8627c0450f9906528f84b555a76"
+              ],
+              "category": "code_execution",
+              "kind": "finding",
+              "description": "명령·코드 실행 검토 명령·코드 실행에서 검토가 필요한 설정을 확인했습니다. 실제 운영의 영향은 사용 조건과 함께 확인해야 합니다. 외부 입력을 명령 문자열에 합치지 말고 실행 기능과 운영 권한을 제한하세요.",
+              "severity": "medium",
+              "claim": "configuration",
+              "nodeIndex": 2
+            },
+            {
+              "id": "r5",
+              "analysisKey": "b46fa5c17b8337dba36f8c60cc3838221fa24d193f62822b8a5c8330644f41e8",
+              "fileSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+              "evidenceIds": [
+                "0b94e52fbd4176eb409aec32ae3486a389edd24bc026d99d1051899954b96b79"
+              ],
+              "category": "code_execution",
+              "kind": "finding",
+              "description": "검토 후보의 상세 근거와 조치를 원래 검사 결과에서 확인하세요.",
+              "severity": "medium",
+              "claim": "configuration",
+              "nodeIndex": 1
+            },
+            {
+              "id": "r6",
+              "analysisKey": "b46fa5c17b8337dba36f8c60cc3838221fa24d193f62822b8a5c8330644f41e8",
+              "fileSha256": "e0c72597e81b87038a8728360ac2216e26464ece98237769a66bfaed415d6795",
+              "evidenceIds": [
+                "43b70621b73332a63a714b08b34178fe494fc9be22a16b919ba0e473e0fd5948"
+              ],
+              "category": "code_execution",
+              "kind": "finding",
+              "description": "검토 후보의 상세 근거와 조치를 원래 검사 결과에서 확인하세요.",
+              "severity": "medium",
+              "claim": "configuration",
+              "nodeIndex": 2
+            }
+          ],
+          "omittedReferences": 0,
+          "instructions": "explain_observed_categories_only_no_new_findings_no_safety_verdict"
+        },
+        "status": "unavailable",
+        "code": "disabled"
+      }
+    }
+  }
+}

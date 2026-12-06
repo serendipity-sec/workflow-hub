@@ -342,3 +342,28 @@ regexes = [
   '''^\s*"nodeKey": "a7056a455639d1c7deec82ee787db24a0c1878e2792b4597709f0facf7cc7b35",?\s*$''',
   '''^\s*"nodeKey": "f6f4688ff23d50c67053963c251fa0ce64a925cf283537cf066b1f362cb9b778",?\s*$''',
 ]
+
+# Replayed synthetic 0.12.1 presentations from 7fd7b09 / 572b07d. These four
+# exact identity digests are pinned by inspection-replay-profiles.test.mjs.
+# See worker/docs/saved-replay-0.12.2.md; no credential field is exempted.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^worker/test/fixtures/inspection-0\.12\.1-profiles\.json$''']
+regexTarget = "line"
+regexes = [
+  '''^\s*"analysisKey": "b46fa5c17b8337dba36f8c60cc3838221fa24d193f62822b8a5c8330644f41e8",?\s*$''',
+  '''^\s*"nodeKey": "8c31e6e7223097e2e4847773c47a4efab6aaf79deeecc92a7759891c74976dde",?\s*$''',
+  '''^\s*"nodeKey": "e4bb9f1ece9af9264a3b9e3913bbdb2cf497457167b14ced5f85688bfde74644",?\s*$''',
+  '''^\s*"nodeKey": "ffa98e02f7ce33fc935f02b3b668f6ad57661814dade5f41453fbee2b70cdd95",?\s*$''',
+]
+
+# Exact SHA-256 source hashes independently checked against the two files in
+# the sanitized evaluation receipt. Other paths, keys and values stay covered.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^worker/validation/replay-holdout-0\.12\.2\.json$''']
+regexTarget = "line"
+regexes = [
+  '''^\s*"worker/src/runtime/api-client\.ts": "8246a2e6604fe84cdb764f6e9bab5f314f5e1a3900340c750ebd68a5bb2bf80a",?\s*$''',
+  '''^\s*"worker/src/workflow/credential-placeholder\.ts": "507c402d10570a918c32d1961051edf3b16ec65b5b2be3f68fda23d829e54fef",?\s*$''',
+]

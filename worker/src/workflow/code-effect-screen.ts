@@ -361,7 +361,10 @@ export function screenCodeEffects(ast: unknown): { pureDataOnly: boolean } {
     switch (node.type) {
       case "Identifier":
         return (
-          typeof node.name === "string" && !bannedIdentifiers.has(node.name)
+          typeof node.name === "string" &&
+          !bannedIdentifiers.has(node.name) &&
+          (proofs.initializedReference(node) ||
+            (reservedGlobals.has(node.name) && proofs.isGlobal(node.name)))
         );
       case "Literal":
       case "TemplateElement":
@@ -456,6 +459,7 @@ export function screenCodeEffects(ast: unknown): { pureDataOnly: boolean } {
           allowedAssignOperators.has(node.operator) &&
           isObject(node.left) &&
           node.left.type === "Identifier" &&
+          proofs.writableReference(node.left) &&
           checkBindingPattern(node.left, depth + 1) &&
           checkExpression(node.right, depth + 1)
         );
@@ -463,6 +467,7 @@ export function screenCodeEffects(ast: unknown): { pureDataOnly: boolean } {
         return (
           isObject(node.argument) &&
           node.argument.type === "Identifier" &&
+          proofs.writableReference(node.argument) &&
           checkBindingPattern(node.argument, depth + 1)
         );
       case "NewExpression":

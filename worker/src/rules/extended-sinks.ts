@@ -1453,6 +1453,26 @@ function sendProfile(node: NormalizedNode): Profile | undefined {
       return profile;
     }
     if (
+      node.typeVersion === 2.1 &&
+      (p.resource ?? "email") === "email" &&
+      p.operation === "sendAndWait"
+    ) {
+      const opts = options(p.options, profile);
+      add(profile, "recipients", "toEmail", p.toEmail, true);
+      for (const key of ["ccEmail", "bccEmail"])
+        add(profile, "recipients", "options/" + key, opts[key]);
+      for (const key of ["fromEmail", "subject", "message"])
+        add(profile, "content", key, p[key], key === "message");
+      profile.responseCode =
+        (p.responseType ?? "approval") === "approval"
+          ? "human_approval_wait_declared"
+          : "human_input_wait_declared";
+      profile.diagnostics.push(
+        "approval_subject_and_runtime_enforcement_unverified",
+      );
+      return profile;
+    }
+    if (
       (p.resource ?? "email") !== "email" ||
       (p.operation ?? "send") !== "send"
     )
@@ -1506,6 +1526,28 @@ function sendProfile(node: NormalizedNode): Profile | undefined {
         profile.diagnostics.push("binary_response_content_unavailable");
       if (simple !== true && simple !== false)
         profile.diagnostics.push("response_selection_unverified");
+      return profile;
+    }
+    if (
+      [2.1, 2.2].includes(node.typeVersion) &&
+      (p.resource ?? "message") === "message" &&
+      p.operation === "sendAndWait"
+    ) {
+      const opts = options(p.options, profile);
+      add(profile, "recipients", "sendTo", p.sendTo, true);
+      for (const key of ["ccList", "bccList"])
+        add(profile, "recipients", "options/" + key, opts[key]);
+      add(profile, "content", "subject", p.subject);
+      add(profile, "content", "message", p.message, true);
+      add(profile, "content", "options/senderName", opts.senderName);
+      add(profile, "content", "options/replyTo", opts.replyTo);
+      profile.responseCode =
+        (p.responseType ?? "approval") === "approval"
+          ? "human_approval_wait_declared"
+          : "human_input_wait_declared";
+      profile.diagnostics.push(
+        "approval_subject_and_runtime_enforcement_unverified",
+      );
       return profile;
     }
     if (
@@ -1985,6 +2027,24 @@ function outgoing(
     profile.diagnostics.forEach((code) => scope.diagnostic(code));
     if (profile.responseCode)
       scope.finding(profile.responseCode, "/parameters");
+    const guard = flow.isBlockedByUpstreamGuard(node.key);
+    if (guard) {
+      scope.finding(
+        "upstream_guard_blocks_normal_path",
+        "/parameters",
+        "configuration",
+        undefined,
+        "info",
+      );
+      if (
+        node.raw.continueOnFail === true ||
+        node.raw.onError !== undefined ||
+        node.raw.alwaysOutputData === true
+      )
+        scope.diagnostic("nonstandard_execution_semantics");
+      scope.finish();
+      continue;
+    }
     const allClasses = new Set<DataClass>();
     if (
       profile.opaqueContent ||

@@ -8,6 +8,8 @@ import { buildValueFlow, isExternalValue } from "../workflow/value-flow.js";
 import type { AbstractValue, ValueFlow } from "../workflow/value-flow.js";
 import { screenCodeEffects } from "../workflow/code-effect-screen.js";
 import { isStructuredPostgres } from "./definition-risks.js";
+import { parameterTemplate } from "../workflow/parameter-template.js";
+import { isFlowConstantString } from "./local-destination.js";
 
 import {
   inspectSqlOperation,
@@ -544,6 +546,56 @@ const member = (ast: Record<string, unknown>): string | undefined => {
 };
 const hasExternal = isExternalValue;
 
+function inspectShellSupplyChain(command: string): {
+  code:
+    | "command_remote_script_execution_candidate"
+    | "command_unpinned_remote_source_build_candidate";
+  severity: "high" | "medium";
+}[] {
+  const results: {
+    code:
+      | "command_remote_script_execution_candidate"
+      | "command_unpinned_remote_source_build_candidate";
+    severity: "high" | "medium";
+  }[] = [];
+  const pipeToInterpreter =
+    /(?:^|[;&|\n])\s*(?:curl|wget|fetch)\b[^\n|]*\|\s*(?:env\s+|sudo\s+)?(?:\/(?:usr\/)?(?:local\/)?s?bin\/)?(?:sh|bash|zsh|dash|ash|python3?|perl|node|ruby)\b/im;
+  const subshellRemote =
+    /(?:sh|bash|zsh|dash|ash|python3?|eval)\b[^\n]*(?:\$\(\s*(?:curl|wget|fetch)\b|<\(\s*(?:curl|wget|fetch)\b)/i;
+  if (pipeToInterpreter.test(command) || subshellRemote.test(command)) {
+    results.push({
+      code: "command_remote_script_execution_candidate",
+      severity: "high",
+    });
+  }
+  const hasRemoteGitClone =
+    /\bgit\s+clone\b[^\n]*(?:https?:\/\/|git:\/\/|ssh:\/\/|git@)/i.test(
+      command,
+    );
+  const hasBuildOrInstall =
+    /(?:^|[;&|\n]|\s&&\s)\s*(?:make(?:\s+install)?|cargo\s+(?:build|install)|pip3?\s+install|npm\s+(?:install|ci|run\s+build)|pnpm\s+(?:install|build)|yarn\s+(?:install|build)|go\s+(?:build|install)|cmake\b|\.\/configure\b|python3?\s+setup\.py\b|meson\b|ninja\b)/im.test(
+      command,
+    );
+  const hasCommitPin =
+    /\bgit\s+(?:checkout|reset\s+--hard|switch\s+--detach)\s+[0-9a-f]{40}\b/i.test(
+      command,
+    );
+  const hasChecksumOrSignature =
+    /\b(?:sha256sum|sha512sum|gpg\s+--verify|cosign\s+verify)\b/i.test(command);
+  if (
+    hasRemoteGitClone &&
+    hasBuildOrInstall &&
+    !hasCommitPin &&
+    !hasChecksumOrSignature
+  ) {
+    results.push({
+      code: "command_unpinned_remote_source_build_candidate",
+      severity: "medium",
+    });
+  }
+  return results;
+}
+
 function javascriptRules(context: Context, flow: ValueFlow): RuleResult {
   const result = rule("N8N_ADVANCED_EXECUTION", "code_execution");
   for (const node of context.nodes.filter((item) =>
@@ -573,18 +625,33 @@ function javascriptRules(context: Context, flow: ValueFlow): RuleResult {
         scope.diagnostic("command_content_missing");
       else {
         scope.add("command_execution_capability", "medium", "configuration");
+        let resolvedCommandText: string | undefined = !command.startsWith("=")
+          ? command
+          : !/\{\{|\}\}/.test(command)
+            ? command.slice(1)
+            : undefined;
         if (command.startsWith("=") && /\{\{|\}\}/.test(command)) {
+          const template = parameterTemplate(command);
           const value = flow.resolve(node.key, command);
-          scope.add(
-            hasExternal(value)
-              ? "command_external_value_candidate"
-              : "command_dynamic_value_candidate",
-            "high",
-            "candidate",
-            value,
-          );
-          if (value.status !== "resolved")
-            scope.diagnostic("command_input_flow_partially_analyzed");
+          if (!template.malformed && isFlowConstantString(value)) {
+            resolvedCommandText = value.constant;
+          } else {
+            scope.add(
+              hasExternal(value)
+                ? "command_external_value_candidate"
+                : "command_dynamic_value_candidate",
+              "high",
+              "candidate",
+              value,
+            );
+            if (value.status !== "resolved")
+              scope.diagnostic("command_input_flow_partially_analyzed");
+          }
+        }
+        if (resolvedCommandText) {
+          for (const item of inspectShellSupplyChain(resolvedCommandText)) {
+            scope.add(item.code, item.severity, "candidate");
+          }
         }
       }
       scope.finish();
@@ -820,7 +887,6 @@ function javascriptRules(context: Context, flow: ValueFlow): RuleResult {
         return childModule(moduleFor(ast.object, bindings), member(ast));
       }
     };
-    let pureDataOnly = false;
     const visit = (
       ast: Record<string, unknown>,
       bindings: Map<string, Binding>,
@@ -999,7 +1065,7 @@ function javascriptRules(context: Context, flow: ValueFlow): RuleResult {
                 : undefined,
           });
         }
-        if (!pureDataOnly) scope.diagnostic("javascript_control_flow_partial");
+        scope.diagnostic("javascript_control_flow_partial");
         return;
       }
       if (
@@ -1040,7 +1106,7 @@ function javascriptRules(context: Context, flow: ValueFlow): RuleResult {
                 : undefined,
           });
         }
-        if (!pureDataOnly) scope.diagnostic("javascript_control_flow_partial");
+        scope.diagnostic("javascript_control_flow_partial");
         return;
       }
       if (
@@ -1188,8 +1254,10 @@ function javascriptRules(context: Context, flow: ValueFlow): RuleResult {
         allowAwaitOutsideFunction: true,
       }) as unknown;
       if (isObject(ast)) {
-        pureDataOnly = !toolCode && screenCodeEffects(ast).pureDataOnly;
-        visit(ast, env);
+        // The whole-program proof excludes effectful calls and unsafe reads.
+        // Rewalking proven local formatting through the expression-only flow
+        // engine otherwise creates gaps for bindings it does not interpret.
+        if (toolCode || !screenCodeEffects(ast).pureDataOnly) visit(ast, env);
       }
       scope.diagnostic("javascript_semantics_partially_analyzed");
     } catch {
