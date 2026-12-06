@@ -153,6 +153,26 @@ describe('parseMarkdown and SafeMarkdown sanitization', () => {
     expect(html).toContain('<strong>굵게 <code>x**y</code> 끝</strong>');
   });
 
+  it('does not treat backticks inside link labels as code spans hiding emphasis', () => {
+    const wrapped = renderToStaticMarkup(
+      createElement(SafeMarkdown, {
+        content: '*[a`b](https://example.com)* tail `end',
+      }),
+    );
+    expect(wrapped).toContain(
+      '<em><a href="https://example.com/" target="_blank" rel="noopener noreferrer nofollow">a`b</a></em> tail `end',
+    );
+
+    const following = renderToStaticMarkup(
+      createElement(SafeMarkdown, {
+        content: '[문`서](https://example.com) *강조* `코드`',
+      }),
+    );
+    expect(following).toContain(
+      '<a href="https://example.com/" target="_blank" rel="noopener noreferrer nofollow">문`서</a> <em>강조</em> <code>코드</code>',
+    );
+  });
+
   it('preserves ordered list starting numbers while omitting start on 1-based lists', () => {
     const oneBased = renderToStaticMarkup(
       createElement(SafeMarkdown, { content: '1. 첫째\n2. 둘째' }),

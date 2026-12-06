@@ -73,19 +73,98 @@ function pushText(nodes: MarkdownInline[], text: string) {
   }
 }
 
+type LinkCursors = {
+  openBracket: number;
+  closeBracket: number;
+  openParen: number;
+  closeParen: number;
+};
+
+function createLinkCursors(): LinkCursors {
+  return { openBracket: 0, closeBracket: 0, openParen: 0, closeParen: 0 };
+}
+
+function advanceToken(
+  source: string,
+  cached: number,
+  token: string,
+  from: number,
+): number {
+  return cached === -1 || cached >= from ? cached : source.indexOf(token, from);
+}
+
+/**
+ * Matches a `[label](url)` link starting at `i` (`source[i] === '['`) in
+ * amortized O(1) using monotonically advancing delimiter cursors.
+ */
+function matchLinkSpan(
+  source: string,
+  i: number,
+  cursors: LinkCursors,
+): { label: string; rawUrl: string; end: number } | null {
+  cursors.closeBracket = advanceToken(source, cursors.closeBracket, ']', i + 1);
+  if (
+    cursors.closeBracket <= i + 1 ||
+    source[cursors.closeBracket + 1] !== '('
+  ) {
+    return null;
+  }
+  cursors.openBracket = advanceToken(source, cursors.openBracket, '[', i + 1);
+  if (
+    cursors.openBracket !== -1 &&
+    cursors.openBracket < cursors.closeBracket
+  ) {
+    return null;
+  }
+  const urlStart = cursors.closeBracket + 2;
+  cursors.closeParen = advanceToken(source, cursors.closeParen, ')', urlStart);
+  if (cursors.closeParen <= urlStart) return null;
+  let urlEnd = cursors.closeParen;
+  cursors.openParen = advanceToken(source, cursors.openParen, '(', urlStart);
+  if (cursors.openParen !== -1 && cursors.openParen < urlEnd) {
+    const outerClose = source.indexOf(')', urlEnd + 1);
+    if (outerClose !== -1) {
+      cursors.closeParen = outerClose;
+      urlEnd = outerClose;
+    }
+  }
+  return {
+    label: source.slice(i + 1, cursors.closeBracket),
+    rawUrl: source.slice(urlStart, urlEnd).trim(),
+    end: urlEnd + 1,
+  };
+}
+
+/**
+ * Collects closed inline code spans while skipping `[label](url)` spans that
+ * the link branch consumes as plain text, so backticks inside link labels or
+ * URLs never pair with later backticks to hide emphasis delimiters.
+ */
 function collectClosedCodeSpans(source: string): Array<[number, number]> {
   const spans: Array<[number, number]> = [];
   if (!source.includes('`')) return spans;
-  let pos = source.indexOf('`');
-  while (pos !== -1) {
-    const close = source.indexOf('`', pos + 1);
-    if (close === -1) break;
-    if (close > pos + 1) {
-      spans.push([pos, close]);
-      pos = source.indexOf('`', close + 1);
-    } else {
-      pos = source.indexOf('`', pos + 1);
+  const linkCursors = createLinkCursors();
+  let i = 0;
+  while (i < source.length) {
+    if (source[i] === '`') {
+      const close = source.indexOf('`', i + 1);
+      if (close === -1) break;
+      if (close > i + 1) {
+        spans.push([i, close]);
+        i = close + 1;
+        continue;
+      }
+      i += 1;
+      continue;
     }
+    if (source[i] === '[') {
+      const link = matchLinkSpan(source, i, linkCursors);
+      if (link) {
+        i = link.end;
+        continue;
+      }
+    }
+    i += 1;
   }
   return spans;
 }
@@ -98,18 +177,15 @@ export function parseInline(source: string, depth = 0): MarkdownInline[] {
   // Monotonically advancing delimiter cursors prevent quadratic rescanning on
   // adversarial inputs such as repeated unclosed `[` or `*` sequences.
   const codeSpans = collectClosedCodeSpans(source);
+  const linkCursors = createLinkCursors();
   const boldSpanCursor = { index: 0 };
   const starSpanCursor = { index: 0 };
   let nextBacktick = 0;
-  let nextOpenBracket = 0;
-  let nextCloseBracket = 0;
-  let nextOpenParen = 0;
-  let nextCloseParen = 0;
   let nextBold = 0;
   let nextStar = 0;
 
   const advance = (cached: number, token: string, from: number): number =>
-    cached === -1 || cached >= from ? cached : source.indexOf(token, from);
+    advanceToken(source, cached, token, from);
 
   const advanceOutsideCode = (
     cached: number,
@@ -147,37 +223,17 @@ export function parseInline(source: string, depth = 0): MarkdownInline[] {
 
     // 2. Link: [label](url) (rejects nested `[` inside label; supports one balanced paren pair in URL)
     if (source[i] === '[') {
-      nextCloseBracket = advance(nextCloseBracket, ']', i + 1);
-      if (nextCloseBracket > i + 1 && source[nextCloseBracket + 1] === '(') {
-        nextOpenBracket = advance(nextOpenBracket, '[', i + 1);
-        const hasNestedBracket =
-          nextOpenBracket !== -1 && nextOpenBracket < nextCloseBracket;
-        if (!hasNestedBracket) {
-          const urlStart = nextCloseBracket + 2;
-          nextCloseParen = advance(nextCloseParen, ')', urlStart);
-          if (nextCloseParen > urlStart) {
-            let urlEnd = nextCloseParen;
-            nextOpenParen = advance(nextOpenParen, '(', urlStart);
-            if (nextOpenParen !== -1 && nextOpenParen < urlEnd) {
-              const outerClose = source.indexOf(')', urlEnd + 1);
-              if (outerClose !== -1) {
-                nextCloseParen = outerClose;
-                urlEnd = outerClose;
-              }
-            }
-            const label = source.slice(i + 1, nextCloseBracket);
-            const rawUrl = source.slice(urlStart, urlEnd).trim();
-            const safeHref = normalizeSafeMarkdownUrl(rawUrl);
-            if (safeHref !== null) {
-              nodes.push({ type: 'link', href: safeHref, label });
-            } else {
-              // Unsafe protocol (javascript:, data:, vbscript:, etc.) stays plain text.
-              pushText(nodes, label);
-            }
-            i = urlEnd + 1;
-            continue;
-          }
+      const link = matchLinkSpan(source, i, linkCursors);
+      if (link) {
+        const safeHref = normalizeSafeMarkdownUrl(link.rawUrl);
+        if (safeHref !== null) {
+          nodes.push({ type: 'link', href: safeHref, label: link.label });
+        } else {
+          // Unsafe protocol (javascript:, data:, vbscript:, etc.) stays plain text.
+          pushText(nodes, link.label);
         }
+        i = link.end;
+        continue;
       }
     }
 
