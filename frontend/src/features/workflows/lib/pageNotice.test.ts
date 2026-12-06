@@ -6,11 +6,11 @@ describe('showAfterReload', () => {
     const steps: string[] = [];
     let finishReload: () => void = () => {};
     const reload = () =>
-      new Promise<void>((resolve) => {
+      new Promise<boolean>((resolve) => {
         steps.push('reload started');
         finishReload = () => {
           steps.push('reload applied');
-          resolve();
+          resolve(true);
         };
       });
 
@@ -21,6 +21,17 @@ describe('showAfterReload', () => {
     finishReload();
     await done;
     expect(steps).toEqual(['reload started', 'reload applied', 'notice shown']);
+  });
+
+  it('does not show the notice when the reload fails or is dropped', async () => {
+    let shown = false;
+    await showAfterReload(
+      () => Promise.resolve(false),
+      () => {
+        shown = true;
+      },
+    );
+    expect(shown).toBe(false);
   });
 });
 

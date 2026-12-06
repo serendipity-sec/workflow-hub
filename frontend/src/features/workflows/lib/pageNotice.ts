@@ -8,14 +8,14 @@ export function noticeOnPanelBusy(notice: string, busy: boolean): string {
 }
 
 /**
- * Shows a notice only once the page reload has been applied, so a message such
- * as "v1.1을(를) 새 버전으로 등록했습니다." never sits next to the old latest version.
- * `reload` must not reject (useRequest's refresh resolves on failure too).
+ * Shows a notice only once the page reload succeeded and applied fresh data,
+ * so a message such as "v2을(를) 새 버전으로 등록했습니다." never sits next to
+ * the old latest version or lingers after a failed reload.
+ * `reload` must not reject (useRequest's refresh resolves false on failure).
  */
 export async function showAfterReload(
-  reload: () => Promise<void>,
+  reload: () => Promise<boolean>,
   show: () => void,
 ): Promise<void> {
-  await reload();
-  show();
+  if (await reload()) show();
 }

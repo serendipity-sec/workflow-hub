@@ -9,6 +9,7 @@ describe('canRetryLoad', () => {
   });
 
   it('offers a retry for failures that may pass on a second try', () => {
+    expect(canRetryLoad(new ApiError(401, 'UNAUTHORIZED'))).toBe(true);
     expect(canRetryLoad(new ApiError(500, 'INTERNAL_ERROR'))).toBe(true);
     expect(canRetryLoad(new ApiError(503))).toBe(true);
     expect(canRetryLoad(new TypeError('Failed to fetch'))).toBe(true);
