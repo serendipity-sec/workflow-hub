@@ -51,8 +51,8 @@ Docker Linux 데몬과 Node.js 24가 필요하다. 의존성·모델 다운로�
 cd worker
 npm ci
 npm run build
-docker build -f Dockerfile.assessment-runtime -t workflow-worker-assessment-runtime:0.11.2 .
-docker build -f Dockerfile.assessment --build-arg RUNTIME_IMAGE=workflow-worker-assessment-runtime:0.11.2 -t workflow-worker-assessment:0.11.2 .
+docker build --platform linux/amd64 -f Dockerfile.assessment-runtime -t workflow-worker-assessment-runtime:0.11.2 .
+docker build --platform linux/amd64 -f Dockerfile.assessment --build-arg RUNTIME_IMAGE=workflow-worker-assessment-runtime:0.11.2 -t workflow-worker-assessment:0.11.2 .
 $env:WORKER_DOCKER_PATH = (Get-Command docker).Source
 $env:WORKER_ASSESSMENT_IMAGE = docker image inspect --format '{{.Id}}' workflow-worker-assessment:0.11.2
 node dist/cli.js assess .\workflow.json
@@ -64,7 +64,7 @@ Linux에서는 `WORKER_DOCKER_PATH="$(command -v docker)"`와 `WORKER_ASSESSMENT
 - 입력 workflow 256 KiB, 외부 근거 1 MiB, 깊이/노드/연결 한도는 기존 파서와 동일하다.
 - 네트워크 없음, 읽기 전용 root, UID 65532, capability 없음, 권한 상승 금지, 메모리 1 GiB, PID 96, CPU 1, 임시 tmpfs 64 MiB를 강제한다.
 - 검사 전체 180초, 결과/오류 출력 합계 2 MiB, 네이티브 도구별 추가 한도가 있다.
-- 컨테이너 생성 확인 후 시작한다. 생성 중 취소는 생성 응답을 기다린 뒤 제거하고, 실행 중 취소는 프로세스와 해당 컨테이너를 모두 정리한다. 생성 응답이 10초 안에 끝나지 않아 정리를 확정할 수 없으면 `sandbox_cleanup_failed`로 실패한다. 데몬 장애 시 운영자가 해당 작업의 중단된 컨테이너를 확인해야 한다.
+- 컨테이너 생성 시 `docker create`의 stderr 경고 여부를 확인하고, `docker inspect --type=container`로 `Image`, `Mounts`, `Config.User`, `HostConfig`(`NetworkMode`, `ReadonlyRootfs`, `Memory`, `MemorySwap`, `PidsLimit`, `NanoCpus`, `CapDrop`, `CapAdd`, `Binds`, `Tmpfs`, `PidMode`, `IpcMode`, `UTSMode`, `Privileged`, `SecurityOpt`)를 요청값과 대조한 뒤 모두 일치할 때만 컨테이너를 시작하고 `isolationVerified: true`를 보고한다. 경고·불일치 시 컨테이너를 시작하지 않고 정리한 뒤 `sandbox_unavailable`로 실패한다. 생성 중 취소는 생성 응답을 기다린 뒤 제거하고, 실행 중 취소는 프로세스와 해당 컨테이너를 모두 정리한다. 생성 응답이 10초 안에 끝나지 않아 정리를 확정할 수 없으면 `sandbox_cleanup_failed`로 실패한다. 데몬 장애 시 운영자가 해당 작업의 중단된 컨테이너를 확인해야 한다.
 - 기존 `scan`과 단위검사용 `assessBytes`는 이 OS 격리 보장을 제공하지 않는다. 기본 통합 CLI `assess`가 격리 경로다.
 
 ## 변화 비교와 수정
@@ -92,5 +92,14 @@ node validation/verify-assessment-runtime.mjs
 0.6.0 Docker 검증은 실제 도구, 8개 합성 assessment·9개 파일, 수정 전후 재검사, 잘못된 근거 해시, 취소/시간 제한·정리, 9개 격리 조건을 확인한다. Code→Sheets, AI 모델·도구 연결, Code 상수→SQL도 포함한다. [현재 실행 요약](../validation/static-expansion-0.6.0-results.json)과 [현재 확장·검증 범위](static-expansion.md)를 함께 읽는다.
 
 과거의 [5개 Docker assessment](../validation/assessment-runtime-results.json), [NLP/AST 검사](../validation/native-inspection-results.json), [생성 SQL 수정본의 합성 실행](../validation/remediation-behavior-results.json)은 해당 버전의 근거로 보존한다. 기존 12개 SQL·27개 범주 코퍼스·공개 파일 5개·이후 15개 검증 기록과 현재 결과를 혼동하지 않는다.
+
+### 런타임 의존성 고정 및 격리 검증 기준 (#61)
+
+- `Dockerfile.assessment-runtime` (SHA-256 `c0e2eb9eca78c2196c02573dfa123bf420ec6dfe8f606ef7a7aa069c6bd90987`): Debian 12(bookworm) 고정 베이스 이미지(`node@sha256:d8e448a56fc63242f70026718378bd4b00f8c82e78d20eefb199224a4d8e33d8`)에서 `python3=3.11.2-1+b1`, `python3-venv=3.11.2-1+b1` 버전을 지정하고, `tools/requirements-nlp.lock`(52개 패키지 및 `en_core_web_sm-3.8.0-py3-none-any.whl` SHA-256 포함, 파일 SHA-256 `b9072a7d02a5b69f080b05a5c143539bc54362c01967e206d191ebcbc10c657c`)을 `pip install --require-hashes --no-deps`로 설치한다.
+- 로컬 재빌드·검증 기록 (`linux/amd64`, Docker 29.9.2):
+  - 런타임 이미지 ID: `sha256:91367be9fe9b2122ff66064ae991ccc176a93293c5147b56814dec2170117d07`
+  - 평가 이미지 ID: `sha256:0af2f03ba59ac386fa63e032c907865ce78e09eb3ff43564012bfecdfb2b2729`
+  - `node validation/verify-assessment-runtime.mjs`: 통과 (`assessmentCases: 8`, `analyzedFiles: 9`, `failureChecks: 4`, `isolationChecks: 9`, `cleanup: no_new_containers`)
+  - `node validation/verify-native-profile.mjs`: 통과 (`assertions: 47`)
 
 실제 팀 API의 작업 수신·파일 저장·결과 제출·권한·화면 연결, 실제 환경의 패키지/권한/네트워크 수집, 제공 정책의 인증·승인 집행, 공개/다운로드 대상 바이트 검증은 해당 서비스와 환경에서 확인해야 한다. 임의 코드·복잡한 Merge·동적 자식 호출·한국어 전체 NER·AI 동적 공격 저항성·실제 비밀키 유효성은 이 정적 지원 프로파일이 보증하지 않는다.

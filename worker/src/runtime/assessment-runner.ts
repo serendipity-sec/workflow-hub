@@ -61,6 +61,163 @@ function dockerEnvironment(): NodeJS.ProcessEnv {
     if (process.env[name]) environment[name] = process.env[name];
   return environment;
 }
+const EXPECTED_MEMORY_BYTES = 1024 * 1024 * 1024;
+const EXPECTED_PIDS_LIMIT = 96;
+const EXPECTED_NANO_CPUS = 1_000_000_000;
+const EXPECTED_USER = "65532:65532";
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Verifies `docker inspect --type=container` JSON against every required
+ * sandbox isolation parameter before starting the container.
+ */
+export function verifyContainerIsolation(
+  rawInspectJson: string,
+  expectedImage: string,
+): boolean {
+  if (!/^sha256:[a-f0-9]{64}$/.test(expectedImage)) return false;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawInspectJson);
+  } catch {
+    return false;
+  }
+  if (!Array.isArray(parsed) || parsed.length !== 1 || !isRecord(parsed[0]))
+    return false;
+  const container = parsed[0];
+  if (container.Image !== expectedImage) return false;
+  if (!Array.isArray(container.Mounts) || container.Mounts.length > 0)
+    return false;
+  if (!isRecord(container.Config) || container.Config.User !== EXPECTED_USER)
+    return false;
+  if (!isRecord(container.HostConfig)) return false;
+  const host = container.HostConfig;
+  if (host.NetworkMode !== "none") return false;
+  if (host.ReadonlyRootfs !== true) return false;
+  if (host.Memory !== EXPECTED_MEMORY_BYTES) return false;
+  if (host.MemorySwap !== EXPECTED_MEMORY_BYTES) return false;
+  if (host.PidsLimit !== EXPECTED_PIDS_LIMIT) return false;
+  if (host.NanoCpus !== EXPECTED_NANO_CPUS) return false;
+  if (host.Privileged !== false) return false;
+  if (
+    !Array.isArray(host.CapDrop) ||
+    !host.CapDrop.some(
+      (cap) => typeof cap === "string" && cap.toUpperCase() === "ALL",
+    )
+  )
+    return false;
+  if (
+    host.CapAdd !== null &&
+    host.CapAdd !== undefined &&
+    (!Array.isArray(host.CapAdd) || host.CapAdd.length > 0)
+  )
+    return false;
+  if (
+    host.Binds !== null &&
+    host.Binds !== undefined &&
+    (!Array.isArray(host.Binds) || host.Binds.length > 0)
+  )
+    return false;
+  if (!isRecord(host.Tmpfs)) return false;
+  const tmpfsKeys = Object.keys(host.Tmpfs);
+  if (tmpfsKeys.length !== 1 || tmpfsKeys[0] !== "/tmp") return false;
+  const tmpfsOpts = host.Tmpfs["/tmp"];
+  if (typeof tmpfsOpts !== "string") return false;
+  const tmpfsTokens = new Set(tmpfsOpts.split(",").map((part) => part.trim()));
+  if (
+    !tmpfsTokens.has("noexec") ||
+    !tmpfsTokens.has("nosuid") ||
+    !tmpfsTokens.has("size=64m")
+  )
+    return false;
+  if (host.PidMode !== undefined && host.PidMode !== "") return false;
+  if (host.UTSMode !== undefined && host.UTSMode !== "") return false;
+  if (
+    host.IpcMode !== undefined &&
+    !["", "private", "shareable"].includes(String(host.IpcMode))
+  )
+    return false;
+  if (
+    !Array.isArray(host.SecurityOpt) ||
+    !host.SecurityOpt.every((opt): opt is string => typeof opt === "string")
+  )
+    return false;
+  const hasNoNewPrivs = host.SecurityOpt.some(
+    (opt) => opt === "no-new-privileges" || opt === "no-new-privileges:true",
+  );
+  const hasWeakenedOpt = host.SecurityOpt.some((opt) => {
+    const normalized = opt.toLowerCase();
+    return (
+      normalized === "no-new-privileges:false" ||
+      normalized === "no-new-privileges=false" ||
+      normalized.endsWith("=unconfined") ||
+      normalized.endsWith(":unconfined")
+    );
+  });
+  if (!hasNoNewPrivs || hasWeakenedOpt) return false;
+  return true;
+}
+
+async function inspectContainer(
+  executable: string,
+  name: string,
+  expectedImage: string,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  if (signal?.aborted) return false;
+  return new Promise((resolve) => {
+    const child = spawn(executable, ["inspect", "--type=container", name], {
+      shell: false,
+      windowsHide: true,
+      env: dockerEnvironment(),
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    const chunks: Buffer[] = [];
+    let size = 0;
+    let failed = false;
+    const stop = () => {
+      failed = true;
+      child.kill("SIGKILL");
+    };
+    const timer = setTimeout(
+      stop,
+      Math.min(10_000, Math.max(1, Math.ceil(timeoutMs))),
+    );
+    signal?.addEventListener("abort", stop, { once: true });
+    if (signal?.aborted) stop();
+    child.stdout.on("data", (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > 256 * 1024) stop();
+      else chunks.push(chunk);
+    });
+    child.stderr.on("data", (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > 256 * 1024) stop();
+    });
+    child.on("error", () => {
+      failed = true;
+    });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", stop);
+      if (failed || code !== 0) {
+        resolve(false);
+        return;
+      }
+      resolve(
+        verifyContainerIsolation(
+          Buffer.concat(chunks).toString("utf8"),
+          expectedImage,
+        ),
+      );
+    });
+  });
+}
+
 async function createContainer(
   executable: string,
   image: string,
@@ -76,6 +233,7 @@ async function createContainer(
       stdio: ["ignore", "pipe", "pipe"],
     });
     const chunks: Buffer[] = [];
+    const stderrChunks: Buffer[] = [];
     let size = 0;
     let uncertain = false;
     // Let the daemon acknowledge creation before acting on caller cancellation.
@@ -96,17 +254,20 @@ async function createContainer(
       if (size > 8192) {
         uncertain = true;
         child.kill("SIGKILL");
-      }
+      } else stderrChunks.push(chunk);
     });
     child.on("error", () => {
       /* close follows; no raw daemon messages escape */
     });
     child.on("close", (code) => {
       clearTimeout(timer);
+      const hasStderrWarning =
+        Buffer.concat(stderrChunks).toString("utf8").trim().length > 0;
       resolve(
         uncertain
           ? "uncertain"
           : code === 0 &&
+              !hasStderrWarning &&
               /^[a-f0-9]{64}$/.test(
                 Buffer.concat(chunks).toString("utf8").trim(),
               )
@@ -202,6 +363,26 @@ export async function runAssessment(
           : "sandbox_unavailable",
     );
   }
+  const verified = await inspectContainer(
+    executable,
+    name,
+    image,
+    remaining,
+    options.signal,
+  );
+  const remainingAfterInspect = timeout - (performance.now() - startedAt);
+  if (!verified || options.signal?.aborted || remainingAfterInspect <= 0) {
+    const cleaned = await cleanup(executable, name);
+    if (!cleaned) return assessmentError(inputSha256, "sandbox_cleanup_failed");
+    return assessmentError(
+      inputSha256,
+      options.signal?.aborted
+        ? "cancelled"
+        : remainingAfterInspect <= 0
+          ? "assessment_timeout"
+          : "sandbox_unavailable",
+    );
+  }
   const boundary: AssessmentBoundary = {
     kind: "docker",
     isolationVerified: true,
@@ -235,7 +416,10 @@ export async function runAssessment(
       failure ??= code;
       child.kill("SIGKILL");
     }
-    const timer = setTimeout(() => stop("assessment_timeout"), remaining);
+    const timer = setTimeout(
+      () => stop("assessment_timeout"),
+      remainingAfterInspect,
+    );
     const abort = () => stop("cancelled");
     options.signal?.addEventListener("abort", abort, { once: true });
     if (options.signal?.aborted) abort();
