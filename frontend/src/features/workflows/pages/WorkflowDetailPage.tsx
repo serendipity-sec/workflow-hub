@@ -68,6 +68,7 @@ function WorkflowDetail({ workflowId }: { workflowId: string }) {
 
   /** A version was deleted, restored or its downloads changed; the latest may differ now. */
   function versionChanged(message: string): Promise<void> {
+    setNotice('');
     return showAfterReload(refresh, () => setNotice(message));
   }
 
