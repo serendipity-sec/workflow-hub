@@ -16,16 +16,19 @@ export function useRequest<T>(fetcher: () => Promise<T>) {
   const [state, setState] = useState<RequestState<T>>({ status: 'loading' });
   const latestCall = useRef(0);
 
-  // Resolves once the result was applied or dropped; never rejects.
+  // Resolves true when fresh data was applied, false on error or stale/unmounted calls; never rejects.
   const run = useCallback(
-    (onFailure: (error: unknown) => void): Promise<void> => {
+    (onFailure: (error: unknown) => void): Promise<boolean> => {
       const call = ++latestCall.current;
       return fetcher().then(
         (data) => {
-          if (call === latestCall.current) setState({ status: 'ready', data });
+          if (call !== latestCall.current) return false;
+          setState({ status: 'ready', data });
+          return true;
         },
         (error: unknown) => {
           if (call === latestCall.current) onFailure(error);
+          return false;
         },
       );
     },
@@ -49,8 +52,8 @@ export function useRequest<T>(fetcher: () => Promise<T>) {
   /**
    * Reloads without switching to the loading state and keeps the old data while
    * it runs. If the reload fails, the error is shown so stale data is not
-   * mistaken for current data. Resolves when the reload has been applied, so a
-   * caller can keep its own lock until the page shows the new data.
+   * mistaken for current data. Resolves true only when fresh data was applied,
+   * and false on failure or superseded/unmounted calls.
    */
   const refresh = useCallback(
     () => run((error) => setState({ status: 'error', error })),

@@ -1,5 +1,39 @@
 import { describe, expect, it } from 'vitest';
-import { noticeOnPanelBusy } from './pageNotice';
+import { noticeOnPanelBusy, showAfterReload } from './pageNotice';
+
+describe('showAfterReload', () => {
+  it('shows the notice only after the reload has been applied', async () => {
+    const steps: string[] = [];
+    let finishReload: () => void = () => {};
+    const reload = () =>
+      new Promise<boolean>((resolve) => {
+        steps.push('reload started');
+        finishReload = () => {
+          steps.push('reload applied');
+          resolve(true);
+        };
+      });
+
+    const done = showAfterReload(reload, () => steps.push('notice shown'));
+    await Promise.resolve();
+    expect(steps).toEqual(['reload started']);
+
+    finishReload();
+    await done;
+    expect(steps).toEqual(['reload started', 'reload applied', 'notice shown']);
+  });
+
+  it('does not show the notice when the reload fails or is dropped', async () => {
+    let shown = false;
+    await showAfterReload(
+      () => Promise.resolve(false),
+      () => {
+        shown = true;
+      },
+    );
+    expect(shown).toBe(false);
+  });
+});
 
 describe('noticeOnPanelBusy', () => {
   it('clears the previous notice when a comparison or registration starts', () => {

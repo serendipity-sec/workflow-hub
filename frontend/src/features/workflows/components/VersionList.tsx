@@ -34,7 +34,7 @@ import {
   restoreNotice,
 } from '../lib/deletion';
 import type { LastVersionRisk } from '../lib/deletion';
-import { describeWorkflowError } from '../lib/errorMessages';
+import { canRetryLoad, describeWorkflowError } from '../lib/errorMessages';
 import { formatBytes } from '../lib/fileIdentityView';
 import { publicationLabel, publicationNotice } from '../lib/publication';
 import { HashCopyButton } from './FileIdentity';
@@ -98,7 +98,7 @@ export function VersionList({
    */
   onChanged: (notice: string) => Promise<void>;
   /** The server no longer has what the page shows, e.g. deleted in another tab. */
-  onStale: () => Promise<void>;
+  onStale: () => Promise<unknown>;
   /** The last version was deleted, so the whole workflow is deleted too. */
   onWorkflowDeleted: (notice: string) => void;
 }) {
@@ -378,7 +378,7 @@ function VersionRows({
       {state.status === 'error' && (
         <ErrorState
           message={describeWorkflowError(state.error)}
-          onRetry={retry}
+          onRetry={canRetryLoad(state.error) ? retry : undefined}
         />
       )}
       {state.status === 'ready' && state.items.length > 0 && (
