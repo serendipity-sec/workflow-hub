@@ -1,6 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../../../shared/api/client';
-import { describeWorkflowError } from './errorMessages';
+import { canRetryLoad, describeWorkflowError } from './errorMessages';
+
+describe('canRetryLoad', () => {
+  it('offers no retry when the item does not exist', () => {
+    expect(canRetryLoad(new ApiError(404, 'WORKFLOW_NOT_FOUND'))).toBe(false);
+    expect(canRetryLoad(new ApiError(404))).toBe(false);
+  });
+
+  it('offers a retry for failures that may pass on a second try', () => {
+    expect(canRetryLoad(new ApiError(401, 'UNAUTHORIZED'))).toBe(true);
+    expect(canRetryLoad(new ApiError(500, 'INTERNAL_ERROR'))).toBe(true);
+    expect(canRetryLoad(new ApiError(503))).toBe(true);
+    expect(canRetryLoad(new TypeError('Failed to fetch'))).toBe(true);
+    expect(canRetryLoad('boom')).toBe(true);
+  });
+});
 
 describe('describeWorkflowError', () => {
   it('prefers the message for a known error code', () => {
@@ -48,11 +63,11 @@ describe('describeWorkflowError', () => {
     ).toMatch(/한도/);
   });
 
-  it('explains stopped downloads instead of a generic permission error', () => {
+  it('explains blocked downloads instead of a generic permission error', () => {
     const message = describeWorkflowError(
       new ApiError(403, 'VERSION_DOWNLOAD_DISABLED'),
     );
-    expect(message).toMatch(/다운로드가 중지/);
+    expect(message).toMatch(/다운로드가 차단/);
     expect(message).not.toMatch(/권한/);
   });
 

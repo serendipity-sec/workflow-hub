@@ -438,7 +438,12 @@ test("Stop and Error cannot fabricate a downstream main path", () => {
     input(),
     stop({ errorMessage: "={{ $json.body.password }}" }, { disabled: true }),
   ]);
-  assert.ok(!has(disabled, "secret_candidate_in_error_payload"));
+  assert.ok(has(disabled, "secret_candidate_in_error_payload"));
+  assert.ok(
+    disabled.findings.some((f) =>
+      f.assumptions?.includes("node_disabled_in_file"),
+    ),
+  );
 });
 
 test("Unknown connectors and nonstandard AI topology stay visible", () => {

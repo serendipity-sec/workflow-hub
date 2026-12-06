@@ -24,10 +24,12 @@ const MESSAGES_BY_CODE: Record<string, string> = {
     '워크플로를 찾을 수 없습니다. 이미 삭제되었을 수 있습니다.',
   WORKFLOW_VERSION_NOT_FOUND:
     '버전을 찾을 수 없습니다. 이미 삭제되었을 수 있습니다.',
+  PUBLIC_WORKFLOW_VERSION_NOT_FOUND:
+    '공개된 워크플로나 버전을 찾을 수 없습니다. 비공개로 바뀌었거나 삭제되었을 수 있습니다.',
   STORAGE_UNAVAILABLE:
     '파일 저장소에 일시적인 문제가 있습니다. 잠시 후 다시 시도해 주세요.',
   VERSION_DOWNLOAD_DISABLED:
-    '이 버전은 다운로드가 중지되어 있습니다. 다운로드를 다시 허용하면 내려받을 수 있습니다.',
+    '이 버전은 다운로드가 차단되어 있습니다. 다운로드를 다시 허용하면 내려받을 수 있습니다.',
   RESTORE_UNAVAILABLE:
     '복구할 수 없습니다. 복구 기한이 지났거나 원본 파일이 이미 정리되었습니다.',
   NOT_DELETED: '삭제된 상태가 아닙니다. 이미 복구되었을 수 있습니다.',
@@ -37,6 +39,16 @@ const MESSAGES_BY_CODE: Record<string, string> = {
 
 function withRequestId(message: string, requestId?: string): string {
   return requestId ? `${message} (요청 ID: ${requestId})` : message;
+}
+
+/**
+ * Whether to offer a retry button for a failed load. Only a 404 is excluded:
+ * it stays a 404, so the page offers just the way back. A 401 may pass once
+ * the SDK has refreshed the session, and the API answers another owner's
+ * workflow with 404 rather than 403.
+ */
+export function canRetryLoad(error: unknown): boolean {
+  return !(error instanceof ApiError && error.status === 404);
 }
 
 /** Turns any thrown value into a short Korean sentence for the user. */

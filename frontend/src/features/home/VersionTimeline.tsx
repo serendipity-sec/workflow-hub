@@ -2,8 +2,8 @@ import { Icon } from '../../shared/ui/Icon';
 import { Tag } from '../../shared/ui/Tag';
 
 const ROWS = [
-  { version: 'v2', note: '큰 수정', latest: true },
-  { version: 'v1.1', note: '작은 수정', latest: false },
+  { version: 'v3', note: '수정본 등록', latest: true },
+  { version: 'v2', note: '수정본 등록', latest: false },
   { version: 'v1', note: '최초 등록', latest: false },
 ];
 
@@ -17,7 +17,7 @@ export function VersionTimeline({ className }: { className?: string }) {
     <div
       className={['preview', className].filter(Boolean).join(' ')}
       role="img"
-      aria-label="워크플로 상세 화면 예시: 버전 v2, v1.1, v1이 쌓이고 버전마다 원본을 받을 수 있습니다"
+      aria-label="워크플로 상세 화면 예시: 버전 v3, v2, v1이 쌓이고 버전마다 원본을 받을 수 있습니다"
     >
       <div className="preview-bar" aria-hidden="true">
         <span className="preview-dots">
@@ -34,7 +34,7 @@ export function VersionTimeline({ className }: { className?: string }) {
           </span>
           <div>
             <strong>daily-report.json</strong>
-            <span className="muted">버전 3개 · 최신 v2</span>
+            <span className="muted">버전 3개 · 최신 v3</span>
           </div>
           <span className="preview-new">
             <Icon name="plus" size={14} />새 버전 등록

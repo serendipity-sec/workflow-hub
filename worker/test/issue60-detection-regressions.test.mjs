@@ -7,12 +7,14 @@ import { promisify } from "node:util";
 import test from "node:test";
 import { createContext } from "../dist/workflow/static-context.js";
 import { buildValueFlow } from "../dist/workflow/value-flow.js";
-import { ruleResultSchema } from "../dist/contracts/static-contract.js";
+import {
+  ruleResultSchema,
+  staticReportSchema,
+} from "../dist/contracts/static-contract.js";
 import { analyzeContent } from "../dist/rules/static-content.js";
 import { analyzeDefinitionRisks } from "../dist/rules/definition-risks.js";
 import { localOrPrivateHost } from "../dist/rules/local-destination.js";
 import { analyzeStatic } from "../dist/analysis/static-engine.js";
-import { staticReportSchema } from "../dist/contracts/static-contract.js";
 
 const node = (id, type, typeVersion = 1, parameters = {}) => ({
   id,
@@ -188,7 +190,7 @@ test("F6: ordinary module attribute calls still resolve", async () => {
   const result = await inspectPython(
     "import os.path as p\nimport subprocess\nsubprocess.run(_json['c'], shell=True)\n",
   );
-  const findings = result.findings.map((finding) => finding.code);
+  const findings = codesOf(result.findings);
   assert.ok(findings.includes("python_external_input_shell_call"));
 });
 

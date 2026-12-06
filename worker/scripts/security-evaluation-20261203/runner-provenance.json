@@ -1,0 +1,56 @@
+{
+  "purpose": "Formatted archive of reviewed local evaluation runners; original execution hashes remain recorded separately",
+  "runners": [
+    {
+      "file": "fetch-static-holdout.mjs",
+      "sha256": "edfe35ac12bbd37c8d72d1b95c1048209351b84c43f8dae4c835304460cbdb44",
+      "sourceArtifact": "C:\\Users\\andyw\\Desktop\\serendipity-sec\\output\\security-worker-static-completion-20261203\\fetch-static-holdout.mjs",
+      "bytes": 8249
+    },
+    {
+      "file": "validate-labels.mjs",
+      "sha256": "16e4d75645ddefba44eed7283a47e37a2fdc26960100939e19c96e2d59c1dd4d",
+      "sourceArtifact": "C:\\Users\\andyw\\Desktop\\serendipity-sec\\output\\security-worker-static-completion-20261203\\validate-labels.mjs",
+      "bytes": 3410
+    },
+    {
+      "file": "analyze-once.mjs",
+      "sha256": "6eec2b44a4ef74b5a4ba3a17dba28f40fa4d9ac6c8f3694b47ec126939c7cd71",
+      "sourceArtifact": "C:\\Users\\andyw\\Desktop\\serendipity-sec\\output\\security-worker-static-completion-20261203\\analyze-once.mjs",
+      "bytes": 5909
+    }
+  ],
+  "protocolSha256": "76d233a2a5b726d8291d4a63bf619499a1dc0b95739daee97537966b1073d09e",
+  "hardcodedArtifactRoot": "C:\\Users\\andyw\\Desktop\\serendipity-sec\\output\\security-worker-static-completion-20261203",
+  "executionSource": "original local artifact runner, not a claim that the assessment image includes this archival copy",
+  "formattedArchiveParity": {
+    "formattingOnlyArchive": true,
+    "normalization": [
+      "AST source positions/raw literal spelling",
+      "standalone EmptyStatement removed by Prettier"
+    ],
+    "executedSourcesUnchanged": true,
+    "rows": [
+      {
+        "file": "fetch-static-holdout.mjs",
+        "executedSha256": "edfe35ac12bbd37c8d72d1b95c1048209351b84c43f8dae4c835304460cbdb44",
+        "archiveSha256": "6dc43ea9a11418e6204b08e2e5b06f61a93c02f245f1a6adbbe8cecc86775a78",
+        "astEquivalent": true
+      },
+      {
+        "file": "validate-labels.mjs",
+        "executedSha256": "16e4d75645ddefba44eed7283a47e37a2fdc26960100939e19c96e2d59c1dd4d",
+        "archiveSha256": "56e00412dbfd731344e018143710272741608f3c796802d02a77199ccbec3efe",
+        "astEquivalent": true
+      },
+      {
+        "file": "analyze-once.mjs",
+        "executedSha256": "6eec2b44a4ef74b5a4ba3a17dba28f40fa4d9ac6c8f3694b47ec126939c7cd71",
+        "archiveSha256": "86f5362219b74c8906af744ebd42ca4cf8beced5572fc49f493665ef5e41e80b",
+        "astEquivalent": true
+      }
+    ]
+  },
+  "protocolDocumentationSha256": "83fd76ceb53e5cca8afda4b36bc36734a9b97218a2e9805bebce1ada9f13c6d0",
+  "protocolDocumentationNote": "Repository documentation includes a post-review denominator clarification; protocolSha256 remains the originally executed protocol artifact hash, not this later documentation hash. No historical labels or scores changed."
+}

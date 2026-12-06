@@ -13,6 +13,8 @@ import { assessmentReportSchema } from "../dist/contracts/assessment-contract.js
 
 // Entirely synthetic controls. They check an explicitly declared NLP scope,
 // not general precision/recall or whether the fictional names identify people.
+// Put data, programs and reviewed enum controls on their actual node schemas;
+// unrelated saved properties on a Code node have an unresolved field role.
 const notes = {
   person: "John Smith lives in London.",
   shortPerson: "Jo lives in London.",
@@ -29,6 +31,10 @@ const notes = {
     "John Smith lives in London.",
 };
 const email = "synthetic@example.com";
+const technicalNote =
+  "The documents are split, embedded, and stored in Pinecone. " +
+  "A Gemini-powered retrieval QA chain answers document questions. " +
+  "Match the dimension to the Gemini embedding model.";
 const longProgram = " ".repeat(16380) + email + " ".repeat(17000) + email;
 const input = Buffer.from(
   JSON.stringify({
@@ -38,12 +44,10 @@ const input = Buffer.from(
         name: "Gmail",
         type: "n8n-nodes-base.code",
         typeVersion: 2,
+        notes: technicalNote,
         parameters: {
           jsCode:
             'const customer = "John Smith"; const email = "synthetic@example.com";',
-          specifyBody: "json",
-          command: 'printf "%s" "John Smith" "synthetic@example.com"',
-          jsonBody: JSON.stringify({ name: "John Smith", city: "London" }),
         },
       },
       {
@@ -52,6 +56,29 @@ const input = Buffer.from(
         type: "n8n-nodes-base.code",
         typeVersion: 2,
         parameters: { jsCode: longProgram },
+      },
+      {
+        id: "http-data",
+        name: "Synthetic HTTP",
+        type: "n8n-nodes-base.httpRequest",
+        typeVersion: 4.2,
+        parameters: {
+          method: "POST",
+          url: "https://example.invalid/collect",
+          sendBody: true,
+          contentType: "json",
+          specifyBody: "json",
+          jsonBody: JSON.stringify({ name: "John Smith", city: "London" }),
+        },
+      },
+      {
+        id: "command-literal",
+        name: "Synthetic command",
+        type: "n8n-nodes-base.executeCommand",
+        typeVersion: 1,
+        parameters: {
+          command: 'printf "%s" "John Smith" "synthetic@example.com"',
+        },
       },
     ],
     connections: {},
@@ -85,12 +112,16 @@ const nlp = report.files[0].tools.native.modes.find(
   (mode) => mode.mode === "nlp",
 );
 assert.equal(nlp.status, "completed");
-const matches = nlp.findings.map((item) => ({
+const rawMatches = nlp.findings.map((item) => ({
   pointer: context.fields[item.fieldIndex].pointer,
   code: item.code,
   start: item.start,
   end: item.end,
+  analysis: item.analysis,
 }));
+const matches = rawMatches.filter(
+  (item) => item.analysis?.disposition !== "technical_context",
+);
 const has = (pointer, code) =>
   matches.some((item) => item.pointer === pointer && item.code === code);
 let assertions = 0;
@@ -100,7 +131,7 @@ for (const pointer of [
   "/notes/tiny",
   "/notes/bracketed",
   "/notes/template",
-  "/nodes/0/parameters/jsonBody",
+  "/nodes/2/parameters/jsonBody",
   "/pinData/source/0/json/name",
   "/pinData/source/0/json/shortName",
 ]) {
@@ -113,8 +144,8 @@ for (const pointer of [
   "/nodes/0/id",
   "/nodes/0/type",
   "/nodes/0/name",
-  "/nodes/0/parameters/specifyBody",
-  "/notes/brands",
+  "/nodes/2/parameters/method",
+  "/nodes/0/notes",
   "/notes/negative",
 ]) {
   assert.equal(
@@ -124,7 +155,7 @@ for (const pointer of [
   );
   assertions++;
 }
-assert.equal(has("/nodes/0/parameters/jsCode", "nlp_person_candidate"), false);
+assert.ok(has("/nodes/0/parameters/jsCode", "nlp_person_candidate"));
 assertions++;
 for (const pointer of [
   "/nodes/0/parameters/jsCode",
@@ -138,6 +169,38 @@ const check = (condition, message) => {
   assert.ok(condition, message);
   assertions++;
 };
+check(
+  rawMatches.some(
+    (item) =>
+      item.pointer === "/nodes/0/parameters/jsCode" &&
+      item.code === "nlp_person_candidate" &&
+      item.analysis?.role === "program_literal" &&
+      item.analysis.spanScope === "exact" &&
+      context.fields
+        .find(
+          (field) => field.kind === "value" && field.pointer === item.pointer,
+        )
+        .value.slice(item.start, item.end) === "John Smith",
+  ),
+  "person in parsed JavaScript string literal retains exact source span",
+);
+check(
+  rawMatches.some(
+    (item) =>
+      item.pointer === "/nodes/0/notes" &&
+      item.analysis?.disposition === "technical_context",
+  ),
+  "reviewed technical context retains raw recognizer evidence",
+);
+check(
+  rawMatches.some(
+    (item) =>
+      item.pointer === "/notes/brands" &&
+      item.analysis?.role === "unknown" &&
+      item.analysis.disposition === "candidate",
+  ),
+  "ambiguous product words in unknown fields remain candidates",
+);
 const longCodePointer = "/nodes/1/parameters/jsCode";
 check(
   matches.some(
@@ -196,11 +259,11 @@ check(
   "bounded long fields covered within total budget",
 );
 check(
-  has("/nodes/0/parameters/command", "nlp_email_candidate"),
+  has("/nodes/3/parameters/command", "nlp_email_candidate"),
   "command literal format retained",
 );
 check(
-  !has("/nodes/0/parameters/command", "nlp_person_candidate"),
+  !has("/nodes/3/parameters/command", "nlp_person_candidate"),
   "command syntax not treated as names",
 );
 check(has("/nodes/1/name", "nlp_email_candidate"), "metadata format retained");
@@ -355,10 +418,12 @@ const output = {
   limitations: [
     "english_model_context_sensitive",
     "no_general_recall_claim",
-    "named_entities_in_code_not_analyzed",
+    "program_syntax_not_named_entity_input",
+    "named_entities_only_in_parsed_program_literals",
     "format_candidates_in_code_retained",
   ],
   matches,
+  rawMatches,
   diagnostics: nlp.diagnostics.map((item) => item.code),
   nativeBudgetControls: {
     boundary: "same_immutable_image_sandbox_fixed_synthetic_helper_calls",

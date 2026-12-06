@@ -357,6 +357,8 @@ public class WorkerTaskService {
                             summary_sink_reachable_gap_count = :sinkReachableGapCount,
                             summary_environment_check_count = :environmentCheckCount,
                             summary_security_review_required = :securityReviewRequired,
+                            summary_personal_data_warning = :personalDataWarning,
+                            summary_personal_data_warning_checked_at = :now,
                             service_report_s3_key = :serviceReportKey,
                             assessment_s3_key = :assessmentKey,
                             error_code = NULL,
@@ -382,6 +384,7 @@ public class WorkerTaskService {
                     .param("sinkReachableGapCount", s.sinkReachableGapCount())
                     .param("environmentCheckCount", s.environmentCheckCount())
                     .param("securityReviewRequired", s.securityReviewRequired())
+                    .param("personalDataWarning", s.personalDataWarning())
                     .param("serviceReportKey", serviceReportKey)
                     .param("assessmentKey", assessmentKey)
                     .param("now", now)
@@ -701,6 +704,9 @@ public class WorkerTaskService {
     if ("running".equals(row.attemptStatus()) && !row.leaseValid()) {
       throw ScanException.attemptExpired();
     }
+    if ("running".equals(row.attemptStatus()) && "running".equals(row.jobStatus())) {
+      throw ScanException.taskInProgress();
+    }
     if (!"queued".equals(row.attemptStatus()) || !"queued".equals(row.jobStatus())) {
       throw ScanException.taskNotRunnable();
     }
@@ -864,7 +870,8 @@ public class WorkerTaskService {
               analysisGaps,
               sinkReachableGaps,
               environmentChecks,
-              securityReviewRequired);
+              securityReviewRequired,
+              ScanPersonalDataWarning.fromAssessment(assessment, findings));
       return new ParsedResult(
           scanRunId,
           workflowVersionId,

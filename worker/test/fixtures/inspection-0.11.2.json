@@ -1,0 +1,1669 @@
+{
+  "inspectionVersion": "1.1.0",
+  "inputSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+  "assessment": {
+    "assessmentVersion": "1.1.0",
+    "engineVersion": "0.11.2",
+    "inputSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+    "execution": "not_run",
+    "boundary": {
+      "kind": "caller_managed",
+      "isolationVerified": false
+    },
+    "status": "partial",
+    "files": [
+      {
+        "analysisKey": "eb9f96daa0fa352295567efc7429270aaaec152c3c83dec86ffff88ed6164029",
+        "inputSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+        "depth": 0,
+        "parentAnalysisKey": null,
+        "caller": null,
+        "base": {
+          "contractVersion": "2.0.0",
+          "engineVersion": "0.2.0",
+          "rulesVersion": "0.2.0",
+          "adapterVersion": "n8n@2.48.7/workflow-json@1",
+          "inputSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+          "execution": "not_run",
+          "status": "partial",
+          "rules": [
+            {
+              "ruleId": "CONTENT_SECRET_CANDIDATE",
+              "category": "secrets",
+              "profileVersion": "1.1.0",
+              "coverage": [
+                {
+                  "location": {
+                    "nodeKey": null,
+                    "pointer": ""
+                  },
+                  "status": "checked",
+                  "findingIds": [],
+                  "diagnosticIds": []
+                }
+              ],
+              "findings": [],
+              "diagnostics": []
+            },
+            {
+              "ruleId": "CONTENT_PII_CANDIDATE",
+              "category": "pii",
+              "profileVersion": "1.1.0",
+              "coverage": [
+                {
+                  "location": {
+                    "nodeKey": null,
+                    "pointer": ""
+                  },
+                  "status": "checked",
+                  "findingIds": [],
+                  "diagnosticIds": []
+                }
+              ],
+              "findings": [],
+              "diagnostics": []
+            },
+            {
+              "ruleId": "N8N_REQUEST_AUTH_SETTINGS",
+              "category": "request_auth",
+              "profileVersion": "1.0.0",
+              "coverage": [
+                {
+                  "location": {
+                    "nodeKey": null,
+                    "pointer": ""
+                  },
+                  "status": "not_applicable",
+                  "findingIds": [],
+                  "diagnosticIds": []
+                }
+              ],
+              "findings": [],
+              "diagnostics": []
+            },
+            {
+              "ruleId": "N8N_TRANSPORT_SETTINGS",
+              "category": "transport",
+              "profileVersion": "1.0.0",
+              "coverage": [
+                {
+                  "location": {
+                    "nodeKey": "f6f4688ff23d50c67053963c251fa0ce64a925cf283537cf066b1f362cb9b778",
+                    "pointer": "/nodes/2"
+                  },
+                  "status": "checked",
+                  "findingIds": [],
+                  "diagnosticIds": []
+                }
+              ],
+              "findings": [],
+              "diagnostics": []
+            },
+            {
+              "ruleId": "N8N_EXECUTABLE_CONTENT",
+              "category": "code_execution",
+              "profileVersion": "1.1.0",
+              "coverage": [
+                {
+                  "location": {
+                    "nodeKey": null,
+                    "pointer": ""
+                  },
+                  "status": "not_applicable",
+                  "findingIds": [],
+                  "diagnosticIds": []
+                }
+              ],
+              "findings": [],
+              "diagnostics": []
+            },
+            {
+              "ruleId": "N8N_DEPENDENCY_CAPABILITIES",
+              "category": "dependencies",
+              "profileVersion": "1.2.0",
+              "coverage": [
+                {
+                  "location": {
+                    "nodeKey": "a7056a455639d1c7deec82ee787db24a0c1878e2792b4597709f0facf7cc7b35",
+                    "pointer": "/nodes/0"
+                  },
+                  "status": "unsupported",
+                  "findingIds": [],
+                  "diagnosticIds": [
+                    "22005f729bfca46e37f42cae789857ee4d5ca3f02216039e1b579ceff1e92268"
+                  ]
+                },
+                {
+                  "location": {
+                    "nodeKey": "0e570ca6fabe24f94e52c1833f3ffd25567022beb826fa16891f3322051bc221",
+                    "pointer": "/nodes/1"
+                  },
+                  "status": "unsupported",
+                  "findingIds": [],
+                  "diagnosticIds": [
+                    "2a09762857c1b2cfec9d7e1eeb033451f4247ae47547c9a11074b744250da6e6"
+                  ]
+                },
+                {
+                  "location": {
+                    "nodeKey": "f6f4688ff23d50c67053963c251fa0ce64a925cf283537cf066b1f362cb9b778",
+                    "pointer": "/nodes/2"
+                  },
+                  "status": "checked",
+                  "findingIds": [
+                    "118086ac4bba9fd382b8a3413ee865199e3d055f084336a13caa1cfa61aee94f"
+                  ],
+                  "diagnosticIds": []
+                }
+              ],
+              "findings": [
+                {
+                  "id": "118086ac4bba9fd382b8a3413ee865199e3d055f084336a13caa1cfa61aee94f",
+                  "ruleId": "N8N_DEPENDENCY_CAPABILITIES",
+                  "category": "dependencies",
+                  "severity": "info",
+                  "claim": "configuration",
+                  "location": {
+                    "nodeKey": "f6f4688ff23d50c67053963c251fa0ce64a925cf283537cf066b1f362cb9b778",
+                    "pointer": "/nodes/2/type"
+                  },
+                  "evidence": [
+                    {
+                      "code": "outbound_http_capability",
+                      "location": {
+                        "nodeKey": "f6f4688ff23d50c67053963c251fa0ce64a925cf283537cf066b1f362cb9b778",
+                        "pointer": "/nodes/2/type"
+                      }
+                    }
+                  ],
+                  "assumptions": [
+                    "static_file_configuration_only",
+                    "node_disabled_in_file",
+                    "capability_inventory_only",
+                    "operation_and_dataflow_not_established_by_inventory",
+                    "installed_package_version_unverified"
+                  ],
+                  "remediation": {
+                    "code": "review_configuration_and_required_access",
+                    "checks": [
+                      "rescan_exact_file",
+                      "verify_runtime_conditions_separately"
+                    ]
+                  }
+                }
+              ],
+              "diagnostics": [
+                {
+                  "id": "22005f729bfca46e37f42cae789857ee4d5ca3f02216039e1b579ceff1e92268",
+                  "code": "builtin_capability_profile_unreviewed",
+                  "location": {
+                    "nodeKey": "a7056a455639d1c7deec82ee787db24a0c1878e2792b4597709f0facf7cc7b35",
+                    "pointer": "/nodes/0/type"
+                  }
+                },
+                {
+                  "id": "2a09762857c1b2cfec9d7e1eeb033451f4247ae47547c9a11074b744250da6e6",
+                  "code": "builtin_capability_profile_unreviewed",
+                  "location": {
+                    "nodeKey": "0e570ca6fabe24f94e52c1833f3ffd25567022beb826fa16891f3322051bc221",
+                    "pointer": "/nodes/1/type"
+                  }
+                }
+              ]
+            },
+            {
+              "ruleId": "N8N_HTTP_EGRESS",
+              "category": "egress",
+              "profileVersion": "1.5.0",
+              "coverage": [
+                {
+                  "location": {
+                    "nodeKey": "f6f4688ff23d50c67053963c251fa0ce64a925cf283537cf066b1f362cb9b778",
+                    "pointer": "/nodes/2/parameters"
+                  },
+                  "status": "unsupported",
+                  "findingIds": [],
+                  "diagnosticIds": [
+                    "5a118c556624953628189e7be9679b46a3cc0a89d28e8c35eeb5f812fad8091f"
+                  ]
+                },
+                {
+                  "location": {
+                    "nodeKey": "a7056a455639d1c7deec82ee787db24a0c1878e2792b4597709f0facf7cc7b35",
+                    "pointer": "/nodes/0"
+                  },
+                  "status": "unsupported",
+                  "findingIds": [],
+                  "diagnosticIds": [
+                    "22fa6500c03211b6c3651fa89c6e167af1281e145bafe222d08230005343cdf2"
+                  ]
+                },
+                {
+                  "location": {
+                    "nodeKey": "0e570ca6fabe24f94e52c1833f3ffd25567022beb826fa16891f3322051bc221",
+                    "pointer": "/nodes/1"
+                  },
+                  "status": "unsupported",
+                  "findingIds": [],
+                  "diagnosticIds": [
+                    "07e5d78e99edc2c02d697cadfc642fbd4c12333acd456863275fe51e076f6d91"
+                  ]
+                }
+              ],
+              "findings": [],
+              "diagnostics": [
+                {
+                  "id": "5a118c556624953628189e7be9679b46a3cc0a89d28e8c35eeb5f812fad8091f",
+                  "code": "disabled_node_not_executed",
+                  "location": {
+                    "nodeKey": "f6f4688ff23d50c67053963c251fa0ce64a925cf283537cf066b1f362cb9b778",
+                    "pointer": "/nodes/2/parameters/url"
+                  }
+                },
+                {
+                  "id": "22fa6500c03211b6c3651fa89c6e167af1281e145bafe222d08230005343cdf2",
+                  "code": "opaque_node_effects",
+                  "location": {
+                    "nodeKey": "a7056a455639d1c7deec82ee787db24a0c1878e2792b4597709f0facf7cc7b35",
+                    "pointer": "/nodes/0"
+                  }
+                },
+                {
+                  "id": "07e5d78e99edc2c02d697cadfc642fbd4c12333acd456863275fe51e076f6d91",
+                  "code": "opaque_node_effects",
+                  "location": {
+                    "nodeKey": "0e570ca6fabe24f94e52c1833f3ffd25567022beb826fa16891f3322051bc221",
+                    "pointer": "/nodes/1"
+                  }
+                }
+              ]
+            },
+            {
+              "ruleId": "N8N_HTTP_SSRF",
+              "category": "ssrf",
+              "profileVersion": "1.5.0",
+              "coverage": [
+                {
+                  "location": {
+                    "nodeKey": "f6f4688ff23d50c67053963c251fa0ce64a925cf283537cf066b1f362cb9b778",
+                    "pointer": "/nodes/2/parameters/url"
+                  },
+                  "status": "unsupported",
+                  "findingIds": [],
+                  "diagnosticIds": [
+                    "826aab5e198617712ac5ba604a799fc88e18a394ab1e2bac09c263100db5ce92"
+                  ]
+                },
+                {
+                  "location": {
+                    "nodeKey": "a7056a455639d1c7deec82ee787db24a0c1878e2792b4597709f0facf7cc7b35",
+                    "pointer": "/nodes/0"
+                  },
+                  "status": "unsupported",
+                  "findingIds": [],
+                  "diagnosticIds": [
+                    "c0609500d0c956b5ae153dacfe098667b1ed08b072cc9b9761d363a125537029"
+                  ]
+                },
+                {
+                  "location": {
+                    "nodeKey": "0e570ca6fabe24f94e52c1833f3ffd25567022beb826fa16891f3322051bc221",
+                    "pointer": "/nodes/1"
+                  },
+                  "status": "unsupported",
+                  "findingIds": [],
+                  "diagnosticIds": [
+                    "c82e0f88136ee89e8c0709a52a5ea0e3ebcc61c0a92eba8df9766668a0403f3f"
+                  ]
+                }
+              ],
+              "findings": [],
+              "diagnostics": [
+                {
+                  "id": "826aab5e198617712ac5ba604a799fc88e18a394ab1e2bac09c263100db5ce92",
+                  "code": "disabled_node_not_executed",
+                  "location": {
+                    "nodeKey": "f6f4688ff23d50c67053963c251fa0ce64a925cf283537cf066b1f362cb9b778",
+                    "pointer": "/nodes/2/parameters/url"
+                  }
+                },
+                {
+                  "id": "c0609500d0c956b5ae153dacfe098667b1ed08b072cc9b9761d363a125537029",
+                  "code": "opaque_node_effects",
+                  "location": {
+                    "nodeKey": "a7056a455639d1c7deec82ee787db24a0c1878e2792b4597709f0facf7cc7b35",
+                    "pointer": "/nodes/0"
+                  }
+                },
+                {
+                  "id": "c82e0f88136ee89e8c0709a52a5ea0e3ebcc61c0a92eba8df9766668a0403f3f",
+                  "code": "opaque_node_effects",
+                  "location": {
+                    "nodeKey": "0e570ca6fabe24f94e52c1833f3ffd25567022beb826fa16891f3322051bc221",
+                    "pointer": "/nodes/1"
+                  }
+                }
+              ]
+            },
+            {
+              "ruleId": "N8N_SQL_TEXT_FLOW",
+              "category": "sql",
+              "profileVersion": "1.6.0",
+              "coverage": [
+                {
+                  "location": {
+                    "nodeKey": "a7056a455639d1c7deec82ee787db24a0c1878e2792b4597709f0facf7cc7b35",
+                    "pointer": "/nodes/0"
+                  },
+                  "status": "unsupported",
+                  "findingIds": [],
+                  "diagnosticIds": [
+                    "1f2d7600aa045be52aa991422a2c3e167c4de4fc4e36848064cd303a276f2267"
+                  ]
+                },
+                {
+                  "location": {
+                    "nodeKey": "0e570ca6fabe24f94e52c1833f3ffd25567022beb826fa16891f3322051bc221",
+                    "pointer": "/nodes/1"
+                  },
+                  "status": "unsupported",
+                  "findingIds": [],
+                  "diagnosticIds": [
+                    "6b9a12ace4ae847496aaf2965039bc107e016afca515b1ba5592dcf596c3313c"
+                  ]
+                }
+              ],
+              "findings": [],
+              "diagnostics": [
+                {
+                  "id": "1f2d7600aa045be52aa991422a2c3e167c4de4fc4e36848064cd303a276f2267",
+                  "code": "opaque_node_effects",
+                  "location": {
+                    "nodeKey": "a7056a455639d1c7deec82ee787db24a0c1878e2792b4597709f0facf7cc7b35",
+                    "pointer": "/nodes/0"
+                  }
+                },
+                {
+                  "id": "6b9a12ace4ae847496aaf2965039bc107e016afca515b1ba5592dcf596c3313c",
+                  "code": "opaque_node_effects",
+                  "location": {
+                    "nodeKey": "0e570ca6fabe24f94e52c1833f3ffd25567022beb826fa16891f3322051bc221",
+                    "pointer": "/nodes/1"
+                  }
+                }
+              ]
+            },
+            {
+              "ruleId": "N8N_RESPONSE_EXPOSURE",
+              "category": "output",
+              "profileVersion": "1.5.0",
+              "coverage": [
+                {
+                  "location": {
+                    "nodeKey": "a7056a455639d1c7deec82ee787db24a0c1878e2792b4597709f0facf7cc7b35",
+                    "pointer": "/nodes/0"
+                  },
+                  "status": "unsupported",
+                  "findingIds": [],
+                  "diagnosticIds": [
+                    "bde2114742f1df94bbc17e89a992b94ecdbddc63ee76f7e7b9d120f181d72e38"
+                  ]
+                },
+                {
+                  "location": {
+                    "nodeKey": "0e570ca6fabe24f94e52c1833f3ffd25567022beb826fa16891f3322051bc221",
+                    "pointer": "/nodes/1"
+                  },
+                  "status": "unsupported",
+                  "findingIds": [],
+                  "diagnosticIds": [
+                    "daf231b7fb2440920f8a53b01307b366fa292c7c09cd91151400559568a60b14"
+                  ]
+                }
+              ],
+              "findings": [],
+              "diagnostics": [
+                {
+                  "id": "bde2114742f1df94bbc17e89a992b94ecdbddc63ee76f7e7b9d120f181d72e38",
+                  "code": "opaque_node_effects",
+                  "location": {
+                    "nodeKey": "a7056a455639d1c7deec82ee787db24a0c1878e2792b4597709f0facf7cc7b35",
+                    "pointer": "/nodes/0"
+                  }
+                },
+                {
+                  "id": "daf231b7fb2440920f8a53b01307b366fa292c7c09cd91151400559568a60b14",
+                  "code": "opaque_node_effects",
+                  "location": {
+                    "nodeKey": "0e570ca6fabe24f94e52c1833f3ffd25567022beb826fa16891f3322051bc221",
+                    "pointer": "/nodes/1"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "extensionRules": [
+          {
+            "ruleId": "N8N_EXTENDED_OUTBOUND_DATA",
+            "category": "egress",
+            "profileVersion": "1.6.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": "f6f4688ff23d50c67053963c251fa0ce64a925cf283537cf066b1f362cb9b778",
+                  "pointer": "/nodes/2/parameters"
+                },
+                "status": "partial",
+                "findingIds": [],
+                "diagnosticIds": [
+                  "cd9974074e15515fc428f9d724e908a05adde40a1b6e7fe857c6e42bb7397cbc"
+                ]
+              }
+            ],
+            "findings": [],
+            "diagnostics": [
+              {
+                "id": "cd9974074e15515fc428f9d724e908a05adde40a1b6e7fe857c6e42bb7397cbc",
+                "code": "disabled_node_not_executed",
+                "location": {
+                  "nodeKey": "f6f4688ff23d50c67053963c251fa0ce64a925cf283537cf066b1f362cb9b778",
+                  "pointer": "/nodes/2/parameters"
+                }
+              }
+            ]
+          },
+          {
+            "ruleId": "N8N_EXTENDED_OUTPUT_DATA",
+            "category": "output",
+            "profileVersion": "1.7.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": "/nodes"
+                },
+                "status": "not_applicable",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "N8N_ADVANCED_SQL",
+            "category": "sql",
+            "profileVersion": "1.6.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": "a7056a455639d1c7deec82ee787db24a0c1878e2792b4597709f0facf7cc7b35",
+                  "pointer": "/nodes/0/parameters"
+                },
+                "status": "unsupported",
+                "findingIds": [],
+                "diagnosticIds": [
+                  "088345f4e8a7f82a963064159d60c4be4bfd245bee0e4516f38985c8a9eb37ad",
+                  "b5d921facf71a7ca27c033d4536edde03b8d3f14ba6b0ce883b0a9940bf6c1dc"
+                ]
+              }
+            ],
+            "findings": [],
+            "diagnostics": [
+              {
+                "id": "088345f4e8a7f82a963064159d60c4be4bfd245bee0e4516f38985c8a9eb37ad",
+                "code": "model_tool_invocation_unverified",
+                "location": {
+                  "nodeKey": "a7056a455639d1c7deec82ee787db24a0c1878e2792b4597709f0facf7cc7b35",
+                  "pointer": "/nodes/0/parameters"
+                }
+              },
+              {
+                "id": "b5d921facf71a7ca27c033d4536edde03b8d3f14ba6b0ce883b0a9940bf6c1dc",
+                "code": "disabled_node_not_executed",
+                "location": {
+                  "nodeKey": "a7056a455639d1c7deec82ee787db24a0c1878e2792b4597709f0facf7cc7b35",
+                  "pointer": "/nodes/0/parameters"
+                }
+              }
+            ]
+          },
+          {
+            "ruleId": "N8N_ADVANCED_EXECUTION",
+            "category": "code_execution",
+            "profileVersion": "1.5.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": "/nodes"
+                },
+                "status": "not_applicable",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "GOOGLE_VISUALIZATION_QUERY",
+            "category": "sql",
+            "profileVersion": "1.0.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": ""
+                },
+                "status": "not_applicable",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "N8N_TOOL_EFFECT_ARGUMENTS",
+            "category": "code_execution",
+            "profileVersion": "1.1.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": ""
+                },
+                "status": "not_applicable",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "N8N_EXECUTION_EFFECT_PATHS",
+            "category": "code_execution",
+            "profileVersion": "1.0.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": ""
+                },
+                "status": "not_applicable",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "N8N_DATABASE_OPERATIONS",
+            "category": "sql",
+            "profileVersion": "1.0.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": "/nodes"
+                },
+                "status": "not_applicable",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "N8N_FILE_OPERATION_PATHS",
+            "category": "code_execution",
+            "profileVersion": "1.0.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": "/nodes"
+                },
+                "status": "not_applicable",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "N8N_MAPPED_HTTP_DESTINATION",
+            "category": "ssrf",
+            "profileVersion": "1.0.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": "f6f4688ff23d50c67053963c251fa0ce64a925cf283537cf066b1f362cb9b778",
+                  "pointer": "/nodes/2/parameters"
+                },
+                "status": "not_applicable",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "N8N_AI_CONNECTION_CONTRACTS",
+            "category": "dependencies",
+            "profileVersion": "1.2.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": "a7056a455639d1c7deec82ee787db24a0c1878e2792b4597709f0facf7cc7b35",
+                  "pointer": "/nodes/0/parameters"
+                },
+                "status": "partial",
+                "findingIds": [],
+                "diagnosticIds": [
+                  "82b2ed5bead78680ceff04f7d3a98a25c2d45c2fa669f91317d4676f46678614"
+                ]
+              }
+            ],
+            "findings": [],
+            "diagnostics": [
+              {
+                "id": "82b2ed5bead78680ceff04f7d3a98a25c2d45c2fa669f91317d4676f46678614",
+                "code": "ai_disabled_node_not_invoked",
+                "location": {
+                  "nodeKey": "a7056a455639d1c7deec82ee787db24a0c1878e2792b4597709f0facf7cc7b35",
+                  "pointer": "/nodes/0/parameters"
+                }
+              }
+            ]
+          },
+          {
+            "ruleId": "N8N_AI_PROMPT_DATA",
+            "category": "egress",
+            "profileVersion": "1.2.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": ""
+                },
+                "status": "not_applicable",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "N8N_AI_VECTOR_DATA",
+            "category": "egress",
+            "profileVersion": "1.2.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": ""
+                },
+                "status": "not_applicable",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "PRESIDIO_PII_CANDIDATES",
+            "category": "pii",
+            "profileVersion": "1.3.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": ""
+                },
+                "status": "checked",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "PYTHON_STATIC_CAPABILITIES",
+            "category": "code_execution",
+            "profileVersion": "1.1.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": ""
+                },
+                "status": "not_applicable",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "PYTHON_STATIC_OUTPUT",
+            "category": "output",
+            "profileVersion": "1.1.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": ""
+                },
+                "status": "not_applicable",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "CONTEXT_PACKAGE_ADVISORIES",
+            "category": "dependencies",
+            "profileVersion": "1.0.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": ""
+                },
+                "status": "not_applicable",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "CONTEXT_RUNTIME_EVIDENCE",
+            "category": "dependencies",
+            "profileVersion": "1.0.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": ""
+                },
+                "status": "unsupported",
+                "findingIds": [],
+                "diagnosticIds": [
+                  "34f7ff35a13e9b5e53d7b9ec9ab080e8d7bb11cab17446717ef9a274a8fdf9ee"
+                ]
+              }
+            ],
+            "findings": [],
+            "diagnostics": [
+              {
+                "id": "34f7ff35a13e9b5e53d7b9ec9ab080e8d7bb11cab17446717ef9a274a8fdf9ee",
+                "code": "runtime_evidence_missing",
+                "location": {
+                  "nodeKey": null,
+                  "pointer": ""
+                }
+              }
+            ]
+          },
+          {
+            "ruleId": "CONTEXT_AI_APPROVAL_BOUNDARY",
+            "category": "dependencies",
+            "profileVersion": "1.0.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": ""
+                },
+                "status": "not_applicable",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "CONTEXT_SYNTHETIC_RECEIPTS",
+            "category": "dependencies",
+            "profileVersion": "1.0.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": ""
+                },
+                "status": "not_applicable",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "N8N_SUBWORKFLOW_DEFINITIONS",
+            "category": "dependencies",
+            "profileVersion": "1.0.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": ""
+                },
+                "status": "not_applicable",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          },
+          {
+            "ruleId": "N8N_VALUE_FLOW_COVERAGE",
+            "category": "egress",
+            "profileVersion": "1.5.0",
+            "coverage": [
+              {
+                "location": {
+                  "nodeKey": null,
+                  "pointer": ""
+                },
+                "status": "not_applicable",
+                "findingIds": [],
+                "diagnosticIds": []
+              }
+            ],
+            "findings": [],
+            "diagnostics": []
+          }
+        ],
+        "evidence": {
+          "status": "not_provided",
+          "independentlyVerified": false,
+          "normalizedSha256": null,
+          "sources": [],
+          "syntheticReceipts": []
+        },
+        "dependencies": [],
+        "policy": {
+          "status": "not_provided",
+          "decision": "inconclusive",
+          "policyKey": null,
+          "evaluatedAt": "2026-12-05T00:00:00.000Z",
+          "codes": ["policy_not_provided"],
+          "findingDecisions": [],
+          "publication": {
+            "status": "hold",
+            "codes": ["completed_policy_evaluation_required"]
+          },
+          "authority": "local_policy_evaluation_only"
+        },
+        "tools": {
+          "gitleaks": {
+            "tool": "gitleaks",
+            "version": "8.30.1",
+            "status": "completed",
+            "findings": []
+          },
+          "native": {
+            "tool": "native_inspection",
+            "version": "1.0.0",
+            "modes": [
+              {
+                "mode": "nlp",
+                "status": "completed",
+                "findings": [],
+                "diagnostics": [],
+                "versions": {
+                  "python": "3.12.0",
+                  "presidio": "2.2.366",
+                  "spacy": "3.8.18",
+                  "model": "en_core_web_sm@3.8.0"
+                }
+              },
+              {
+                "mode": "python",
+                "status": "completed",
+                "findings": [],
+                "diagnostics": [],
+                "versions": {
+                  "python": "3.12.0",
+                  "presidio": null,
+                  "spacy": null,
+                  "model": null
+                }
+              }
+            ]
+          }
+        },
+        "remediation": [],
+        "functionSummary": {
+          "summaryVersion": "1.0.0",
+          "meaning": "declared_structure_only",
+          "nodes": [
+            {
+              "nodeKey": "a7056a455639d1c7deec82ee787db24a0c1878e2792b4597709f0facf7cc7b35",
+              "pointer": "/nodes/0",
+              "identity": "explicit_id",
+              "disabled": true,
+              "kind": "unknown",
+              "roles": ["unknown"]
+            },
+            {
+              "nodeKey": "0e570ca6fabe24f94e52c1833f3ffd25567022beb826fa16891f3322051bc221",
+              "pointer": "/nodes/1",
+              "identity": "explicit_id",
+              "disabled": false,
+              "kind": "unknown",
+              "roles": ["unknown"]
+            },
+            {
+              "nodeKey": "f6f4688ff23d50c67053963c251fa0ce64a925cf283537cf066b1f362cb9b778",
+              "pointer": "/nodes/2",
+              "identity": "explicit_id",
+              "disabled": true,
+              "kind": "http",
+              "roles": ["read", "send"]
+            }
+          ],
+          "edges": [
+            {
+              "from": "0e570ca6fabe24f94e52c1833f3ffd25567022beb826fa16891f3322051bc221",
+              "to": "f6f4688ff23d50c67053963c251fa0ce64a925cf283537cf066b1f362cb9b778",
+              "channel": "main",
+              "output": 0,
+              "input": 0
+            }
+          ],
+          "limitations": [
+            "business_purpose_not_verified",
+            "node_roles_are_capabilities",
+            "unknown_node_capabilities",
+            "inactive_nodes_included"
+          ]
+        },
+        "findingPresentation": {
+          "observations": [
+            "118086ac4bba9fd382b8a3413ee865199e3d055f084336a13caa1cfa61aee94f"
+          ],
+          "reviewCandidates": [],
+          "vulnerabilityCount": "not_established"
+        }
+      }
+    ],
+    "subworkflows": [],
+    "decision": "inconclusive",
+    "publication": "requires_service_authorization"
+  },
+  "serviceReport": {
+    "serviceReportVersion": "1.1.0",
+    "inputSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+    "engineVersion": "0.11.2",
+    "assessmentStatus": "partial",
+    "executionStatus": "completed",
+    "analysisStatus": "review_required",
+    "staticCoverageStatus": "gaps_present",
+    "workflowExecution": "not_run",
+    "decision": "inconclusive",
+    "publication": "requires_service_authorization",
+    "vulnerabilityCount": "not_established",
+    "serviceScope": {
+      "profile": "initial_static_v1",
+      "environmentInput": "not_requested",
+      "environmentNotices": "usage_precautions",
+      "piiScope": "existing_detectors_context_completeness_excluded",
+      "workflowExecution": "not_run",
+      "usageNoticeCount": 2,
+      "excludedScopeNoticeCount": 1,
+      "highRiskFindingCount": 0,
+      "sinkReachableGapCount": 7,
+      "isolatedGapCount": 7,
+      "securityReviewRequired": true
+    },
+    "headline": "검사 결과와 분석하지 못한 위치를 확인하세요",
+    "explanation": "발견한 위험 후보, 확인한 기능, 분석하지 못한 위치와 사용 전 확인할 조건을 나누어 제공합니다. 워크플로는 실행하지 않았습니다.",
+    "functions": [
+      {
+        "analysisKey": "eb9f96daa0fa352295567efc7429270aaaec152c3c83dec86ffff88ed6164029",
+        "inputSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+        "depth": 0,
+        "summaryAvailable": true,
+        "nodeCount": 3,
+        "activeNodeCount": 1,
+        "declaredCapabilities": ["미확인 노드 기능"],
+        "explanation": "활성 노드 1개에서 선언된 기능: 미확인 노드 기능. 실제 업무 목적과 실행 순서는 별도 확인 대상입니다.",
+        "businessPurpose": "not_verified",
+        "policyDecision": "inconclusive",
+        "publicationStatus": "hold"
+      }
+    ],
+    "findings": [],
+    "observations": [
+      {
+        "id": "0bd23d89283e84f23c7c5d2b3bdc543f0b8f1edac754c9e57aa7b68df71fb3f0",
+        "reference": {
+          "analysisKey": "eb9f96daa0fa352295567efc7429270aaaec152c3c83dec86ffff88ed6164029",
+          "inputSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+          "kind": "finding",
+          "id": "118086ac4bba9fd382b8a3413ee865199e3d055f084336a13caa1cfa61aee94f"
+        },
+        "location": {
+          "nodeKey": "f6f4688ff23d50c67053963c251fa0ce64a925cf283537cf066b1f362cb9b778",
+          "pointer": "/nodes/2/type"
+        },
+        "category": "dependencies",
+        "severity": "info",
+        "claim": "configuration",
+        "title": "의존성과 권한 관찰",
+        "explanation": "의존성과 권한 관련 설정·기능을 관찰했습니다. 이 기록 자체는 취약점 판정이 아닙니다.",
+        "action": "업무에 필요한 기능인지 확인하고 관련 위험 후보와 사용 조건을 함께 확인하세요.",
+        "evidence": [
+          {
+            "location": {
+              "nodeKey": "f6f4688ff23d50c67053963c251fa0ce64a925cf283537cf066b1f362cb9b778",
+              "pointer": "/nodes/2/type"
+            },
+            "explanation": "의존성과 권한 검사기가 이 위치를 근거로 기록했습니다. 원본 결과의 근거 식별자로 세부 코드를 확인할 수 있습니다."
+          }
+        ],
+        "omittedEvidence": 0,
+        "remediation": [],
+        "omittedRemediation": 0
+      }
+    ],
+    "analysisGaps": [
+      {
+        "id": "06238ca4ec2415c2f01b6a623fd7b3c1517359e2eeb4bb29b56b9816f124921b",
+        "reference": {
+          "analysisKey": "eb9f96daa0fa352295567efc7429270aaaec152c3c83dec86ffff88ed6164029",
+          "inputSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+          "kind": "diagnostic",
+          "id": "22005f729bfca46e37f42cae789857ee4d5ca3f02216039e1b579ceff1e92268"
+        },
+        "location": {
+          "nodeKey": "a7056a455639d1c7deec82ee787db24a0c1878e2792b4597709f0facf7cc7b35",
+          "pointer": "/nodes/0/type"
+        },
+        "code": "builtin_capability_profile_unreviewed",
+        "title": "값이 전달되는 경로의 일부가 미지원",
+        "explanation": "현재 검사기가 처리하지 못하는 구문·노드·실행 방식이 남아 있습니다.",
+        "action": "공식 노드 동작과 AST를 근거로 지원 프로필을 확장하고 양성·음성·미지원 회귀 사례로 검증하세요. 모든 동작의 완전 해석을 약속하지 않습니다."
+      },
+      {
+        "id": "30a13dd568b35df8a3d2c6e4e611e0292339d07cb753d14429aab1130aac3a42",
+        "reference": {
+          "analysisKey": "eb9f96daa0fa352295567efc7429270aaaec152c3c83dec86ffff88ed6164029",
+          "inputSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+          "kind": "diagnostic",
+          "id": "2a09762857c1b2cfec9d7e1eeb033451f4247ae47547c9a11074b744250da6e6"
+        },
+        "location": {
+          "nodeKey": "0e570ca6fabe24f94e52c1833f3ffd25567022beb826fa16891f3322051bc221",
+          "pointer": "/nodes/1/type"
+        },
+        "code": "builtin_capability_profile_unreviewed",
+        "title": "값이 전달되는 경로의 일부가 미지원",
+        "explanation": "현재 검사기가 처리하지 못하는 구문·노드·실행 방식이 남아 있습니다.",
+        "action": "공식 노드 동작과 AST를 근거로 지원 프로필을 확장하고 양성·음성·미지원 회귀 사례로 검증하세요. 모든 동작의 완전 해석을 약속하지 않습니다."
+      },
+      {
+        "id": "75c6f1ee8fd45a2ea6718aedea9e0ab14217ac7f09e34de76874d68896bab5bf",
+        "reference": {
+          "analysisKey": "eb9f96daa0fa352295567efc7429270aaaec152c3c83dec86ffff88ed6164029",
+          "inputSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+          "kind": "diagnostic",
+          "id": "5a118c556624953628189e7be9679b46a3cc0a89d28e8c35eeb5f812fad8091f"
+        },
+        "location": {
+          "nodeKey": "f6f4688ff23d50c67053963c251fa0ce64a925cf283537cf066b1f362cb9b778",
+          "pointer": "/nodes/2/parameters/url"
+        },
+        "code": "unrecognized_diagnostic",
+        "title": "추가 분석이 필요한 항목",
+        "explanation": "현재 설명 사전에 없는 분석 한계가 보고되었습니다. 원본 결과의 근거 식별자로 확인할 수 있습니다.",
+        "action": "원본 검사 결과의 해당 근거를 검토하세요. 미등록 사유를 무시하거나 단순 환경 안내로 바꾸지 않습니다."
+      },
+      {
+        "id": "89a92db26ea01fac5f5b8829480dcf10fc3e890ced50654385e38b1f4062f827",
+        "reference": {
+          "analysisKey": "eb9f96daa0fa352295567efc7429270aaaec152c3c83dec86ffff88ed6164029",
+          "inputSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+          "kind": "diagnostic",
+          "id": "22fa6500c03211b6c3651fa89c6e167af1281e145bafe222d08230005343cdf2"
+        },
+        "location": {
+          "nodeKey": "a7056a455639d1c7deec82ee787db24a0c1878e2792b4597709f0facf7cc7b35",
+          "pointer": "/nodes/0"
+        },
+        "code": "opaque_node_effects",
+        "title": "값이 전달되는 경로의 일부가 미지원",
+        "explanation": "현재 검사기가 처리하지 못하는 구문·노드·실행 방식이 남아 있습니다.",
+        "action": "공식 노드 동작과 AST를 근거로 지원 프로필을 확장하고 양성·음성·미지원 회귀 사례로 검증하세요. 모든 동작의 완전 해석을 약속하지 않습니다."
+      },
+      {
+        "id": "7bcb3caf1475fbfe17b64c4fcaa14dfca1c20c0fa0387cca7405192a4952ed78",
+        "reference": {
+          "analysisKey": "eb9f96daa0fa352295567efc7429270aaaec152c3c83dec86ffff88ed6164029",
+          "inputSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+          "kind": "diagnostic",
+          "id": "07e5d78e99edc2c02d697cadfc642fbd4c12333acd456863275fe51e076f6d91"
+        },
+        "location": {
+          "nodeKey": "0e570ca6fabe24f94e52c1833f3ffd25567022beb826fa16891f3322051bc221",
+          "pointer": "/nodes/1"
+        },
+        "code": "opaque_node_effects",
+        "title": "값이 전달되는 경로의 일부가 미지원",
+        "explanation": "현재 검사기가 처리하지 못하는 구문·노드·실행 방식이 남아 있습니다.",
+        "action": "공식 노드 동작과 AST를 근거로 지원 프로필을 확장하고 양성·음성·미지원 회귀 사례로 검증하세요. 모든 동작의 완전 해석을 약속하지 않습니다."
+      },
+      {
+        "id": "1898ff8adba6c589c5a69117f264d1a276fc8d8b5c18272101d80248f1030f44",
+        "reference": {
+          "analysisKey": "eb9f96daa0fa352295567efc7429270aaaec152c3c83dec86ffff88ed6164029",
+          "inputSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+          "kind": "diagnostic",
+          "id": "826aab5e198617712ac5ba604a799fc88e18a394ab1e2bac09c263100db5ce92"
+        },
+        "location": {
+          "nodeKey": "f6f4688ff23d50c67053963c251fa0ce64a925cf283537cf066b1f362cb9b778",
+          "pointer": "/nodes/2/parameters/url"
+        },
+        "code": "unrecognized_diagnostic",
+        "title": "추가 분석이 필요한 항목",
+        "explanation": "현재 설명 사전에 없는 분석 한계가 보고되었습니다. 원본 결과의 근거 식별자로 확인할 수 있습니다.",
+        "action": "원본 검사 결과의 해당 근거를 검토하세요. 미등록 사유를 무시하거나 단순 환경 안내로 바꾸지 않습니다."
+      },
+      {
+        "id": "7fc5034d1a31a648a07991caf192019c14310afb84b169c0f6b37335a875d3ad",
+        "reference": {
+          "analysisKey": "eb9f96daa0fa352295567efc7429270aaaec152c3c83dec86ffff88ed6164029",
+          "inputSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+          "kind": "diagnostic",
+          "id": "c0609500d0c956b5ae153dacfe098667b1ed08b072cc9b9761d363a125537029"
+        },
+        "location": {
+          "nodeKey": "a7056a455639d1c7deec82ee787db24a0c1878e2792b4597709f0facf7cc7b35",
+          "pointer": "/nodes/0"
+        },
+        "code": "opaque_node_effects",
+        "title": "값이 전달되는 경로의 일부가 미지원",
+        "explanation": "현재 검사기가 처리하지 못하는 구문·노드·실행 방식이 남아 있습니다.",
+        "action": "공식 노드 동작과 AST를 근거로 지원 프로필을 확장하고 양성·음성·미지원 회귀 사례로 검증하세요. 모든 동작의 완전 해석을 약속하지 않습니다."
+      },
+      {
+        "id": "41251c43cd957738787071a4c55f69a6a751f012670e13da49909cec29241fc2",
+        "reference": {
+          "analysisKey": "eb9f96daa0fa352295567efc7429270aaaec152c3c83dec86ffff88ed6164029",
+          "inputSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+          "kind": "diagnostic",
+          "id": "c82e0f88136ee89e8c0709a52a5ea0e3ebcc61c0a92eba8df9766668a0403f3f"
+        },
+        "location": {
+          "nodeKey": "0e570ca6fabe24f94e52c1833f3ffd25567022beb826fa16891f3322051bc221",
+          "pointer": "/nodes/1"
+        },
+        "code": "opaque_node_effects",
+        "title": "값이 전달되는 경로의 일부가 미지원",
+        "explanation": "현재 검사기가 처리하지 못하는 구문·노드·실행 방식이 남아 있습니다.",
+        "action": "공식 노드 동작과 AST를 근거로 지원 프로필을 확장하고 양성·음성·미지원 회귀 사례로 검증하세요. 모든 동작의 완전 해석을 약속하지 않습니다."
+      },
+      {
+        "id": "7002a50a578e7a32ae3d01a0c7ec57fa76c60393661534ad78cdbdd2139c7047",
+        "reference": {
+          "analysisKey": "eb9f96daa0fa352295567efc7429270aaaec152c3c83dec86ffff88ed6164029",
+          "inputSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+          "kind": "diagnostic",
+          "id": "1f2d7600aa045be52aa991422a2c3e167c4de4fc4e36848064cd303a276f2267"
+        },
+        "location": {
+          "nodeKey": "a7056a455639d1c7deec82ee787db24a0c1878e2792b4597709f0facf7cc7b35",
+          "pointer": "/nodes/0"
+        },
+        "code": "opaque_node_effects",
+        "title": "값이 전달되는 경로의 일부가 미지원",
+        "explanation": "현재 검사기가 처리하지 못하는 구문·노드·실행 방식이 남아 있습니다.",
+        "action": "공식 노드 동작과 AST를 근거로 지원 프로필을 확장하고 양성·음성·미지원 회귀 사례로 검증하세요. 모든 동작의 완전 해석을 약속하지 않습니다."
+      },
+      {
+        "id": "16254d826f8dc3a5832cf024720ac18ddb6f0f03ace866da6d7bef7d4c1a55ef",
+        "reference": {
+          "analysisKey": "eb9f96daa0fa352295567efc7429270aaaec152c3c83dec86ffff88ed6164029",
+          "inputSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+          "kind": "diagnostic",
+          "id": "6b9a12ace4ae847496aaf2965039bc107e016afca515b1ba5592dcf596c3313c"
+        },
+        "location": {
+          "nodeKey": "0e570ca6fabe24f94e52c1833f3ffd25567022beb826fa16891f3322051bc221",
+          "pointer": "/nodes/1"
+        },
+        "code": "opaque_node_effects",
+        "title": "값이 전달되는 경로의 일부가 미지원",
+        "explanation": "현재 검사기가 처리하지 못하는 구문·노드·실행 방식이 남아 있습니다.",
+        "action": "공식 노드 동작과 AST를 근거로 지원 프로필을 확장하고 양성·음성·미지원 회귀 사례로 검증하세요. 모든 동작의 완전 해석을 약속하지 않습니다."
+      },
+      {
+        "id": "9b77dfda14866b87cde9e4d94c0193fd39c8153943d508f045b6709b41a24ba2",
+        "reference": {
+          "analysisKey": "eb9f96daa0fa352295567efc7429270aaaec152c3c83dec86ffff88ed6164029",
+          "inputSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+          "kind": "diagnostic",
+          "id": "bde2114742f1df94bbc17e89a992b94ecdbddc63ee76f7e7b9d120f181d72e38"
+        },
+        "location": {
+          "nodeKey": "a7056a455639d1c7deec82ee787db24a0c1878e2792b4597709f0facf7cc7b35",
+          "pointer": "/nodes/0"
+        },
+        "code": "opaque_node_effects",
+        "title": "값이 전달되는 경로의 일부가 미지원",
+        "explanation": "현재 검사기가 처리하지 못하는 구문·노드·실행 방식이 남아 있습니다.",
+        "action": "공식 노드 동작과 AST를 근거로 지원 프로필을 확장하고 양성·음성·미지원 회귀 사례로 검증하세요. 모든 동작의 완전 해석을 약속하지 않습니다."
+      },
+      {
+        "id": "416f088911612e62fdd207a010bbfec1796dc83364f0b2280de574204f4e1bc4",
+        "reference": {
+          "analysisKey": "eb9f96daa0fa352295567efc7429270aaaec152c3c83dec86ffff88ed6164029",
+          "inputSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+          "kind": "diagnostic",
+          "id": "daf231b7fb2440920f8a53b01307b366fa292c7c09cd91151400559568a60b14"
+        },
+        "location": {
+          "nodeKey": "0e570ca6fabe24f94e52c1833f3ffd25567022beb826fa16891f3322051bc221",
+          "pointer": "/nodes/1"
+        },
+        "code": "opaque_node_effects",
+        "title": "값이 전달되는 경로의 일부가 미지원",
+        "explanation": "현재 검사기가 처리하지 못하는 구문·노드·실행 방식이 남아 있습니다.",
+        "action": "공식 노드 동작과 AST를 근거로 지원 프로필을 확장하고 양성·음성·미지원 회귀 사례로 검증하세요. 모든 동작의 완전 해석을 약속하지 않습니다."
+      },
+      {
+        "id": "4be5c7452454d3bac62a81dbbdd55dec0f5cac60aaf9498121e5e731a48d6e26",
+        "reference": {
+          "analysisKey": "eb9f96daa0fa352295567efc7429270aaaec152c3c83dec86ffff88ed6164029",
+          "inputSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+          "kind": "diagnostic",
+          "id": "cd9974074e15515fc428f9d724e908a05adde40a1b6e7fe857c6e42bb7397cbc"
+        },
+        "location": {
+          "nodeKey": "f6f4688ff23d50c67053963c251fa0ce64a925cf283537cf066b1f362cb9b778",
+          "pointer": "/nodes/2/parameters"
+        },
+        "code": "unrecognized_diagnostic",
+        "title": "추가 분석이 필요한 항목",
+        "explanation": "현재 설명 사전에 없는 분석 한계가 보고되었습니다. 원본 결과의 근거 식별자로 확인할 수 있습니다.",
+        "action": "원본 검사 결과의 해당 근거를 검토하세요. 미등록 사유를 무시하거나 단순 환경 안내로 바꾸지 않습니다."
+      },
+      {
+        "id": "b1eb14ff9abdd37b5117ddd9f10bddac8dca47e72c5187b891f6f13daa20a963",
+        "reference": {
+          "analysisKey": "eb9f96daa0fa352295567efc7429270aaaec152c3c83dec86ffff88ed6164029",
+          "inputSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+          "kind": "diagnostic",
+          "id": "b5d921facf71a7ca27c033d4536edde03b8d3f14ba6b0ce883b0a9940bf6c1dc"
+        },
+        "location": {
+          "nodeKey": "a7056a455639d1c7deec82ee787db24a0c1878e2792b4597709f0facf7cc7b35",
+          "pointer": "/nodes/0/parameters"
+        },
+        "code": "unrecognized_diagnostic",
+        "title": "추가 분석이 필요한 항목",
+        "explanation": "현재 설명 사전에 없는 분석 한계가 보고되었습니다. 원본 결과의 근거 식별자로 확인할 수 있습니다.",
+        "action": "원본 검사 결과의 해당 근거를 검토하세요. 미등록 사유를 무시하거나 단순 환경 안내로 바꾸지 않습니다."
+      }
+    ],
+    "environmentChecks": [
+      {
+        "id": "f8780a8d3bf33581a003abcdfda783ff0a763c961efb52665e660194783c8d5c",
+        "reference": {
+          "analysisKey": "eb9f96daa0fa352295567efc7429270aaaec152c3c83dec86ffff88ed6164029",
+          "inputSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+          "kind": "diagnostic",
+          "id": "088345f4e8a7f82a963064159d60c4be4bfd245bee0e4516f38985c8a9eb37ad"
+        },
+        "location": {
+          "nodeKey": "a7056a455639d1c7deec82ee787db24a0c1878e2792b4597709f0facf7cc7b35",
+          "pointer": "/nodes/0/parameters"
+        },
+        "code": "model_tool_invocation_unverified",
+        "title": "사용 전 확인할 운영 조건",
+        "explanation": "외부 입력·응답·검색 자료·메모리·모델의 실제 출력은 정의에 포함되지 않습니다.",
+        "action": "익명화한 입력·응답 구조와 데이터 분류를 확인하세요. 모델의 미래 출력은 정적 검사로 보장하지 않습니다."
+      },
+      {
+        "id": "a9422e97b7ee4f10b5a0164fbcfe9c2513b952b7b9d90d4727414672b025a87e",
+        "reference": {
+          "analysisKey": "eb9f96daa0fa352295567efc7429270aaaec152c3c83dec86ffff88ed6164029",
+          "inputSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+          "kind": "diagnostic",
+          "id": "34f7ff35a13e9b5e53d7b9ec9ab080e8d7bb11cab17446717ef9a274a8fdf9ee"
+        },
+        "location": {
+          "nodeKey": null,
+          "pointer": ""
+        },
+        "code": "runtime_evidence_missing",
+        "title": "사용 전 확인할 운영 조건",
+        "explanation": "실제 실행 계정·파일·DB·SSH·AI 도구의 권한과 승인 근거가 필요합니다.",
+        "action": "사용 전에 실행 계정의 최소 권한과 승인 절차를 확인하세요. 서비스가 비밀키나 환경 자료 입력을 요구하는 항목은 아닙니다."
+      }
+    ],
+    "scopeNotes": [
+      {
+        "id": "75e89e959a335a416fc7aadf8da9fc424e8943d22c260cac5098d852407c36f7",
+        "reference": {
+          "analysisKey": "eb9f96daa0fa352295567efc7429270aaaec152c3c83dec86ffff88ed6164029",
+          "inputSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+          "kind": "diagnostic",
+          "id": "82b2ed5bead78680ceff04f7d3a98a25c2d45c2fa669f91317d4676f46678614"
+        },
+        "location": {
+          "nodeKey": "a7056a455639d1c7deec82ee787db24a0c1878e2792b4597709f0facf7cc7b35",
+          "pointer": "/nodes/0/parameters"
+        },
+        "code": "ai_disabled_node_not_invoked",
+        "title": "초기 서비스 검사 범위 안내",
+        "explanation": "지원하는 언어·텍스트·정적 해석 범위를 알리는 진단입니다. 이것만으로 구현 오류나 취약점이라는 뜻은 아닙니다.",
+        "action": "지원 범위를 결과와 함께 표시하세요. 한국어 문맥 탐지와 실제 실행 보증은 이 결과에서 제공하지 않습니다."
+      }
+    ],
+    "counts": {
+      "findings": 0,
+      "observations": 1,
+      "analysisGaps": 14,
+      "environmentChecks": 2,
+      "scopeNotes": 1
+    },
+    "omitted": {
+      "findings": 0,
+      "observations": 0,
+      "analysisGaps": 0,
+      "environmentChecks": 0,
+      "scopeNotes": 0
+    },
+    "truncated": false
+  },
+  "llm": {
+    "schemaVersion": "1.0.0",
+    "authority": "explanation_only",
+    "affectsVerdict": false,
+    "requiresHumanReview": true,
+    "workflowExecution": "not_run",
+    "inputSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+    "contextSha256": "4830b0a44b815fac42281dd63b28e3896504a86f32f66eb07b22c2ea2aace470",
+    "model": "z-ai/glm-5.3-flash",
+    "context": {
+      "inputSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+      "engineVersion": "0.11.2",
+      "assessmentStatus": "partial",
+      "execution": "not_run",
+      "decision": "inconclusive",
+      "functions": [
+        {
+          "kind": "unknown",
+          "count": 1
+        }
+      ],
+      "references": [
+        {
+          "id": "r1",
+          "analysisKey": "eb9f96daa0fa352295567efc7429270aaaec152c3c83dec86ffff88ed6164029",
+          "fileSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+          "evidenceIds": [
+            "22005f729bfca46e37f42cae789857ee4d5ca3f02216039e1b579ceff1e92268"
+          ],
+          "category": "dependencies",
+          "kind": "analysis_gap",
+          "description": "값이 전달되는 경로의 일부가 미지원 현재 검사기가 처리하지 못하는 구문·노드·실행 방식이 남아 있습니다. 공식 노드 동작과 AST를 근거로 지원 프로필을 확장하고 양성·음성·미지원 회귀 사례로 검증하세요. 모든 동작의 완전 해석을 약속하지 않습니다.",
+          "severity": null,
+          "claim": null,
+          "nodeIndex": 0
+        },
+        {
+          "id": "r2",
+          "analysisKey": "eb9f96daa0fa352295567efc7429270aaaec152c3c83dec86ffff88ed6164029",
+          "fileSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+          "evidenceIds": [
+            "5a118c556624953628189e7be9679b46a3cc0a89d28e8c35eeb5f812fad8091f"
+          ],
+          "category": "egress",
+          "kind": "analysis_gap",
+          "description": "추가 분석이 필요한 항목 현재 설명 사전에 없는 분석 한계가 보고되었습니다. 원본 결과의 근거 식별자로 확인할 수 있습니다. 원본 검사 결과의 해당 근거를 검토하세요. 미등록 사유를 무시하거나 단순 환경 안내로 바꾸지 않습니다.",
+          "severity": null,
+          "claim": null,
+          "nodeIndex": 2
+        },
+        {
+          "id": "r3",
+          "analysisKey": "eb9f96daa0fa352295567efc7429270aaaec152c3c83dec86ffff88ed6164029",
+          "fileSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+          "evidenceIds": [
+            "826aab5e198617712ac5ba604a799fc88e18a394ab1e2bac09c263100db5ce92"
+          ],
+          "category": "ssrf",
+          "kind": "analysis_gap",
+          "description": "추가 분석이 필요한 항목 현재 설명 사전에 없는 분석 한계가 보고되었습니다. 원본 결과의 근거 식별자로 확인할 수 있습니다. 원본 검사 결과의 해당 근거를 검토하세요. 미등록 사유를 무시하거나 단순 환경 안내로 바꾸지 않습니다.",
+          "severity": null,
+          "claim": null,
+          "nodeIndex": 2
+        },
+        {
+          "id": "r4",
+          "analysisKey": "eb9f96daa0fa352295567efc7429270aaaec152c3c83dec86ffff88ed6164029",
+          "fileSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+          "evidenceIds": [
+            "1f2d7600aa045be52aa991422a2c3e167c4de4fc4e36848064cd303a276f2267"
+          ],
+          "category": "sql",
+          "kind": "analysis_gap",
+          "description": "값이 전달되는 경로의 일부가 미지원 현재 검사기가 처리하지 못하는 구문·노드·실행 방식이 남아 있습니다. 공식 노드 동작과 AST를 근거로 지원 프로필을 확장하고 양성·음성·미지원 회귀 사례로 검증하세요. 모든 동작의 완전 해석을 약속하지 않습니다.",
+          "severity": null,
+          "claim": null,
+          "nodeIndex": 0
+        },
+        {
+          "id": "r5",
+          "analysisKey": "eb9f96daa0fa352295567efc7429270aaaec152c3c83dec86ffff88ed6164029",
+          "fileSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+          "evidenceIds": [
+            "bde2114742f1df94bbc17e89a992b94ecdbddc63ee76f7e7b9d120f181d72e38"
+          ],
+          "category": "output",
+          "kind": "analysis_gap",
+          "description": "값이 전달되는 경로의 일부가 미지원 현재 검사기가 처리하지 못하는 구문·노드·실행 방식이 남아 있습니다. 공식 노드 동작과 AST를 근거로 지원 프로필을 확장하고 양성·음성·미지원 회귀 사례로 검증하세요. 모든 동작의 완전 해석을 약속하지 않습니다.",
+          "severity": null,
+          "claim": null,
+          "nodeIndex": 0
+        },
+        {
+          "id": "r6",
+          "analysisKey": "eb9f96daa0fa352295567efc7429270aaaec152c3c83dec86ffff88ed6164029",
+          "fileSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+          "evidenceIds": [
+            "088345f4e8a7f82a963064159d60c4be4bfd245bee0e4516f38985c8a9eb37ad"
+          ],
+          "category": "sql",
+          "kind": "environment_check",
+          "description": "사용 전 확인할 운영 조건 외부 입력·응답·검색 자료·메모리·모델의 실제 출력은 정의에 포함되지 않습니다. 익명화한 입력·응답 구조와 데이터 분류를 확인하세요. 모델의 미래 출력은 정적 검사로 보장하지 않습니다.",
+          "severity": null,
+          "claim": null,
+          "nodeIndex": 0
+        },
+        {
+          "id": "r7",
+          "analysisKey": "eb9f96daa0fa352295567efc7429270aaaec152c3c83dec86ffff88ed6164029",
+          "fileSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+          "evidenceIds": [
+            "82b2ed5bead78680ceff04f7d3a98a25c2d45c2fa669f91317d4676f46678614"
+          ],
+          "category": "dependencies",
+          "kind": "scope_note",
+          "description": "초기 서비스 검사 범위 안내 지원하는 언어·텍스트·정적 해석 범위를 알리는 진단입니다. 이것만으로 구현 오류나 취약점이라는 뜻은 아닙니다. 지원 범위를 결과와 함께 표시하세요. 한국어 문맥 탐지와 실제 실행 보증은 이 결과에서 제공하지 않습니다.",
+          "severity": null,
+          "claim": null,
+          "nodeIndex": 0
+        },
+        {
+          "id": "r8",
+          "analysisKey": "eb9f96daa0fa352295567efc7429270aaaec152c3c83dec86ffff88ed6164029",
+          "fileSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+          "evidenceIds": [
+            "34f7ff35a13e9b5e53d7b9ec9ab080e8d7bb11cab17446717ef9a274a8fdf9ee"
+          ],
+          "category": "dependencies",
+          "kind": "environment_check",
+          "description": "사용 전 확인할 운영 조건 실제 실행 계정·파일·DB·SSH·AI 도구의 권한과 승인 근거가 필요합니다. 사용 전에 실행 계정의 최소 권한과 승인 절차를 확인하세요. 서비스가 비밀키나 환경 자료 입력을 요구하는 항목은 아닙니다.",
+          "severity": null,
+          "claim": null,
+          "nodeIndex": null
+        },
+        {
+          "id": "r9",
+          "analysisKey": "eb9f96daa0fa352295567efc7429270aaaec152c3c83dec86ffff88ed6164029",
+          "fileSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+          "evidenceIds": [
+            "2a09762857c1b2cfec9d7e1eeb033451f4247ae47547c9a11074b744250da6e6"
+          ],
+          "category": "dependencies",
+          "kind": "analysis_gap",
+          "description": "값이 전달되는 경로의 일부가 미지원 현재 검사기가 처리하지 못하는 구문·노드·실행 방식이 남아 있습니다. 공식 노드 동작과 AST를 근거로 지원 프로필을 확장하고 양성·음성·미지원 회귀 사례로 검증하세요. 모든 동작의 완전 해석을 약속하지 않습니다.",
+          "severity": null,
+          "claim": null,
+          "nodeIndex": 1
+        },
+        {
+          "id": "r10",
+          "analysisKey": "eb9f96daa0fa352295567efc7429270aaaec152c3c83dec86ffff88ed6164029",
+          "fileSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+          "evidenceIds": [
+            "22fa6500c03211b6c3651fa89c6e167af1281e145bafe222d08230005343cdf2"
+          ],
+          "category": "egress",
+          "kind": "analysis_gap",
+          "description": "값이 전달되는 경로의 일부가 미지원 현재 검사기가 처리하지 못하는 구문·노드·실행 방식이 남아 있습니다. 공식 노드 동작과 AST를 근거로 지원 프로필을 확장하고 양성·음성·미지원 회귀 사례로 검증하세요. 모든 동작의 완전 해석을 약속하지 않습니다.",
+          "severity": null,
+          "claim": null,
+          "nodeIndex": 0
+        },
+        {
+          "id": "r11",
+          "analysisKey": "eb9f96daa0fa352295567efc7429270aaaec152c3c83dec86ffff88ed6164029",
+          "fileSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+          "evidenceIds": [
+            "c0609500d0c956b5ae153dacfe098667b1ed08b072cc9b9761d363a125537029"
+          ],
+          "category": "ssrf",
+          "kind": "analysis_gap",
+          "description": "값이 전달되는 경로의 일부가 미지원 현재 검사기가 처리하지 못하는 구문·노드·실행 방식이 남아 있습니다. 공식 노드 동작과 AST를 근거로 지원 프로필을 확장하고 양성·음성·미지원 회귀 사례로 검증하세요. 모든 동작의 완전 해석을 약속하지 않습니다.",
+          "severity": null,
+          "claim": null,
+          "nodeIndex": 0
+        },
+        {
+          "id": "r12",
+          "analysisKey": "eb9f96daa0fa352295567efc7429270aaaec152c3c83dec86ffff88ed6164029",
+          "fileSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+          "evidenceIds": [
+            "6b9a12ace4ae847496aaf2965039bc107e016afca515b1ba5592dcf596c3313c"
+          ],
+          "category": "sql",
+          "kind": "analysis_gap",
+          "description": "값이 전달되는 경로의 일부가 미지원 현재 검사기가 처리하지 못하는 구문·노드·실행 방식이 남아 있습니다. 공식 노드 동작과 AST를 근거로 지원 프로필을 확장하고 양성·음성·미지원 회귀 사례로 검증하세요. 모든 동작의 완전 해석을 약속하지 않습니다.",
+          "severity": null,
+          "claim": null,
+          "nodeIndex": 1
+        },
+        {
+          "id": "r13",
+          "analysisKey": "eb9f96daa0fa352295567efc7429270aaaec152c3c83dec86ffff88ed6164029",
+          "fileSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+          "evidenceIds": [
+            "daf231b7fb2440920f8a53b01307b366fa292c7c09cd91151400559568a60b14"
+          ],
+          "category": "output",
+          "kind": "analysis_gap",
+          "description": "값이 전달되는 경로의 일부가 미지원 현재 검사기가 처리하지 못하는 구문·노드·실행 방식이 남아 있습니다. 공식 노드 동작과 AST를 근거로 지원 프로필을 확장하고 양성·음성·미지원 회귀 사례로 검증하세요. 모든 동작의 완전 해석을 약속하지 않습니다.",
+          "severity": null,
+          "claim": null,
+          "nodeIndex": 1
+        },
+        {
+          "id": "r14",
+          "analysisKey": "eb9f96daa0fa352295567efc7429270aaaec152c3c83dec86ffff88ed6164029",
+          "fileSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+          "evidenceIds": [
+            "07e5d78e99edc2c02d697cadfc642fbd4c12333acd456863275fe51e076f6d91"
+          ],
+          "category": "egress",
+          "kind": "analysis_gap",
+          "description": "값이 전달되는 경로의 일부가 미지원 현재 검사기가 처리하지 못하는 구문·노드·실행 방식이 남아 있습니다. 공식 노드 동작과 AST를 근거로 지원 프로필을 확장하고 양성·음성·미지원 회귀 사례로 검증하세요. 모든 동작의 완전 해석을 약속하지 않습니다.",
+          "severity": null,
+          "claim": null,
+          "nodeIndex": 1
+        },
+        {
+          "id": "r15",
+          "analysisKey": "eb9f96daa0fa352295567efc7429270aaaec152c3c83dec86ffff88ed6164029",
+          "fileSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+          "evidenceIds": [
+            "c82e0f88136ee89e8c0709a52a5ea0e3ebcc61c0a92eba8df9766668a0403f3f"
+          ],
+          "category": "ssrf",
+          "kind": "analysis_gap",
+          "description": "값이 전달되는 경로의 일부가 미지원 현재 검사기가 처리하지 못하는 구문·노드·실행 방식이 남아 있습니다. 공식 노드 동작과 AST를 근거로 지원 프로필을 확장하고 양성·음성·미지원 회귀 사례로 검증하세요. 모든 동작의 완전 해석을 약속하지 않습니다.",
+          "severity": null,
+          "claim": null,
+          "nodeIndex": 1
+        },
+        {
+          "id": "r16",
+          "analysisKey": "eb9f96daa0fa352295567efc7429270aaaec152c3c83dec86ffff88ed6164029",
+          "fileSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+          "evidenceIds": [
+            "b5d921facf71a7ca27c033d4536edde03b8d3f14ba6b0ce883b0a9940bf6c1dc"
+          ],
+          "category": "sql",
+          "kind": "analysis_gap",
+          "description": "추가 분석이 필요한 항목 현재 설명 사전에 없는 분석 한계가 보고되었습니다. 원본 결과의 근거 식별자로 확인할 수 있습니다. 원본 검사 결과의 해당 근거를 검토하세요. 미등록 사유를 무시하거나 단순 환경 안내로 바꾸지 않습니다.",
+          "severity": null,
+          "claim": null,
+          "nodeIndex": 0
+        },
+        {
+          "id": "r17",
+          "analysisKey": "eb9f96daa0fa352295567efc7429270aaaec152c3c83dec86ffff88ed6164029",
+          "fileSha256": "450658955b1f433fbf983b6144625e3d6b4ef6c67c0f9fc02017a6a17ce20ac8",
+          "evidenceIds": [
+            "cd9974074e15515fc428f9d724e908a05adde40a1b6e7fe857c6e42bb7397cbc"
+          ],
+          "category": "egress",
+          "kind": "analysis_gap",
+          "description": "추가 분석이 필요한 항목 현재 설명 사전에 없는 분석 한계가 보고되었습니다. 원본 결과의 근거 식별자로 확인할 수 있습니다. 원본 검사 결과의 해당 근거를 검토하세요. 미등록 사유를 무시하거나 단순 환경 안내로 바꾸지 않습니다.",
+          "severity": null,
+          "claim": null,
+          "nodeIndex": 2
+        }
+      ],
+      "omittedReferences": 0,
+      "instructions": "explain_observed_categories_only_no_new_findings_no_safety_verdict"
+    },
+    "status": "unavailable",
+    "code": "disabled"
+  }
+}

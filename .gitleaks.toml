@@ -302,3 +302,43 @@ regexes = [
   '''^\s*"filePairKey": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",?\s*$''',
   '''^\s*"key": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",?\s*$''',
 ]
+
+# Exact identifiers reproduced from the synthetic Lambda workflow by
+# planSubworkflows() / createContext(); see lambda-provenance.md.
+# Match the field and digest only, keeping every other value on this compact
+# single-line fixture covered. This also covers its preserved commit history.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^backend/src/test/resources/analysis/lambda-inspection\.json$''']
+regexTarget = "match"
+regexes = [
+  '''^analysisKey":"66ecf304b9324a84335b3708a30e6c3c5bedbfae1b50d45af5b2bdacef3ae128"$''',
+  '''^nodeKey":"ddc974a6e80aaee5c42bde32a0295019cedf889a877960d96cd26ce6e3160c46"$''',
+]
+
+# Frozen historical unit fixture: SHA256(root:<workflow hash>) and
+# SHA256(Input|Code), reproduced from the authored definition. No values from
+# actual user workflows or generic hash patterns are exempted.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^worker/test/fixtures/service-report-0\.10\.0\.json$''']
+regexTarget = "line"
+regexes = [
+  '''^\s*"analysisKey": "e8add51c3e6a70acec10509248ea0285821ed27dbc93fc47cc3a5785ddc1de9e",?\s*$''',
+  '''^\s*"nodeKey": "340f463033e0fd5ddeabb922df4d4f1b5747494d0f5ed9894f13b6e13ca831f5",?\s*$''',
+  '''^\s*"nodeKey": "36ecb4f8669133ce744c21982ba4abe2ecd7086e1dc2226ccd6f266f3a5005f8",?\s*$''',
+]
+
+# Original 0.11.2 synthetic inspection, generated from e777979; see
+# worker/docs/pr88-review-20261205.md. Only these exact identifier lines in
+# this exact fixture are exempted; other keys and values remain covered.
+[[rules.allowlists]]
+condition = "AND"
+paths = ['''^worker/test/fixtures/inspection-0\.11\.2\.json$''']
+regexTarget = "line"
+regexes = [
+  '''^\s*"analysisKey": "eb9f96daa0fa352295567efc7429270aaaec152c3c83dec86ffff88ed6164029",?\s*$''',
+  '''^\s*"nodeKey": "0e570ca6fabe24f94e52c1833f3ffd25567022beb826fa16891f3322051bc221",?\s*$''',
+  '''^\s*"nodeKey": "a7056a455639d1c7deec82ee787db24a0c1878e2792b4597709f0facf7cc7b35",?\s*$''',
+  '''^\s*"nodeKey": "f6f4688ff23d50c67053963c251fa0ce64a925cf283537cf066b1f362cb9b778",?\s*$''',
+]

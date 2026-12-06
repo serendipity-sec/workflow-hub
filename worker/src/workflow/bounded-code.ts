@@ -285,8 +285,7 @@ export function observeInvalidCode(
       let ast: Ast = { type: "Identifier", name: token.value };
       let cursor = index + 1;
       for (let depth = 0; depth < 32; depth++) {
-        // `?.` reads the same property as `.` when the object exists, which is
-        // the case these facts describe; `?.[` is an optional computed access.
+        // `?.` reads the same property when the object exists; `?.[` is optional computed access.
         if (
           tokens[cursor]?.type.label === "?." &&
           tokens[cursor + 1]?.type.label === "["
@@ -550,6 +549,32 @@ export function analyzeBoundedCode(
   const loopExitStack: State[][] = [];
   const diagnosticValues: AbstractValue[] = [];
   const observedValues: AbstractValue[] = [];
+  const cleanDateValueIds = new Set<string>();
+  const collectionIndexValueIds = new Set<string>();
+  const isCleanLiteralValue = (value: AbstractValue): boolean =>
+    value.status === "resolved" &&
+    value.origins.every((origin) => origin.kind === "literal") &&
+    value.sensitivityClasses.every(
+      (sensitivity) => sensitivity === "public_literal",
+    ) &&
+    value.diagnosticCodes.length === 0 &&
+    (!value.fullObject ||
+      (value.fields !== undefined &&
+        value.fieldsComplete === true &&
+        Object.values(value.fields).every(isCleanLiteralValue)));
+  const cleanClockValue = (
+    sample: unknown,
+    tag: string,
+    seed: unknown,
+  ): AbstractValue => ({
+    ...host.literal(sample),
+    constant: undefined,
+    guards: [],
+    sensitivityBasis: ["runtime_clock"],
+    valueId: createHash("sha256")
+      .update(JSON.stringify([tag, seed]))
+      .digest("hex"),
+  });
   const unknown = (
     code: string,
     values: AbstractValue[] = [],
@@ -1032,14 +1057,19 @@ export function analyzeBoundedCode(
       ast.arguments.every(
         (argument) => object(argument) && argument.type !== "SpreadElement",
       )
-    )
-      return builtinResult(
-        ast.arguments.length
-          ? ast.arguments.map((argument) =>
-              expression(argument as Ast, state, depth + 1),
-            )
-          : [host.literal(undefined)],
-      );
+    ) {
+      const args = ast.arguments.length
+        ? ast.arguments.map((argument) =>
+            expression(argument as Ast, state, depth + 1),
+          )
+        : [host.literal(undefined)];
+      if (args.every(isCleanLiteralValue)) {
+        const cleanDate = cleanClockValue(0, "code_clean_date", steps);
+        cleanDateValueIds.add(cleanDate.valueId);
+        return cleanDate;
+      }
+      return builtinResult(args);
+    }
     if (ast.type === "AwaitExpression" && object(ast.argument)) {
       const input = expression(ast.argument, state, depth + 1);
       const value = unknown("code_await_result_unverified", [input]);
@@ -1191,12 +1221,22 @@ export function analyzeBoundedCode(
         )
           return host.evaluate(ast);
       }
+      if (
+        ast.computed !== true &&
+        ast.object.type === "Identifier" &&
+        ast.object.name === "$input" &&
+        !state.env.has("$input") &&
+        keyOf(ast) === "item"
+      )
+        return madeObject({ json: host.input() });
       const receiver = expression(ast.object, state, depth + 1);
       const key = keyOf(ast);
       if (key !== undefined) return projectField(receiver, key);
       const index = object(ast.property)
         ? expression(ast.property, state, depth + 1)
         : host.literal(undefined);
+      if (collectionIndexValueIds.has(index.valueId))
+        return unknown("code_collection_index_unverified", [receiver, index]);
       if (
         index.status === "resolved" &&
         (typeof index.constant === "string" ||
@@ -1243,7 +1283,9 @@ export function analyzeBoundedCode(
               method ?? "",
             ) &&
             count === 1);
-        if (accepted)
+        if (accepted) {
+          if (owner === "Date" && method === "now" && count === 0)
+            return cleanClockValue(0, "code_clean_date_now", steps);
           return builtinResult(
             count
               ? ast.arguments.map((argument) =>
@@ -1251,6 +1293,7 @@ export function analyzeBoundedCode(
                 )
               : [host.literal(undefined)],
           );
+        }
       }
       if (
         callee.type === "MemberExpression" &&
@@ -1265,8 +1308,53 @@ export function analyzeBoundedCode(
         const args = ast.arguments.map((argument) =>
           expression(argument as Ast, state, depth + 1),
         );
-        if (method === "join" && args.length <= 1 && knownCollection(receiver))
-          return builtinResult([receiver, ...args]);
+        if (
+          method === "join" &&
+          args.length <= 1 &&
+          knownCollection(receiver)
+        ) {
+          const joined = unknown("code_bounded_flow_partial", [
+            receiver,
+            element(receiver),
+            ...args,
+          ]);
+          const codeNodeKey = host.literal("").origins[0]?.nodeKey ?? "";
+          return {
+            ...joined,
+            constant: undefined,
+            fields: undefined,
+            fieldsComplete: false,
+            fullObject: false,
+            presence: "unknown",
+            guards: [],
+            transforms: [
+              ...joined.transforms,
+              ...(joined.transforms.some(
+                (item) =>
+                  item.nodeKey === codeNodeKey && item.kind === "serialization",
+              )
+                ? []
+                : [
+                    {
+                      nodeKey: codeNodeKey,
+                      kind: "serialization" as const,
+                      inputValueIds: [
+                        receiver.valueId,
+                        ...args.map((arg) => arg.valueId),
+                      ],
+                    },
+                  ]),
+            ],
+            transferExtent: {
+              kind: "aggregate",
+              originRefs: [
+                ...new Set(joined.origins.map((origin) => origin.nodeKey)),
+              ],
+              serialized: true,
+              completeness: "partial",
+            },
+          };
+        }
         if (
           method === "slice" &&
           args.length <= 2 &&
@@ -1395,8 +1483,18 @@ export function analyzeBoundedCode(
         const receiver = expression(callee.object, state, depth + 1);
         const item = element(receiver);
         const args = [item];
-        if (Array.isArray(callback.params) && callback.params.length > 1)
-          args.push(unknown("code_collection_index_unverified"));
+        if (Array.isArray(callback.params) && callback.params.length > 1) {
+          const indexValue: AbstractValue = {
+            ...host.literal(0),
+            constant: undefined,
+            guards: [],
+            valueId: createHash("sha256")
+              .update(JSON.stringify(["code_collection_index", steps]))
+              .digest("hex"),
+          };
+          collectionIndexValueIds.add(indexValue.valueId);
+          args.push(indexValue);
+        }
         if (Array.isArray(callback.params) && callback.params.length > 2)
           args.push(receiver);
         // Named helpers retain their defining environment. Re-capturing here
@@ -1480,11 +1578,21 @@ export function analyzeBoundedCode(
       // Date/clock formatting must observe the bounded local environment too.
       // Passing the original AST to the expression-only host loses local
       // constructor and formatting arguments (including captured parameters).
+      const boundCleanDate =
+        callee.type === "MemberExpression" &&
+        callee.computed !== true &&
+        object(callee.object) &&
+        callee.object.type === "Identifier" &&
+        typeof callee.object.name === "string" &&
+        cleanDateValueIds.has(
+          state.env.get(callee.object.name)?.value.valueId ?? "",
+        );
       if (
         callee.type === "MemberExpression" &&
         object(callee.object) &&
         (callee.object.type === "NewExpression" ||
-          ["$now", "$today"].includes(String(callee.object.name)))
+          ["$now", "$today"].includes(String(callee.object.name)) ||
+          boundCleanDate)
       ) {
         const receiver = expression(callee.object, state, depth + 1);
         const args = ast.arguments
@@ -1498,7 +1606,16 @@ export function analyzeBoundedCode(
               depth + 1,
             ),
           );
-        const nativeDate =
+        const dateFormatMethods = [
+          "toDateString",
+          "toISOString",
+          "toUTCString",
+          "toJSON",
+          "toLocaleDateString",
+          "toLocaleString",
+          "toLocaleTimeString",
+        ];
+        const newDateReceiver =
           callee.object.type === "NewExpression" &&
           object(callee.object.callee) &&
           callee.object.callee.type === "Identifier" &&
@@ -1509,16 +1626,10 @@ export function analyzeBoundedCode(
           callee.object.arguments.length <= 1 &&
           callee.object.arguments.every(
             (argument) => object(argument) && argument.type !== "SpreadElement",
-          ) &&
-          [
-            "toDateString",
-            "toISOString",
-            "toUTCString",
-            "toJSON",
-            "toLocaleDateString",
-            "toLocaleString",
-            "toLocaleTimeString",
-          ].includes(method ?? "");
+          );
+        const nativeDate =
+          (newDateReceiver || cleanDateValueIds.has(receiver.valueId)) &&
+          dateFormatMethods.includes(method ?? "");
         const n8nClock =
           callee.object.type === "Identifier" &&
           ["$now", "$today"].includes(String(callee.object.name)) &&
@@ -1533,8 +1644,13 @@ export function analyzeBoundedCode(
           ast.arguments.every(
             (argument) => object(argument) && argument.type !== "SpreadElement",
           )
-        )
+        ) {
+          const receiverClean =
+            n8nClock || cleanDateValueIds.has(receiver.valueId);
+          if (receiverClean && args.every(isCleanLiteralValue))
+            return cleanClockValue("", "code_clean_date_format", steps);
           return builtinResult([receiver, ...args]);
+        }
         opaque = true;
         return unknown("code_call_effect_unresolved", [receiver, ...args]);
       }
@@ -2093,7 +2209,18 @@ export function analyzeBoundedCode(
       host.input(),
     ]);
   execute(program.body, initial);
-  const returned = choice(initial.returns);
+  const isEmptyLiteralArray = (value: AbstractValue): boolean =>
+    value.fields !== undefined &&
+    value.fieldsComplete === true &&
+    Object.keys(value.fields).length === 0 &&
+    value.origins.every((origin) => origin.kind === "literal") &&
+    value.diagnosticCodes.length === 0;
+  const nonEmptyReturns = initial.returns.filter(
+    (value) => !isEmptyLiteralArray(value),
+  );
+  const returned = choice(
+    nonEmptyReturns.length ? nonEmptyReturns : initial.returns,
+  );
   if (objectMutation) unknown("code_object_mutation_unresolved");
   if (exceptionFlow) unknown("code_try_state_unresolved");
   if (opaque || objectMutation || exceptionFlow || !initial.returns.length)

@@ -11,9 +11,9 @@ import { Tag } from '../../../shared/ui/Tag';
 import { SecurityCheckPanel } from '../../security/components/SecurityCheckPanel';
 import { deleteWorkflow, getWorkflow } from '../api/api';
 import { deletionNotice, isStaleError } from '../lib/deletion';
-import { describeWorkflowError } from '../lib/errorMessages';
+import { canRetryLoad, describeWorkflowError } from '../lib/errorMessages';
 import { FileIdentity } from '../components/FileIdentity';
-import { noticeOnPanelBusy } from '../lib/pageNotice';
+import { noticeOnPanelBusy, showAfterReload } from '../lib/pageNotice';
 import { VersionList } from '../components/VersionList';
 import { VersionRegisterPanel } from '../components/VersionRegisterPanel';
 import '../workflows.css';
@@ -27,7 +27,7 @@ export function WorkflowDetailPage() {
 
 function BackLink() {
   return (
-    <ButtonLink to="/workflows" variant="ghost" size="sm" className="back-link">
+    <ButtonLink to="/my" variant="ghost" size="sm" className="back-link">
       <Icon name="arrow-left" size={16} />내 워크플로
     </ButtonLink>
   );
@@ -60,20 +60,21 @@ function WorkflowDetail({ workflowId }: { workflowId: string }) {
   // shows the new latest version. Otherwise a comparison started in between
   // would be lost when the panel is replaced for the new latest version.
   function registered(versionLabel: string): Promise<void> {
-    setNotice(`${versionLabel}을(를) 새 버전으로 등록했습니다.`);
     setVersionsKey((key) => key + 1);
-    return refresh();
+    return showAfterReload(refresh, () =>
+      setNotice(`${versionLabel}을(를) 새 버전으로 등록했습니다.`),
+    );
   }
 
   /** A version was deleted, restored or its downloads changed; the latest may differ now. */
   function versionChanged(message: string): Promise<void> {
-    setNotice(message);
-    return refresh();
+    setNotice('');
+    return showAfterReload(refresh, () => setNotice(message));
   }
 
   /** The workflow no longer exists for normal views, so go back to the list. */
   function leave(message: string) {
-    void navigate('/workflows', { state: { notice: message } });
+    void navigate('/my', { state: { notice: message } });
   }
 
   async function removeWorkflow() {
@@ -96,7 +97,7 @@ function WorkflowDetail({ workflowId }: { workflowId: string }) {
         <BackLink />
         <ErrorState
           message={describeWorkflowError(state.error)}
-          onRetry={retry}
+          onRetry={canRetryLoad(state.error) ? retry : undefined}
         />
       </>
     );
@@ -110,6 +111,7 @@ function WorkflowDetail({ workflowId }: { workflowId: string }) {
       <PageHeader
         eyebrow="워크플로"
         title={workflow.title}
+        clampTitle
         description={`등록일 ${formatDateTime(workflow.createdAt)}`}
         actions={
           <Button
@@ -178,7 +180,7 @@ function WorkflowDetail({ workflowId }: { workflowId: string }) {
             )}
             {latest && !latest.downloadEnabled && (
               <Tag tone="outline" className="latest-tag">
-                다운로드 중지
+                다운로드 차단됨
               </Tag>
             )}
           </Card>

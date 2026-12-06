@@ -14,7 +14,7 @@ export function frozenCorpus() {
   const manifestBytes = readFileSync(resolve(fixtures, "cases.json"));
   const manifest = JSON.parse(manifestBytes);
   const { manifestSha256, files } = readJson(
-    resolve(root, "validation/case-sha256.json"),
+    resolve(fixtures, "case-sha256.json"),
   );
   assert.equal(sha256(manifestBytes), manifestSha256, "case manifest");
   const names = new Set();

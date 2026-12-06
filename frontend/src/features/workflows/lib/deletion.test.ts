@@ -23,6 +23,7 @@ function version(id: string, deleted = false): VersionMetadata {
     versionId: id,
     versionLabel: id,
     createdAt: '2026-11-22T04:15:30Z',
+    publicationStatus: 'private',
     downloadEnabled: true,
     sha256: null,
     sizeBytes: null,

@@ -1,0 +1,134 @@
+{
+  "schemaVersion": "1.0.0",
+  "status": "static_completion_with_recorded_coverage_and_performance_limits",
+  "engineVersion": "0.11.1",
+  "assessmentVersion": "1.1.0",
+  "sourceManifestSha256": "83ebc001576b0c208e9ed949e16258b4a13bdcd95d493a62209d1f9ce17af612",
+  "sourceHeadBeforeCompletion": "31382c97e9635313089d849b7c49e05759f6d4d5",
+  "assessmentImage": "sha256:66d0ce5614e64c042e5617b188b2ddd5a72b3d01a2f183b9800b5ba9fdd0211d",
+  "localLambdaImageId": "sha256:faf3141a339660513d566f53cf018782cc92a789552d789d18c8a17aaa09bfe1",
+  "externalLlmCalls": 0,
+  "workflowExecution": "not_run",
+  "awsDeployment": false,
+  "checks": {
+    "worker": {
+      "passed": 974,
+      "failures": 0,
+      "skipped": 0
+    },
+    "pythonContext": {
+      "passed": 4
+    },
+    "backendFull": {
+      "passed": 482,
+      "failures": 0,
+      "skipped": 0
+    },
+    "finalLambdaArtifactBackendTest": {
+      "passed": 1,
+      "note": "same test refreshed with final actual artifact; not an extra independent test"
+    },
+    "rootTooling": {
+      "passed": 6
+    },
+    "localRic": {
+      "invocations": 6,
+      "passed": true
+    }
+  },
+  "development": {
+    "inputs": 43,
+    "allToolsCompleted": true,
+    "allAssessmentsPartial": true,
+    "fixed29": {
+      "TP": 10,
+      "miss_with_abstention": 1,
+      "FP": 0,
+      "TN": 12,
+      "U_retained": 6
+    },
+    "separateTqMapping": {
+      "TP": 11,
+      "miss_with_abstention": 0,
+      "FP": 0,
+      "TN": 12,
+      "U_retained": 6
+    },
+    "generalAccuracyClaim": false
+  },
+  "performance": {
+    "attemptsPerVariant": 129,
+    "roundsPerVariant": 3,
+    "inputsPerRound": 43,
+    "currentCandidateParityPassed": true,
+    "currentCandidateAllToolsCompleted": true,
+    "overallParityPassed": false,
+    "baselineFailure": "A3/original25-10476 Gitleaks tool_failed; retained, not retried or excluded",
+    "wallMs": {
+      "before": {
+        "n": 129,
+        "median": 3430.261799999993,
+        "p95": 4879.933299999997,
+        "max": 7139.196400000001
+      },
+      "after": {
+        "n": 129,
+        "median": 4082.8612999999896,
+        "p95": 8660.476299999995,
+        "max": 14883.74089999999
+      }
+    },
+    "changePercent": {
+      "wallP95": 77.47120232155633,
+      "assessmentP95": 91.14255935466673,
+      "nodePeakRss": 27.89373297002724,
+      "cgroupPeak": 7.863501483679536
+    },
+    "candidateNodePeakRssKiB": 187748,
+    "candidateCgroupPeakBytes": 268001280,
+    "timeouts": 0,
+    "sameResultOptimizationDiagnosticPercent": [11.6, 15.7],
+    "latencyRegressionResolved": false,
+    "thresholds": "p95+20% / RSS+15% are investigation triggers, exceeded and investigated, not SLOs"
+  },
+  "holdout": {
+    "reserved": 12,
+    "acquired": 12,
+    "analyzedOnce": 12,
+    "failed": 0,
+    "partial": 12,
+    "gitleaksCompleted": 12,
+    "nativeModesCompleted": 24,
+    "descriptivePropositions": {
+      "TP": 2,
+      "FN": 3,
+      "FP": 0,
+      "TN": 2,
+      "U_retained": 6,
+      "unscorable": 0
+    },
+    "independentQualityEligibleWorkflows": 0,
+    "lineage": "all ambiguous despite no observed exact/normalized development matches",
+    "labelsSha256": "cd830a2772517c49208ece7c13ff07b4df156f4c76f880abdc76a7000a2291f1",
+    "releaseSha256": "65f69d590ec44fd06015bb3ed9e2b371f51607848e69c21dcc6a575ec635b3e8",
+    "sourceChangesAfterUnblinding": 0,
+    "reruns": 0,
+    "misses": [
+      "binary source to multipart transfer",
+      "unauthenticated webhook to Calendar update effect",
+      "response-driven pagination nextURL"
+    ],
+    "implementationContradictionsEstablished": false
+  },
+  "evidenceSha256": {
+    "worker-verify-final.log": "4c54a74e593e13f6cffc9a6ccfecc38cdb44b21b955cf49c5ff5c4028ed243ec",
+    "backend-verify.log": "35258e2834eafcff5dcd71081a470d9d9392a8bc6e9dadfd874d9b3f2035161a",
+    "backend-final-lambda-artifact.log": "05cb42e83b6f169d73128bf268a229b532a094a7bbd24ddf3a22cf126084659b",
+    "codex-review-final.log": "bf29f941800dc241527088761051cb092a73666afa808ec88ed3b3befc4e5588",
+    "holdout-binding-verification.json": "66fa18c2790c243d5a3f687c634789072bbdfb6302cb1dfa9bde504c512b2fd9",
+    "holdout-adjudication.json": "f970297a3682a96e39c0fb659c452256d3951ee187491683b5457d4228e07841",
+    "holdout-adjudication-root-verification.json": "8323b8f24bb16eb118b9d209cac155f50343c3a2eec7b7ec705cb5923eaf1181",
+    "PERFORMANCE-REPORT.md": "b7b69467666bf3739ce2a47086b0bbfaf52dd5c94c09b7f6950a18f3f30ee1d7",
+    "archive-runner-parity.json": "2a4e2a2ed7271f3ed4616d9ef0b74a525362e6e2e2c507c05856c37dd860a4b7"
+  }
+}

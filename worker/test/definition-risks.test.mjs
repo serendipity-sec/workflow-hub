@@ -178,12 +178,15 @@ test("unsupported and disabled file operations preserve their analysis states", 
     assert.equal(r.findings.length, 0);
   }
   const target = node("Disk", "readWriteFile", 1, {
-    fileSelector: "/never-read",
+    fileSelector: "={{ $json.body.path }}",
   });
   target.disabled = true;
-  assert.equal(
-    rule(run(target), "N8N_FILE_OPERATION_PATHS").coverage[0].status,
-    "not_applicable",
+  const disabledRule = rule(run(target), "N8N_FILE_OPERATION_PATHS");
+  assert.notEqual(disabledRule.coverage[0].status, "not_applicable");
+  assert.ok(
+    disabledRule.findings.some((finding) =>
+      finding.assumptions?.includes("node_disabled_in_file"),
+    ),
   );
 });
 test("mapped HTTP destination controls distinguish authority from a fixed-origin resource", () => {

@@ -1,0 +1,40 @@
+{
+  "schemaVersion": "1.0.0",
+  "inputKind": "authored_synthetic_arrays_only",
+  "n8nVersion": "2.48.7",
+  "imageDigest": "sha256:fabce3e9678a07d2dde83bd8f5124017f3ec457d0a3fc6b63bb4cec465d63861",
+  "sourceCommitCompared": "86dff76e10efba250a4d3e57760e4eb5d2bbea25",
+  "imageSourceCommitEquivalence": "not_established",
+  "isolation": {
+    "network": "none",
+    "readOnlyRoot": true,
+    "capabilitiesDropped": "ALL",
+    "memoryMiB": 512,
+    "pids": 64
+  },
+  "moduleSha256": {
+    "position": "96ef8ecd3aef4e8fc30369d96000fac7753df4966802fdbd717d4ae71f7e9b5c",
+    "matching": "1a96d03544e39d745fc6d4c283ccdd1c45cd6d4f16d192223522ef5c063c4002",
+    "append": "8be7ec5dbbf77a57a61a63bfa1b142b49d22f3e5a85b1bfa21284307c44bb55a",
+    "trigger": "5c7e52c7a852d65ecedc52f25e0455487d2f8506cbdbc0f81f838d5210e69dd4",
+    "inputs": "631c31b1a6e130f042411e1dfaa84cbb87874949ac7ed533e5cf214d58df3b0d"
+  },
+  "passedCount": 15,
+  "passed": [
+    "position_default_last_input",
+    "position_prefer_input_one",
+    "suffix_all_keys_including_existing_suffix",
+    "position_original_preferred_key_overrides_generated_suffix",
+    "position_shortest_without_unpaired",
+    "position_unpaired_falls_back_to_existing_input",
+    "append_retains_distinct_items",
+    "matching_duplicates_preserve_all_rows",
+    "matching_input_selection_does_not_merge_other_fields",
+    "matching_exact_no_string_number_coercion",
+    "matching_keep_everything_retains_unmatched",
+    "resource_mapper_merges_original_and_excludes_removed",
+    "trigger_schema_filters_and_defaults_null",
+    "trigger_missing_mode_uses_passthrough_fallback",
+    "trigger_passthrough_retains_all_fields"
+  ]
+}

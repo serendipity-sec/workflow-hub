@@ -1,5 +1,6 @@
 package dev.workflowhub.analysis.service;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -32,7 +33,8 @@ public final class ScanModels {
       int analysisGapCount,
       int sinkReachableGapCount,
       int environmentCheckCount,
-      boolean securityReviewRequired) {}
+      boolean securityReviewRequired,
+      @JsonInclude(JsonInclude.Include.ALWAYS) Boolean personalDataWarning) {}
 
   public record ScanError(String code, String message, boolean retryable) {}
 
@@ -55,7 +57,40 @@ public final class ScanModels {
       ScanError error,
       Instant createdAt,
       Instant startedAt,
-      Instant finishedAt) {}
+      Instant finishedAt) {
+    ScanRunView withPersonalDataWarning(boolean warning) {
+      return new ScanRunView(
+          scanRunId,
+          workflowId,
+          workflowVersionId,
+          versionLabel,
+          inputSha256,
+          versions,
+          executionStatus,
+          skipReason,
+          analysisCoverage,
+          freshness,
+          policy,
+          publicationStatus,
+          llm,
+          new ScanSummary(
+              summary.headline(),
+              summary.analysisStatus(),
+              summary.findingCount(),
+              summary.highRiskFindingCount(),
+              summary.observationCount(),
+              summary.analysisGapCount(),
+              summary.sinkReachableGapCount(),
+              summary.environmentCheckCount(),
+              summary.securityReviewRequired(),
+              warning),
+          reportAvailable,
+          error,
+          createdAt,
+          startedAt,
+          finishedAt);
+    }
+  }
 
   public record ScanPage(List<ScanRunView> items, String nextCursor) {}
 

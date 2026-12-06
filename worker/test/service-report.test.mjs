@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
+import { readFile } from "node:fs/promises";
 import { assessBytes } from "../dist/assessment/assessment-engine.js";
 import { assessmentReportSchema } from "../dist/contracts/assessment-contract.js";
+import {
+  inspectionSchema,
+  presentInspection,
+} from "../dist/service/inspection.js";
 import { presentFindings } from "../dist/assessment/assessment-summary.js";
 import {
   buildServiceReport,
@@ -51,6 +56,54 @@ const assess = (workflow, extra = {}) =>
     now: "2026-11-23T00:00:00.000Z",
     ...extra,
   });
+
+test("historical 0.10 inspection retains its frozen presentation while 0.11 groups transfers", async () => {
+  const report = await assess({
+    nodes: [
+      node("Input", "webhook", 2.1),
+      node("Code", "code", 2, {
+        mode: "runOnceForEachItem",
+        jsCode: "console.log($json.body.password); return {json:$json};",
+      }),
+    ],
+    connections: {
+      Input: { main: [[{ node: "Code", type: "main", index: 0 }]] },
+    },
+  });
+  const current = buildServiceReport(report);
+  const historical = JSON.parse(
+    await readFile(
+      new URL("./fixtures/service-report-0.10.0.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  assert.equal(assessmentReportSchema.safeParse(historical).success, true);
+  const inspection = await presentInspection(historical, { enabled: false });
+  // Actual pinned 0.10.0 engine output and its original renderer's digests.
+  assert.equal(
+    hash(JSON.stringify(inspection)),
+    "1732cc14909f76140cf076d39e5b4a7d9a9b21405dd58c5e70c90a7c88a4e803",
+  );
+  assert.equal(
+    hash(JSON.stringify(inspection.serviceReport)),
+    "ff49f1aca816cf25e28ec20aaff1b75c59ec45c23059f9c9db9640a5dd372807",
+  );
+  assert.equal(inspectionSchema.safeParse(inspection).success, true);
+  assert.equal(
+    inspection.serviceReport.observations.filter(
+      (card) => card.category === "output",
+    ).length,
+    0,
+  );
+  assert.equal(
+    current.observations.filter((card) => card.category === "output").length,
+    0,
+  );
+  assert.equal(
+    current.findings.filter((card) => card.category === "output").length,
+    1,
+  );
+});
 
 test("service report preserves partial and separates environment evidence from analysis gaps", async () => {
   const report = await assess(doc(node("Start", "manualTrigger")));
@@ -223,6 +276,27 @@ test("tool failure has a dedicated execution state even if an assessment report 
   assert.notEqual(service.decision, "allow");
 });
 
+test("R118 bounded deferred summaries remain actionable analysis gaps in the service result", async () => {
+  const original = await assess(doc(node("Start", "manualTrigger")));
+  for (const code of [
+    "code_log_deferred_candidate_limit",
+    "code_log_candidate_metadata_widened",
+  ]) {
+    const report = structuredClone(original);
+    const rule = report.files[0].extensionRules.find(
+      (item) => item.ruleId === "CONTEXT_RUNTIME_EVIDENCE",
+    );
+    rule.diagnostics[0].code = code;
+    const service = buildServiceReport(report);
+    const gap = service.analysisGaps.find((item) => item.code === code);
+    assert.ok(gap);
+    assert.ok(gap.action.includes("Code"));
+    assert.equal(service.assessmentStatus, "partial");
+    assert.equal(service.analysisStatus, "review_required");
+    assert.equal(service.executionStatus, "completed");
+  }
+});
+
 test("failed input remains failed and no findings are manufactured", async () => {
   const report = await assessBytes(Buffer.from("{"), {
     collectTools: mockTools,
@@ -273,15 +347,67 @@ test("missing child definitions are explicit gaps and analyzed child findings re
 });
 
 test("large reports disclose omitted diagnostics while retaining full totals and review-required status", async () => {
-  const report = await assess(doc(node("Start", "manualTrigger")));
+  const report = await assess(
+    doc(
+      node("Start", "manualTrigger"),
+      ...Array.from({ length: 15 }, (_, n) => node(`Pass${n}`, "noOp")),
+    ),
+  );
+  const summaryNodes = report.files[0].functionSummary.nodes;
+  const codeSets = [
+    [
+      "code_loop_summary_partial",
+      "code_closure_capture_unresolved",
+      "code_closure_mutation_unresolved",
+      "code_parameter_binding_unresolved",
+      "code_identifier_unresolved",
+      "code_expression_unresolved",
+      "code_object_key_unresolved",
+      "code_prototype_semantics_unresolved",
+      "code_assignment_target_unresolved",
+      "code_nested_alias_mutation_unresolved",
+      "code_callback_mutation_unresolved",
+      "code_call_effect_unresolved",
+      "code_expression_profile_unresolved",
+      "code_statement_profile_unresolved",
+      "code_finally_semantics_unresolved",
+      "code_function_profile_unresolved",
+    ],
+    [
+      "code_return_shape_unresolved",
+      "code_effects_partially_analyzed",
+      "code_item_mode_unresolved",
+      "code_mapping_unsupported",
+      "code_parse_unavailable",
+      "code_program_unavailable",
+      "code_source_size_limit",
+      "code_ast_profile_limit",
+      "code_transfer_budget_exceeded",
+      "code_value_shape_limit",
+      "code_statement_depth_limit",
+      "code_collection_cardinality_unverified",
+      "code_collection_shape_unverified",
+      "code_collection_index_unverified",
+      "code_spread_shape_unverified",
+      "code_array_spread_shape_unverified",
+    ],
+  ];
   for (const [index, rule] of report.files[0].extensionRules
     .slice(0, 2)
     .entries()) {
-    rule.diagnostics = Array.from({ length: 256 }, (_, i) => ({
-      id: hash(`synthetic-${index}-${i}`),
-      code: "code_loop_summary_partial",
-      location: { nodeKey: null, pointer: "" },
-    }));
+    const codes = codeSets[index];
+    rule.diagnostics = Array.from({ length: 256 }, (_, i) => {
+      const nodeIdx = Math.floor(i / 16);
+      const code = codes[i % 16];
+      return {
+        id: hash(`synthetic-${index}-${i}`),
+        code,
+        location: {
+          nodeKey: summaryNodes[nodeIdx].nodeKey,
+          pointer: `/nodes/${nodeIdx}`,
+        },
+      };
+    });
     rule.coverage = [
       {
         location: { nodeKey: null, pointer: "" },

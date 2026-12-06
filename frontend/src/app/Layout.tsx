@@ -12,14 +12,21 @@ const NAV: {
   end?: boolean;
 }[] = [
   { to: '/', label: '홈', short: 'Home', icon: 'home', end: true },
+  // No `end`: a public workflow page keeps this item marked.
   {
     to: '/workflows',
-    label: '내 워크플로',
+    label: '전체 워크플로',
     short: 'Workflows',
+    icon: 'layers',
+  },
+  {
+    to: '/my',
+    label: '내 워크플로',
+    short: 'My',
     icon: 'folder',
     end: true,
   },
-  { to: '/workflows/new', label: '등록', short: 'Upload', icon: 'plus' },
+  { to: '/my/new', label: '등록', short: 'Upload', icon: 'plus' },
 ];
 
 export function Layout() {

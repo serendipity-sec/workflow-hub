@@ -132,7 +132,7 @@ test("every base and extension finding is accounted for, with info observations 
       }),
     ),
   );
-  assert.equal(result.files[0].extensionRules.length, 19);
+  assert.equal(result.files[0].extensionRules.length, 22);
   assert.deepEqual(
     new Set(result.files[0].extensionRules.map((rule) => rule.ruleId)),
     new Set(assessmentExtensionRules),
@@ -262,6 +262,7 @@ test("an earlier report without node inventory and engine changes remain readabl
   const finding = find(before, "tls_certificate_validation_disabled");
   const historical = structuredClone(before);
   historical.engineVersion = "0.3.0";
+  historical.assessmentVersion = "1.0.0";
   for (const file of historical.files) {
     file.extensionRules = file.extensionRules.filter((rule) =>
       legacyAssessmentExtensionRules.includes(rule.ruleId),
@@ -476,23 +477,34 @@ test("changed child bytes, missing child definitions and disabled callers are ne
   assert.ok(
     recheck(modified, finding, pair).codes.includes("child_definition_changed"),
   );
-  for (const caller of [
-    node("Call", "executeWorkflow", 1.4, {
-      source: "database",
-      workflowId: "unavailable",
-    }),
-    { ...inlineParent(child), disabled: true },
-  ]) {
-    const result = compared(before, await report(document(caller)));
+  {
+    const result = compared(
+      before,
+      await report(
+        document(
+          node("Call", "executeWorkflow", 1.4, {
+            source: "database",
+            workflowId: "unavailable",
+          }),
+        ),
+      ),
+    );
     const missing = result.files.find(
       (item) => item.correspondence === "before_only",
     );
     assert.equal(recheck(result, finding, missing).status, "inconclusive");
-    assert.ok(
-      missing.codes.includes(
-        caller.disabled ? "child_disabled" : "child_definition_missing",
-      ),
+    assert.ok(missing.codes.includes("child_definition_missing"));
+  }
+  {
+    const result = compared(
+      before,
+      await report(document({ ...inlineParent(child), disabled: true })),
     );
+    const matched = result.files.find(
+      (item) => item.correspondence === "same_child_hash",
+    );
+    assert.ok(matched);
+    assert.equal(recheck(result, finding, matched).status, "persisting");
   }
 });
 

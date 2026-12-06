@@ -373,10 +373,18 @@ test("bad typed ports, disabled embedding and future store versions remain gaps"
   assert.ok(codes(bad).includes("ai_document_to_embedding_secret_candidate"));
   const disabled = embedding();
   disabled.disabled = true;
+  const disabledResult = run(
+    [source(), map(), store(), loader(), disabled],
+    vectorEdges(),
+  );
+  assert.equal(
+    diagnostics(disabledResult).includes(
+      "ai_required_embedding_connection_missing",
+    ),
+    false,
+  );
   assert.ok(
-    diagnostics(
-      run([source(), map(), store(), loader(), disabled], vectorEdges()),
-    ).includes("ai_required_embedding_connection_missing"),
+    codes(disabledResult).includes("ai_document_to_embedding_secret_candidate"),
   );
   const futureStore = store();
   futureStore.typeVersion = 99;

@@ -6,6 +6,8 @@ import type {
   Comparison,
   DeletionResult,
   DownloadAvailability,
+  PublicationResult,
+  PublishInput,
   RestoreResult,
   UpdateType,
   UploadResult,
@@ -56,7 +58,7 @@ export async function listVersions(
   return readData(response);
 }
 
-/** Allows or stops downloads of one version. The file itself is kept. */
+/** Allows or blocks downloads of one version. The file itself is kept. */
 export async function setDownloadAvailability(
   workflowId: string,
   versionId: string,
@@ -194,6 +196,39 @@ export async function registerVersion(input: {
         updateType: input.updateType,
       }),
     },
+  );
+  return readData(response);
+}
+
+/**
+ * Publishes one version. The server checks the owner's confirmations, the
+ * metadata and the latest scan, and refuses with a code when it cannot publish.
+ * Publishing an already published version keeps the existing publication.
+ */
+export async function publishVersion(
+  workflowId: string,
+  versionId: string,
+  input: PublishInput,
+): Promise<PublicationResult> {
+  const response = await authenticatedFetch(
+    `${versionPath(workflowId, versionId)}/publish`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    },
+  );
+  return readData(response);
+}
+
+/** Withdraws the publication of one version; the file and its history stay. */
+export async function withdrawVersion(
+  workflowId: string,
+  versionId: string,
+): Promise<PublicationResult> {
+  const response = await authenticatedFetch(
+    `${versionPath(workflowId, versionId)}/withdraw`,
+    { method: 'POST' },
   );
   return readData(response);
 }

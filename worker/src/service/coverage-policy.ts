@@ -14,18 +14,34 @@ export type Cause = {
   nextStep: string;
 };
 const causes = new Map<string, Cause>();
-function register(codes: string, cause: Cause): void {
+const extendedCauses = new Map<string, Cause>();
+function registerInto(
+  target: Map<string, Cause>,
+  codes: string,
+  cause: Cause,
+): void {
   for (const code of codes.trim().split(/\s+/)) {
-    if (causes.has(code)) throw new Error(`Duplicate coverage cause: ${code}`);
-    causes.set(code, cause);
+    if (causes.has(code) || extendedCauses.has(code))
+      throw new Error(`Duplicate coverage cause: ${code}`);
+    target.set(code, cause);
   }
+}
+function register(codes: string, cause: Cause): void {
+  registerInto(causes, codes, cause);
+}
+function registerExtended(codes: string, cause: Cause): void {
+  registerInto(extendedCauses, codes, cause);
 }
 register(
   `runtime_evidence_missing database_runtime_schema_and_permissions_unverified
    filesystem_permissions_and_path_scope_unverified remote_host_permissions_and_directory_unverified
    ai_runtime_invocation_and_permissions_unverified model_tool_query_and_execution_unverified
    ai_tool_approval_and_access_unverified ai_approval_evidence_missing
-   ai_code_tool_sandbox_and_effects_unverified authentication_credential_reference_missing`,
+   ai_code_tool_sandbox_and_effects_unverified authentication_credential_reference_missing
+   approval_subject_and_runtime_enforcement_unverified tool_effect_actual_permissions_unverified
+   idempotency_server_enforcement_unverified memory_subject_boundary_unverified
+   idempotency_scope_or_server_contract_unverified tool_approval_policy_or_path_unverified
+   retry_approval_scope_unresolved error_catch_and_storage_scope_unverified execution_cycle_limit_unverified`,
   {
     kind: "environment_evidence",
     scopeOnly: false,
@@ -144,7 +160,8 @@ register(
    json_parse_shape_unverified code_collection_shape_unverified code_collection_cardinality_unverified
    collection_cardinality_unverified string_split_cardinality_unverified code_collection_index_unverified
    code_branch_field_optional code_spread_shape_unverified code_array_spread_shape_unverified
-   merge_item_alignment_unverified record_match_selection_unverified ai_prompt_value_unresolved
+   merge_item_alignment_unverified item_order_unverified record_match_selection_unverified ai_prompt_value_unresolved
+   subworkflow_binding_value_changed set_literal_key_resolution_unverified set_binary_json_assignment_unverified set_nested_overwrite_unresolved
    sql_parameter_mapping_data_dependent direct_reference_unconnected code_language_unresolved code_identifier_unresolved
    code_await_result_unverified code_flatmap_shape_unverified code_collection_empty_or_unavailable code_builtin_result_unverified
    ai_tool_example_derived_schema_content_unverified error_payload_provenance_unresolved
@@ -160,6 +177,154 @@ register(
       "앞선 변환의 미지원과 실제 입력 구조 부족이 모두 가능한 미확정 값입니다. 이 진단 코드만으로 원인을 단정할 수 없습니다.",
     nextStep:
       "같은 노드와 상위 경로의 근거를 함께 확인하세요. 먼저 변환 해석을 보완하고 남는 실제 구조·데이터 분류만 확인하세요.",
+  },
+);
+registerExtended(
+  `ai_sql_tool_permissions_and_query_effect_unverified ai_retrieval_tool_query_and_context_unverified
+   ai_builtin_tool_permissions_and_results_unverified ai_runtime_approval_enforcement_unverified
+   ai_runtime_context_content_unverified approval_requirement_declared_absent
+   runtime_approval_enforcement_unverified upstream_authentication_not_independently_verified
+   package_advisory_status_unknown synthetic_receipt_not_independently_reexecuted
+   database_deletion_scope_unverified database_filter_and_result_scope_unverified
+   database_match_columns_and_effect_unverified policy_not_provided policy_rule_missing
+   ephemeral_recipient_authorization_unverified redirect_target_authorization_unverified
+   jwt_signing_credentials_unverified document_write_controls_unverified
+   last_response_order_unverified runtime_transferred_data_sensitivity_unverified`,
+  {
+    kind: "environment_evidence",
+    scopeOnly: false,
+    explanation:
+      "실제 권한·승인·보존·자격 증명 정책이나 실행 대상의 런타임 상태는 정적 JSON만으로 검증할 수 없습니다.",
+    nextStep:
+      "운영 환경에서 권한·승인 절차·정책 허용 범위와 실제 대상을 확인하세요.",
+  },
+);
+registerExtended(
+  `binary_response_content_unavailable command_content_missing http_destination_unavailable
+   javascript_source_missing javascript_source_unavailable query_unavailable
+   request_body_field_unavailable request_url_unavailable set_raw_json_unavailable
+   branch_output_unavailable native_python_source_missing`,
+  {
+    kind: "definition_input",
+    scopeOnly: false,
+    explanation:
+      "설정값·코드·하위 워크플로·바이너리 등 검사에 필요한 입력 정의가 비어 있거나 제공되지 않았습니다.",
+    nextStep:
+      "누락된 노드 입력, 코드, URL 또는 하위 워크플로 정의를 보완한 뒤 다시 검사하세요.",
+  },
+);
+registerExtended(
+  `aggregate_array_property_unresolved aggregate_dotted_key_resolution_unverified
+   aggregate_duplicate_field_unresolved aggregate_excluded_unknown_fields
+   aggregate_fields_unresolved aggregate_flatten_shape_unverified
+   aggregate_mode_unresolved aggregate_null_filter_alignment_unverified
+   aggregate_options_unresolved branch_guard_semantics_unresolved
+   switch_expression_mode_unresolved switch_rules_unavailable
+   merge_branch_mode_unsupported merge_input_selection_unresolved
+   merge_match_cardinality_unresolved merge_matching_semantics_unresolved
+   merge_mode_unsupported merge_output_unresolved merge_suffix_fields_unresolved
+   set_assignment_type_unresolved set_assignments_unresolved set_dynamic_field_unresolved
+   set_exclusion_whole_object_partial set_include_fields_unresolved set_include_unresolved
+   set_mode_unsupported set_options_unresolved json_parse_content_unresolved
+   origin_projection_unresolved transformed_field_projection_unresolved
+   unsafe_field_reference item_lineage_unresolved trigger_input_connection_unresolved
+   webhook_output_unresolved webhook_raw_body_shape_unresolved
+   subworkflow_argument_and_return_flow_unresolved subworkflow_argument_context_unresolved
+   workflow_tool_child_output_unresolved workflow_tool_model_argument_unverified
+   workflow_tool_response_possible_influence sql_dynamic_expression_unresolved
+   sql_identifier_value_binding_not_equivalent sql_lexical_boundary_unresolved
+   sql_native_parameter_mapping_unverified sql_parameter_expression_unresolved
+   sql_quoted_parameter_mapping_unverified sql_string_escape_context_unverified
+   query_language_parameter_name_unresolved http_destination_format_unresolved
+   request_url_invalid request_body_method_unresolved request_body_mode_unresolved
+   request_body_shape_unresolved request_body_toggle_unresolved response_mode_unresolved
+   response_projection_unresolved response_headers_shape_unresolved
+   last_response_source_unresolved tool_argument_provenance_unresolved
+   upstream_authentication_node_binding_unresolved credential_node_binding_unresolved
+   package_node_binding_unresolved dynamic_certificate_validation_option`,
+  {
+    kind: "mixed_provenance",
+    scopeOnly: false,
+    explanation:
+      "분기·집계·병합·매핑·SQL 바인딩·표현식의 입력 출처나 형태를 정적으로 완전히 좁히지 못했습니다.",
+    nextStep:
+      "노드의 입력 데이터 구조와 필드 매핑, 동적 표현식 사용 부위를 직접 확인하세요.",
+  },
+);
+registerExtended(
+  `code_log_abrupt_completion_limit code_log_alias_set_limit code_log_array_element_limit
+   code_log_array_length_unresolved code_log_array_rest_extent_unresolved
+   code_log_call_argument_limit code_log_deferred_candidate_summary
+   code_log_delete_target_unresolved code_log_dynamic_accessor_unresolved
+   code_log_dynamic_literal_key_unresolved code_log_dynamic_property_unresolved
+   code_log_exception_state_limit code_log_generator_body_deferred
+   code_log_generator_resumption_unresolved code_log_heap_candidate_limit
+   code_log_heap_candidate_summary code_log_heap_cycle code_log_heap_depth_limit
+   code_log_heap_refresh_limit code_log_iterator_effect_unresolved
+   code_log_object_copy_unresolved code_log_object_rest_key_unresolved
+   code_log_prototype_effect_unresolved code_log_proxy_effect_unresolved
+   code_log_return_completion_limit code_log_serialization_accessor_effect
+   code_log_serialization_custom_unresolved code_log_serialization_cycle
+   code_log_serialization_limit code_log_serialization_replacer_unresolved
+   code_log_spread_arity_unresolved code_log_spread_property_limit`,
+  {
+    kind: "analyzer_extension",
+    scopeOnly: false,
+    explanation:
+      "Code 노드의 로그·객체·제어 흐름을 안전한 분석 예산 안에서 보수적으로 요약했거나 동적 구문을 만났습니다.",
+    nextStep:
+      "Code 노드의 동적 속성 접근·반복·직렬화 로직과 실제 출력·로그 대상을 직접 확인하세요.",
+  },
+);
+registerExtended(
+  `code_closure_mutation_unresolved code_expression_unresolved code_finally_semantics_unresolved
+   code_function_self_binding_unresolved code_mapping_unsupported
+   code_nested_alias_mutation_unresolved code_object_key_unresolved
+   code_parameter_binding_unresolved code_prototype_semantics_unresolved
+   code_source_binding_unresolved code_statement_depth_limit expression_ast_limit
+   expression_size_limit flow_field_limit finding_limit candidate_limit
+   parameter_value_analysis_limit response_headers_limit model_json_data_limit
+   subworkflow_argument_summary_limit subworkflow_binding_limit workflow_tool_influence_limit
+   context_rule_result_limit ai_context_depth_limit ai_evidence_location_limit
+   ai_parameter_inspection_limit ai_context_cycle_unresolved ai_disabled_context_not_invoked
+   ai_example_derived_schema_content_unverified ai_fallback_selector_unresolved
+   ai_from_ai_declaration_unresolved ai_output_parser_retry_selector_unresolved
+   ai_output_parser_selector_unresolved ai_parser_schema_selector_unresolved
+   ai_tool_schema_enablement_unresolved ai_tool_subworkflow_content_and_access_unverified
+   ai_tool_workflow_source_unresolved ai_tool_workflow_target_unresolved
+   approval_agent_version_unresolved approval_barrier_profile_unresolved
+   approval_message_argument_visibility_unresolved custom_error_output_completion_unresolved
+   declared_required_capability_unconfirmed effect_argument_activation_unresolved
+   effect_node_version_unresolved effect_operation_unresolved effect_query_operation_unresolved
+   effect_service_operation_unresolved model_code_argument_effects_partial
+   provider_error_payload_shape_unresolved retry_effect_operation_unresolved
+   retry_settings_unresolved sheets_append_output_mode_unverified source_annotation_conflict
+   source_annotation_limit tool_call_context_unresolved command_profile_unsupported
+   database_mapping_unresolved database_operation_profile_unsupported file_operation_unsupported
+   file_operation_version_unsupported http_destination_profile_unsupported
+   inline_subworkflow_not_analyzed input_port_unsupported javascript_parse_unavailable
+   javascript_shell_option_unresolved node_missing subworkflow_cycle_unresolved
+   subworkflow_definition_unresolved subworkflow_item_mode_unresolved subworkflow_return_unresolved
+   subworkflow_terminal_semantics_unresolved subworkflow_trigger_contract_unresolved
+   subworkflow_trigger_schema_unresolved subworkflow_type_conversion_unresolved
+   workflow_tool_result_representation_unresolved workflow_tool_schema_enablement_unresolved
+   model_json_data_parse_unverified model_json_data_structure_unverified
+   runtime_package_version_conflict runtime_version_invalid synthetic_receipt_input_mismatch
+   unsupported_authentication_mode unsupported_code_profile unsupported_database_operation
+   unsupported_message_format unsupported_request_scheme unsupported_response_body_shape
+   unsupported_response_mode unsupported_ssh_operation unsupported_ssh_resource
+   unsupported_transport_options unsupported_transport_url native_cancelled native_failed
+   native_invalid_input native_invalid_report native_model_or_dependency_unavailable
+   native_tool_unavailable nlp_field_analysis_failed nlp_field_role_unresolved
+   python_analysis_failed python_dynamic_import_unresolved python_wildcard_import_unresolved
+   tool_invalid_report tool_unavailable disabled_node_not_executed`,
+  {
+    kind: "analyzer_extension",
+    scopeOnly: false,
+    explanation:
+      "현재 정적 규칙·도구·해석 프로파일이나 분석 예산의 한계로 일부 의미 또는 실행 결과를 완전히 판정하지 못했습니다.",
+    nextStep:
+      "표시된 노드의 설정·스크립트·외부 도구 상태를 직접 검토하고, 미확인 노드를 안전하다고 가정하지 마세요.",
   },
 );
 register(
@@ -187,7 +352,9 @@ register(
    ai_vector_query_connection_unresolved ai_vector_update_profile_unreviewed ai_vector_reranker_unreviewed
    ai_lookup_tool_request_content_unverified binary_pinned_output_unverified
    binary_connection_unresolved ai_chat_message_type_unresolved binary_expression_effects_unresolved
-   code_loop_carried_state_unverified tool_cross_field_match`,
+   code_loop_carried_state_unverified tool_cross_field_match
+   code_logging_scope_unresolved code_log_loop_summary code_log_alias_mutation_unresolved
+   code_log_call_unresolved code_log_scope_limit code_log_async_resumption_unresolved`,
   {
     kind: "analyzer_extension",
     scopeOnly: false,
@@ -198,12 +365,14 @@ register(
   },
 );
 register(
-  `flow_budget_exceeded constant_inference_size_limit native_input_scope_limit
+  `flow_budget_exceeded sql_template_limit expression_template_limit constant_inference_size_limit native_input_scope_limit
+   parameter_expression_limit
    code_ast_profile_limit code_source_observation_limit code_source_size_limit code_token_observation_incomplete
    code_transfer_budget_exceeded code_value_shape_limit database_mapping_limit definition_diagnostic_limit
    definition_finding_limit definition_origin_limit native_field_size_limit native_total_text_limit native_finding_limit
    python_ast_limit python_alias_analysis_limit error_payload_analysis_limit
-   binary_provenance_limit ai_document_analysis_limit javascript_ast_limit log_argument_limit flow_alternative_limit`,
+   binary_provenance_limit ai_document_analysis_limit javascript_ast_limit log_argument_limit flow_alternative_limit
+   code_log_ast_limit code_log_transfer_limit code_log_source_limit code_log_value_shape_limit`,
   {
     kind: "analyzer_extension",
     scopeOnly: false,
@@ -224,6 +393,47 @@ register(
       "원문을 로컬에서 공식 구문·파서와 대조해 입력 수정 또는 파서 지원 확장을 결정하세요.",
   },
 );
+register(
+  `code_log_deferred_candidate_limit code_log_candidate_metadata_widened`,
+  {
+    kind: "analyzer_extension",
+    scopeOnly: false,
+    explanation:
+      "복잡한 Code 값의 참조를 한도 안에서 요약했습니다. 알려진 출처 후보는 보존하지만 모든 값과 실행 경로를 확인한 결과는 아닙니다.",
+    nextStep:
+      "해당 Code의 입력·로그·오류 경로와 보존된 출처를 함께 확인하세요. 후보가 없거나 공개 값이 포함돼 있다는 이유로 안전하다고 판단하지 않습니다.",
+  },
+);
+register(
+  `query_language_query_activation_unresolved query_language_endpoint_unresolved query_language_provenance_unresolved`,
+  {
+    kind: "mixed_provenance",
+    scopeOnly: false,
+    explanation:
+      "쿼리 전송 여부·목적지·입력 출처를 정적으로 확정하지 못했습니다.",
+    nextStep:
+      "해당 HTTP 노드의 전송 설정과 상위 입력을 확인하세요. 저장된 비활성 필드나 URL encoding을 전송·방어 증거로 취급하지 않습니다.",
+  },
+);
+register(
+  `query_language_json_mapping_unresolved query_language_node_version_unresolved query_language_context_unresolved query_language_field_limit`,
+  {
+    kind: "analyzer_extension",
+    scopeOnly: false,
+    explanation:
+      "Google 쿼리의 JSON 매핑·구문·버전 또는 필드 개수가 현재 지원 범위 밖입니다.",
+    nextStep:
+      "표시된 필드와 실제 전송 방식을 확인하고 필요한 부분을 별도로 검토하세요. DB SQL 검사나 쿼리 후보 부재로 안전을 판단하지 않습니다.",
+  },
+);
+register(`nlp_literal_mapping_partial`, {
+  kind: "analyzer_extension",
+  scopeOnly: false,
+  explanation:
+    "문자열 일부가 분석 한도로 생략됐거나 후보 위치를 필드 단위로만 연결했습니다.",
+  nextStep:
+    "원문 필드와 보존된 후보 위치를 함께 확인하세요. 부분 매핑이나 생략을 개인정보 부재로 해석하지 않습니다.",
+});
 register(`nlp_language_outside_profile`, {
   kind: "scope_boundary",
   scopeOnly: false,
@@ -243,6 +453,14 @@ register(
       "먼저 목적지·데이터 출처 해석을 확인하고 실제로 부족한 수신·공유 정책 근거를 운영자에게 확인하세요.",
   },
 );
+registerExtended("definition_evidence_limit", {
+  kind: "analyzer_extension",
+  scopeOnly: false,
+  explanation:
+    "검사 결과의 크기 한도 때문에 일부 경로 근거 위치의 표시를 생략했습니다. 탐지 결과와 비활성 노드 가정은 유지합니다.",
+  nextStep:
+    "표시된 탐지 위치와 원본 워크플로의 경로를 함께 검토하세요. 근거 표시의 생략을 경로 부재로 해석하지 않습니다.",
+});
 const unknownCause: Cause = {
   kind: "unclassified",
   scopeOnly: false,
@@ -250,6 +468,11 @@ const unknownCause: Cause = {
   nextStep:
     "원래 진단을 검토해 분류 규칙과 검증 사례를 추가하세요. 환경 탓이나 정상 상태로 자동 분류하지 않습니다.",
 };
-export const classifyCoverageCause = (code: string): Cause => ({
-  ...(causes.get(code) ?? unknownCause),
+export const classifyCoverageCause = (
+  code: string,
+  options?: { extended?: boolean },
+): Cause => ({
+  ...(causes.get(code) ??
+    (options?.extended !== false ? extendedCauses.get(code) : undefined) ??
+    unknownCause),
 });
