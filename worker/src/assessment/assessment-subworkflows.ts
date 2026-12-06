@@ -472,6 +472,284 @@ export function buildSubworkflowFlows(
     }
     return { input, exactExplicitFields };
   };
+  const normalizeTriggerInput = (
+    child: AssessmentInput,
+    input: AbstractValue,
+    node: NormalizedNode,
+    flow: ValueFlow,
+    original: AbstractValue,
+    link: SubworkflowLink,
+    removedFields: Set<string>,
+    preTriggerPartialCodes: string[],
+    exactExplicitFields: boolean,
+  ): AbstractValue => {
+    const triggers = child.context.nodes.filter(
+      (candidate) => candidate.type === "n8n-nodes-base.executeWorkflowTrigger",
+    );
+    if (
+      triggers.length !== 1 ||
+      ![1, 1.1, 1.2, 1.3].includes(triggers[0]!.typeVersion)
+    ) {
+      gap(link, "subworkflow_trigger_contract_unresolved");
+      input = partialValue(input, "subworkflow_trigger_contract_unresolved");
+    } else {
+      const trigger = triggers[0]!;
+      const inputSource = trigger.parameters.inputSource ?? "passthrough";
+      if (inputSource === "workflowInputs") {
+        const schema =
+          isObject(trigger.parameters.workflowInputs) &&
+          Array.isArray(trigger.parameters.workflowInputs.values)
+            ? trigger.parameters.workflowInputs.values
+            : [];
+        const beforeTrigger = input;
+        const fields: Record<string, AbstractValue> = {};
+        const requested = (entry: unknown): AbstractValue => {
+          if (
+            !isObject(entry) ||
+            typeof entry.name !== "string" ||
+            !safeName(entry.name)
+          ) {
+            gap(link, "subworkflow_trigger_schema_unresolved");
+            return incompleteArgumentValue(
+              beforeTrigger,
+              "subworkflow_trigger_schema_unresolved",
+            );
+          }
+          const name = fieldPointer(entry.name);
+          const bound = beforeTrigger.fields?.[name];
+          const value = removedFields.has(name)
+            ? flow.resolve(node.key, null)
+            : bound
+              ? applyValueUncertainty(bound, preTriggerPartialCodes)
+              : beforeTrigger.fieldsComplete
+                ? flow.resolve(node.key, null)
+                : (() => {
+                    const inherited = applyValueUncertainty(
+                      flow.selectValue(node.key, original, [entry.name]),
+                      preTriggerPartialCodes,
+                    );
+                    return exactExplicitFields
+                      ? inherited
+                      : incompleteArgumentValue(
+                          unionValues([inherited, beforeTrigger], node.key),
+                          "subworkflow_missing_argument_unresolved",
+                        );
+                  })();
+          return { ...value, guards: [] };
+        };
+        const overflow: AbstractValue[] = [];
+        for (const [index, entry] of schema.entries()) {
+          const value = requested(entry);
+          if (
+            index < 128 &&
+            isObject(entry) &&
+            typeof entry.name === "string" &&
+            safeName(entry.name)
+          )
+            fields[fieldPointer(entry.name)] = value;
+          else overflow.push(value);
+        }
+        let remainder: AbstractValue | undefined;
+        if (overflow.length) {
+          gap(link, "subworkflow_binding_limit");
+          remainder = boundedArgumentSummary(
+            trigger.key,
+            overflow,
+            (value) => value,
+            "subworkflow_binding_limit",
+          );
+          if (
+            remainder.diagnosticCodes.includes(
+              "subworkflow_argument_summary_limit",
+            )
+          )
+            gap(link, "subworkflow_argument_summary_limit");
+        }
+        input = mappedValue(fields, trigger.key, remainder);
+        if (overflow.length)
+          input = {
+            ...partialValue(input, "subworkflow_binding_limit"),
+            fieldsComplete: false,
+          };
+      } else if (inputSource !== "passthrough") {
+        gap(link, "subworkflow_trigger_schema_unresolved");
+        input = partialValue(input, "subworkflow_trigger_schema_unresolved");
+      }
+    }
+    return input;
+  };
+  const mapCallArguments = (
+    parent: AssessmentInput,
+    node: NormalizedNode,
+    flow: ValueFlow,
+    link: SubworkflowLink,
+  ) => {
+    const toolCall = isWorkflowTool(node);
+    const mapperSchema = isObject(node.parameters.workflowInputs)
+      ? node.parameters.workflowInputs.schema
+      : undefined;
+    const toolSchemaActive =
+      Array.isArray(mapperSchema) && mapperSchema.length > 0;
+    const modelQuery = modelGeneratedValue(
+      node.key,
+      "/query",
+      parent.analysisKey,
+    );
+    const original = toolCall
+      ? toolSchemaActive
+        ? mappedValue({ "/query": modelQuery }, node.key)
+        : { ...modelQuery, fullObject: true, fieldsComplete: false }
+      : flow.resolveExpression(node.key, "$json");
+    const mode = toolCall ? "tool_query" : (node.parameters.mode ?? "once");
+    let input = original;
+    const removedFields = new Set<string>();
+    let exactExplicitFields = true;
+    const preTriggerPartialCodes: string[] = [];
+    if (toolCall) {
+      gap(link, "workflow_tool_conditional_callsite_not_invocation");
+      const direct = parent.context.unsupportedEdges.filter(
+        (edge) => edge.from === node.key && edge.channel === "ai_tool",
+      );
+      const consumers = new Set(
+        direct.flatMap((edge) => {
+          const next = parent.context.nodeByKey.get(edge.to);
+          if (next?.type === "@n8n/n8n-nodes-langchain.chatHitlTool")
+            return parent.context.unsupportedEdges
+              .filter(
+                (child) =>
+                  child.from === next.key && child.channel === "ai_tool",
+              )
+              .map((child) => child.to);
+          return [edge.to];
+        }),
+      );
+      if (
+        [...consumers].some((key) => {
+          const consumer = parent.context.nodeByKey.get(key);
+          return (
+            !consumer ||
+            consumer.disabled ||
+            consumer.type !== "@n8n/n8n-nodes-langchain.agent" ||
+            consumer.typeVersion !== 2.2
+          );
+        })
+      )
+        gap(link, "workflow_tool_agent_contract_unreviewed");
+      if (
+        direct.some((edge) => {
+          const barrier = parent.context.nodeByKey.get(edge.to);
+          return (
+            barrier?.type === "@n8n/n8n-nodes-langchain.chatHitlTool" &&
+            (barrier.disabled || barrier.typeVersion !== 1.3)
+          );
+        })
+      )
+        gap(link, "workflow_tool_typed_route_unreviewed");
+      if (consumers.size !== 1)
+        gap(
+          link,
+          consumers.size
+            ? "workflow_tool_shared_agent_context_unresolved"
+            : "workflow_tool_consumer_missing",
+        );
+      if (
+        mapperSchema !== undefined &&
+        mapperSchema !== null &&
+        !Array.isArray(mapperSchema)
+      ) {
+        gap(link, "workflow_tool_schema_enablement_unresolved");
+        preTriggerPartialCodes.push(
+          "workflow_tool_schema_enablement_unresolved",
+        );
+        input = partialValue(
+          input,
+          "workflow_tool_schema_enablement_unresolved",
+        );
+      }
+    }
+    // Pinned ToolWorkflow uses workflowInputs.value only when its schema is nonempty.
+    const mapper =
+      toolCall && !toolSchemaActive
+        ? undefined
+        : node.parameters.workflowInputs;
+    const resolveArgument = (raw: unknown, name: string): AbstractValue => {
+      const value = flow.resolve(node.key, raw);
+      if (toolCall && typeof raw === "string" && containsFromAi(raw)) {
+        gap(link, "workflow_tool_model_argument_unverified");
+        return partialValue(
+          unionValues(
+            [
+              value,
+              modelGeneratedValue(
+                node.key,
+                "/parameters/workflowInputs/value" + fieldPointer(name),
+                parent.analysisKey,
+              ),
+            ],
+            node.key,
+          ),
+          "workflow_tool_model_argument_unverified",
+        );
+      }
+      return value;
+    };
+    const mapped = mapExplicitInput(
+      node,
+      original,
+      mapper,
+      resolveArgument,
+      link,
+      input,
+      removedFields,
+      preTriggerPartialCodes,
+    );
+    input = mapped.input;
+    exactExplicitFields &&= mapped.exactExplicitFields;
+    if (
+      toolCall &&
+      isObject(node.parameters.fields) &&
+      Array.isArray(node.parameters.fields.values) &&
+      node.parameters.fields.values.length
+    ) {
+      exactExplicitFields = false;
+      const rawValues = node.parameters.fields.values.flatMap((entry) =>
+        isObject(entry)
+          ? Object.entries(entry)
+              .filter(([key]) => key !== "name" && key !== "type")
+              .map(([, raw]) => raw)
+          : [],
+      );
+      const possible = boundedArgumentSummary(
+        node.key,
+        rawValues,
+        (value) => resolveArgument(value, "legacy"),
+        "workflow_tool_legacy_fields_mapping_unresolved",
+      );
+      gap(link, "workflow_tool_legacy_fields_mapping_unresolved");
+      input = incompleteArgumentValue(
+        unionValues([input, possible], node.key),
+        "workflow_tool_legacy_fields_mapping_unresolved",
+      );
+      if (
+        possible.diagnosticCodes.includes("subworkflow_argument_summary_limit")
+      )
+        gap(link, "subworkflow_argument_summary_limit");
+      if (node.parameters.fields.values.length > 128)
+        gap(link, "subworkflow_binding_limit");
+    }
+    if (!toolCall && mode !== "once" && mode !== "each") {
+      gap(link, "subworkflow_item_mode_unresolved");
+      preTriggerPartialCodes.push("subworkflow_item_mode_unresolved");
+      input = partialValue(input, "subworkflow_item_mode_unresolved");
+    }
+    return {
+      input,
+      original,
+      removedFields,
+      preTriggerPartialCodes,
+      exactExplicitFields,
+    };
+  };
   const prepare = (
     parent: AssessmentInput,
     node: NormalizedNode,
@@ -497,21 +775,6 @@ export function buildSubworkflowFlows(
       mappingFlows.set(child.analysisKey, scope);
       const flow = getFlow(parent, scope);
       const toolCall = isWorkflowTool(node);
-      const mapperSchema = isObject(node.parameters.workflowInputs)
-        ? node.parameters.workflowInputs.schema
-        : undefined;
-      const toolSchemaActive =
-        Array.isArray(mapperSchema) && mapperSchema.length > 0;
-      const modelQuery = modelGeneratedValue(
-        node.key,
-        "/query",
-        parent.analysisKey,
-      );
-      const original = toolCall
-        ? toolSchemaActive
-          ? mappedValue({ "/query": modelQuery }, node.key)
-          : { ...modelQuery, fullObject: true, fieldsComplete: false }
-        : flow.resolveExpression(node.key, "$json");
       const mode = toolCall ? "tool_query" : (node.parameters.mode ?? "once");
       const wait = toolCall
         ? true
@@ -539,246 +802,28 @@ export function buildSubworkflowFlows(
       link.codes = link.codes.filter(
         (code) => code !== "subworkflow_argument_and_return_flow_unresolved",
       );
-      let input = original;
-      const removedFields = new Set<string>();
-      let exactExplicitFields = true;
-      const preTriggerPartialCodes: string[] = [];
-      if (toolCall) {
-        gap(link, "workflow_tool_conditional_callsite_not_invocation");
-        const direct = parent.context.unsupportedEdges.filter(
-          (edge) => edge.from === node.key && edge.channel === "ai_tool",
-        );
-        const consumers = new Set(
-          direct.flatMap((edge) => {
-            const next = parent.context.nodeByKey.get(edge.to);
-            if (next?.type === "@n8n/n8n-nodes-langchain.chatHitlTool")
-              return parent.context.unsupportedEdges
-                .filter(
-                  (child) =>
-                    child.from === next.key && child.channel === "ai_tool",
-                )
-                .map((child) => child.to);
-            return [edge.to];
-          }),
-        );
-        if (
-          [...consumers].some((key) => {
-            const consumer = parent.context.nodeByKey.get(key);
-            return (
-              !consumer ||
-              consumer.disabled ||
-              consumer.type !== "@n8n/n8n-nodes-langchain.agent" ||
-              consumer.typeVersion !== 2.2
-            );
-          })
-        )
-          gap(link, "workflow_tool_agent_contract_unreviewed");
-        if (
-          direct.some((edge) => {
-            const barrier = parent.context.nodeByKey.get(edge.to);
-            return (
-              barrier?.type === "@n8n/n8n-nodes-langchain.chatHitlTool" &&
-              (barrier.disabled || barrier.typeVersion !== 1.3)
-            );
-          })
-        )
-          gap(link, "workflow_tool_typed_route_unreviewed");
-        if (consumers.size !== 1)
-          gap(
-            link,
-            consumers.size
-              ? "workflow_tool_shared_agent_context_unresolved"
-              : "workflow_tool_consumer_missing",
-          );
-        if (
-          mapperSchema !== undefined &&
-          mapperSchema !== null &&
-          !Array.isArray(mapperSchema)
-        ) {
-          gap(link, "workflow_tool_schema_enablement_unresolved");
-          preTriggerPartialCodes.push(
-            "workflow_tool_schema_enablement_unresolved",
-          );
-          input = partialValue(
-            input,
-            "workflow_tool_schema_enablement_unresolved",
-          );
-        }
-      }
-      // Pinned ToolWorkflow uses workflowInputs.value only when its schema is nonempty.
-      const mapper =
-        toolCall && !toolSchemaActive
-          ? undefined
-          : node.parameters.workflowInputs;
-      const resolveArgument = (raw: unknown, name: string): AbstractValue => {
-        const value = flow.resolve(node.key, raw);
-        if (toolCall && typeof raw === "string" && containsFromAi(raw)) {
-          gap(link, "workflow_tool_model_argument_unverified");
-          return partialValue(
-            unionValues(
-              [
-                value,
-                modelGeneratedValue(
-                  node.key,
-                  "/parameters/workflowInputs/value" + fieldPointer(name),
-                  parent.analysisKey,
-                ),
-              ],
-              node.key,
-            ),
-            "workflow_tool_model_argument_unverified",
-          );
-        }
-        return value;
-      };
-      const mapped = mapExplicitInput(
-        node,
+      const bound = mapCallArguments(parent, node, flow, link);
+      let input = bound.input;
+      const {
         original,
-        mapper,
-        resolveArgument,
-        link,
-        input,
         removedFields,
         preTriggerPartialCodes,
-      );
-      input = mapped.input;
-      exactExplicitFields &&= mapped.exactExplicitFields;
-      if (
-        toolCall &&
-        isObject(node.parameters.fields) &&
-        Array.isArray(node.parameters.fields.values) &&
-        node.parameters.fields.values.length
-      ) {
-        exactExplicitFields = false;
-        const rawValues = node.parameters.fields.values.flatMap((entry) =>
-          isObject(entry)
-            ? Object.entries(entry)
-                .filter(([key]) => key !== "name" && key !== "type")
-                .map(([, raw]) => raw)
-            : [],
-        );
-        const possible = boundedArgumentSummary(
-          node.key,
-          rawValues,
-          (value) => resolveArgument(value, "legacy"),
-          "workflow_tool_legacy_fields_mapping_unresolved",
-        );
-        gap(link, "workflow_tool_legacy_fields_mapping_unresolved");
-        input = incompleteArgumentValue(
-          unionValues([input, possible], node.key),
-          "workflow_tool_legacy_fields_mapping_unresolved",
-        );
-        if (
-          possible.diagnosticCodes.includes(
-            "subworkflow_argument_summary_limit",
-          )
-        )
-          gap(link, "subworkflow_argument_summary_limit");
-        if (node.parameters.fields.values.length > 128)
-          gap(link, "subworkflow_binding_limit");
-      }
-      if (!toolCall && mode !== "once" && mode !== "each") {
-        gap(link, "subworkflow_item_mode_unresolved");
-        preTriggerPartialCodes.push("subworkflow_item_mode_unresolved");
-        input = partialValue(input, "subworkflow_item_mode_unresolved");
-      }
+        exactExplicitFields,
+      } = bound;
       cellFor(child.analysisKey).immediate = input;
       cellFor(child.analysisKey).revision++;
       cellFor(child.analysisKey).valueRevision++;
-      const triggers = child.context.nodes.filter(
-        (candidate) =>
-          candidate.type === "n8n-nodes-base.executeWorkflowTrigger",
+      input = normalizeTriggerInput(
+        child,
+        input,
+        node,
+        flow,
+        original,
+        link,
+        removedFields,
+        preTriggerPartialCodes,
+        exactExplicitFields,
       );
-      if (
-        triggers.length !== 1 ||
-        ![1, 1.1, 1.2, 1.3].includes(triggers[0]!.typeVersion)
-      ) {
-        gap(link, "subworkflow_trigger_contract_unresolved");
-        input = partialValue(input, "subworkflow_trigger_contract_unresolved");
-      } else {
-        const trigger = triggers[0]!;
-        const inputSource = trigger.parameters.inputSource ?? "passthrough";
-        if (inputSource === "workflowInputs") {
-          const schema =
-            isObject(trigger.parameters.workflowInputs) &&
-            Array.isArray(trigger.parameters.workflowInputs.values)
-              ? trigger.parameters.workflowInputs.values
-              : [];
-          const beforeTrigger = input;
-          const fields: Record<string, AbstractValue> = {};
-          const requested = (entry: unknown): AbstractValue => {
-            if (
-              !isObject(entry) ||
-              typeof entry.name !== "string" ||
-              !safeName(entry.name)
-            ) {
-              gap(link, "subworkflow_trigger_schema_unresolved");
-              return incompleteArgumentValue(
-                beforeTrigger,
-                "subworkflow_trigger_schema_unresolved",
-              );
-            }
-            const name = fieldPointer(entry.name);
-            const bound = beforeTrigger.fields?.[name];
-            const value = removedFields.has(name)
-              ? flow.resolve(node.key, null)
-              : bound
-                ? applyValueUncertainty(bound, preTriggerPartialCodes)
-                : beforeTrigger.fieldsComplete
-                  ? flow.resolve(node.key, null)
-                  : (() => {
-                      const inherited = applyValueUncertainty(
-                        flow.selectValue(node.key, original, [entry.name]),
-                        preTriggerPartialCodes,
-                      );
-                      return exactExplicitFields
-                        ? inherited
-                        : incompleteArgumentValue(
-                            unionValues([inherited, beforeTrigger], node.key),
-                            "subworkflow_missing_argument_unresolved",
-                          );
-                    })();
-            return { ...value, guards: [] };
-          };
-          const overflow: AbstractValue[] = [];
-          for (const [index, entry] of schema.entries()) {
-            const value = requested(entry);
-            if (
-              index < 128 &&
-              isObject(entry) &&
-              typeof entry.name === "string" &&
-              safeName(entry.name)
-            )
-              fields[fieldPointer(entry.name)] = value;
-            else overflow.push(value);
-          }
-          let remainder: AbstractValue | undefined;
-          if (overflow.length) {
-            gap(link, "subworkflow_binding_limit");
-            remainder = boundedArgumentSummary(
-              trigger.key,
-              overflow,
-              (value) => value,
-              "subworkflow_binding_limit",
-            );
-            if (
-              remainder.diagnosticCodes.includes(
-                "subworkflow_argument_summary_limit",
-              )
-            )
-              gap(link, "subworkflow_argument_summary_limit");
-          }
-          input = mappedValue(fields, trigger.key, remainder);
-          if (overflow.length)
-            input = {
-              ...partialValue(input, "subworkflow_binding_limit"),
-              fieldsComplete: false,
-            };
-        } else if (inputSource !== "passthrough") {
-          gap(link, "subworkflow_trigger_schema_unresolved");
-          input = partialValue(input, "subworkflow_trigger_schema_unresolved");
-        }
-      }
       const mappingDiagnostics = [...scope.values()].flatMap(
         (mappingFlow) => mappingFlow.diagnostics,
       );
@@ -1022,28 +1067,59 @@ export function buildSubworkflowFlows(
           ) {
             selfPreparing.add(input.analysisKey);
             try {
-              const callerFlow = scope.get(input.analysisKey) ?? flow;
+              // One independent bounded budget for this self-input summary.
+              // A large mapping must not exhaust ordinary sink observations.
+              const selfScope = new Map<string, ValueFlow>();
+              const callerFlow = getFlow(input, selfScope);
               if (callerFlow) {
                 const callerInputs = selfLinks.flatMap((link) => {
                   const caller = input.context.nodeByKey.get(
                     link.caller.nodeKey ?? "",
                   );
                   if (!caller) return [];
-                  const original = callerFlow.resolveExpression(
-                    caller.key,
-                    "$json",
-                  );
-                  const mapped = mapExplicitInput(
+                  const mapped = mapCallArguments(
+                    input,
                     caller,
-                    original,
-                    caller.parameters.workflowInputs,
-                    (raw) => callerFlow.resolve(caller.key, raw),
+                    callerFlow,
                     link,
-                    original,
-                    new Set<string>(),
-                    [],
                   );
-                  return [mapped.input];
+                  const normalized = normalizeTriggerInput(
+                    input,
+                    mapped.input,
+                    caller,
+                    callerFlow,
+                    mapped.original,
+                    link,
+                    mapped.removedFields,
+                    mapped.preTriggerPartialCodes,
+                    mapped.exactExplicitFields,
+                  );
+                  for (const diagnostic of [...selfScope.values()].flatMap(
+                    (mapping) => mapping.diagnostics,
+                  )) {
+                    if (
+                      flow.diagnostics.length < 256 &&
+                      !flow.diagnostics.some(
+                        (existing) =>
+                          existing.nodeKey === diagnostic.nodeKey &&
+                          existing.code === diagnostic.code,
+                      )
+                    )
+                      flow.diagnostics.push(diagnostic);
+                  }
+                  if (
+                    [...selfScope.values()].some((mapping) =>
+                      mapping.diagnostics.some(
+                        (diagnostic) =>
+                          diagnostic.code === "flow_budget_exceeded",
+                      ),
+                    )
+                  ) {
+                    const code = "subworkflow_argument_flow_budget_exceeded";
+                    gap(link, code);
+                    markBindingPartial(input.analysisKey, code);
+                  }
+                  return [normalized];
                 });
                 const possible = [
                   ...(cell.entry ? [cell.entry] : []),

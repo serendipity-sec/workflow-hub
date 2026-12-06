@@ -239,7 +239,7 @@ test("PR91 rereview unbound root entry cannot prove a mapped self guard", () => 
       "code",
       {
         jsCode:
-          "if($json.enabled===false)throw new Error('stop');return $input.all();",
+          "const enabled=$json.enabled;if(enabled===false)throw new Error('stop');return [{json:{ok:enabled}}];",
       },
       { typeVersion: 2 },
     ),
@@ -250,6 +250,22 @@ test("PR91 rereview unbound root entry cannot prove a mapped self guard", () => 
       { typeVersion: 4.2 },
     ),
   );
+  // The same source must establish a guard for a known ordinary entry. A
+  // negative assertion alone would pass even if no guard were ever modeled.
+  for (const [enabled, blocked] of [
+    [false, true],
+    [true, false],
+  ]) {
+    const known = sub(
+      chain(node("Start", "manualTrigger"), ordinary(doc, { enabled })),
+    );
+    const child = known.inputs[1],
+      childFlow = known.getFlow(child);
+    assert.equal(
+      Boolean(childFlow.isBlockedByUpstreamGuard(key(child.context, "Http"))),
+      blocked,
+    );
+  }
   doc.nodes.push(selfCall({ enabled: false }));
   const run = sub(doc),
     input = run.inputs[0],
@@ -409,7 +425,7 @@ test("PR91 rereview guarded HTTP retains constant expression URL and configured 
     node(
       "Guard",
       "code",
-      { jsCode: "throw new Error('stop');" },
+      { jsCode: "if(true)throw new Error('stop');return $input.all();" },
       { typeVersion: 2 },
     ),
     node(
@@ -425,7 +441,26 @@ test("PR91 rereview guarded HTTP retains constant expression URL and configured 
     ),
   );
   const ctx = context(doc),
-    rules = analyzeDefinitionRisks(ctx, buildValueFlow(ctx));
+    flow = buildValueFlow(ctx);
+  assert.equal(flow.isBlockedByUpstreamGuard(key(ctx, "Http"))?.name, "Guard");
+  const rules = analyzeDefinitionRisks(ctx, flow);
+  assert.ok(
+    flow.diagnostics.some((d) => d.code === "code_guard_blocks_normal_path"),
+  );
+  assert.ok(
+    rules
+      .flatMap((r) => r.findings)
+      .some((f) =>
+        f.evidence.some((e) => e.code === "code_guard_blocks_normal_path"),
+      ),
+  );
+  assert.ok(
+    rules
+      .flatMap((r) => r.findings)
+      .some((f) =>
+        f.evidence.some((e) => e.code === "upstream_guard_blocks_normal_path"),
+      ),
+  );
   assert.ok(
     rules
       .flatMap((r) => r.findings)
@@ -441,6 +476,13 @@ test("PR91 rereview guarded HTTP retains constant expression URL and configured 
     status: "completed",
     findings: [],
   });
+  assert.ok(
+    report.rules
+      .flatMap((r) => r.findings)
+      .some((f) =>
+        f.evidence.some((e) => e.code === "code_guard_blocks_normal_path"),
+      ),
+  );
   assert.ok(
     report.rules
       .flatMap((r) => r.findings)

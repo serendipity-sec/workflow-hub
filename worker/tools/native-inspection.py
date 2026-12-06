@@ -394,13 +394,23 @@ def run(mode, fields):
                 for item in nodes:
                     if isinstance(item, ast.Import):
                         for entry in item.names:
+                            non_static.add(binding_key(entry.asname or entry.name.split(".")[0], item))
                             aliases[binding_key(entry.asname or entry.name.split(".")[0], item)] = entry.name if entry.asname else entry.name.split(".")[0]
-                    elif isinstance(item, ast.ImportFrom) and item.module:
+                    elif isinstance(item, ast.ImportFrom):
                         for entry in item.names:
                             if entry.name == "*":
                                 diagnostic("python_wildcard_import_unresolved", index)
+                                info = scopes[node_scopes.get(id(item), 0)]
+                                non_static.update(binding_key(name, item) for name in info["locals"] | info["globals"])
                             else:
-                                aliases[binding_key(entry.asname or entry.name, item)] = item.module + "." + entry.name
+                                non_static.add(binding_key(entry.asname or entry.name, item))
+                                imported = binding_key(entry.asname or entry.name, item)
+                                if item.module and item.level == 0:
+                                    aliases[imported] = item.module + "." + entry.name
+                                else:
+                                    # A relative package member is not a known
+                                    # absolute library API, but still rebinds.
+                                    aliases.pop(imported, None)
                     elif isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                         aliases.pop(binding_key(item.name, item), None)
                         non_static.add(binding_key(item.name, item))

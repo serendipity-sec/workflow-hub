@@ -328,17 +328,38 @@ const isInterpreter = (command: Command): boolean =>
     "ruby",
     "eval",
   ].includes(executable(command));
-const remoteClone = (command: Command): boolean =>
-  command.words[0] === "git" &&
-  command.words[1] === "clone" &&
-  command.words.some((word) =>
-    /^(?:https?:\/\/|git:\/\/|ssh:\/\/|git@)/i.test(word),
+const executesStdin = (command: Command): boolean => {
+  const shell = shellInvocation(command);
+  if (shell) return shell.mode === "stdin";
+  const words = effectiveWords(command);
+  return (
+    ["python", "python3", "perl", "node", "ruby"].includes(words[0] ?? "") &&
+    (words.length === 1 || words[1] === "-")
   );
-const build = (command: Command): boolean =>
-  /^(?:make|cmake|ninja|meson|\.\/configure)$/.test(command.words[0] ?? "") ||
-  /^(?:cargo (?:build|install)|pip3? install|npm (?:install|ci|run build)|pnpm (?:install|build)|yarn (?:install|build)|go (?:build|install)|python3? setup\.py)\b/.test(
-    command.words.join(" "),
+};
+const effectiveWords = (command: Command): string[] => {
+  const index = executableIndex(command);
+  return index === undefined
+    ? []
+    : [executable(command), ...command.words.slice(index + 1)];
+};
+const remoteClone = (command: Command): boolean => {
+  const words = effectiveWords(command);
+  return (
+    words[0] === "git" &&
+    words[1] === "clone" &&
+    words.some((word) => /^(?:https?:\/\/|git:\/\/|ssh:\/\/|git@)/i.test(word))
   );
+};
+const build = (command: Command): boolean => {
+  const words = effectiveWords(command);
+  return (
+    /^(?:make|cmake|ninja|meson|configure)$/.test(words[0] ?? "") ||
+    /^(?:cargo (?:build|install)|pip3? install|npm (?:install|ci|run build)|pnpm (?:install|build)|yarn (?:install|build)|go (?:build|install)|python3? setup\.py)\b/.test(
+      words.join(" "),
+    )
+  );
+};
 
 function pinnedBuild(parsed: Parsed): boolean {
   const commands = parsed.commands;
@@ -388,6 +409,17 @@ function pinnedBuild(parsed: Parsed): boolean {
     )
       pinned = true;
     else if (build(command)) {
+      // Candidate observations unwrap simple executables; integrity proofs
+      // retain the narrower unwrapped build-command profile.
+      if (executableIndex(command) !== 0) return false;
+      // Flags, alternate source paths and package operands can build another
+      // tree. Suppress only the reviewed current-directory build forms.
+      if (
+        !/^(?:make(?: [\w.-]+)*|cmake \.|ninja|meson setup [\w.-]+|\.\/configure|cargo build|pip3? install \.|npm (?:ci|install|run build)|pnpm (?:install|build)|yarn(?: (?:install|build))?|go (?:build|install)|python3? setup\.py (?:build|install))$/.test(
+          words.join(" "),
+        )
+      )
+        return false;
       if (!inside || !pinned) return false;
       sawBuild = true;
     } else return false;
@@ -419,7 +451,7 @@ export function inspectShellSupplyChain(source: string): {
         (isDownload(command) &&
           command.after === "|" &&
           commands[index + 1] !== undefined &&
-          isInterpreter(commands[index + 1]!)) ||
+          executesStdin(commands[index + 1]!)) ||
         (isInterpreter(command) && command.downloadSubstitution),
     );
     // A checksum of an unrelated file or an unchecked signature is no proof

@@ -1,6 +1,7 @@
 import type { AbstractValue } from "./value-flow.js";
 import { preserveValueShape } from "./value-shape.js";
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { tokenizer, type Token } from "acorn";
 import { builtinProofs } from "./js-builtin-proofs.js";
 
@@ -1128,13 +1129,23 @@ export function analyzeBoundedCode(
         }
       }
     }
-    base.returns = [
-      ...new Map(
-        branches
-          .flatMap((state) => state.returns)
-          .map((value) => [value.valueId, value]),
-      ).values(),
-    ];
+    const returns = branches.flatMap((state) => state.returns);
+    const fits = shapeFits(returns);
+    if (!fits) hardOpaque = true;
+    // Mutable object identities can produce the same return ID on paths with
+    // different origins/fields. Only equal abstract values are duplicates.
+    base.returns = [];
+    if (fits) {
+      const groups = new Map<string, AbstractValue[]>();
+      for (const value of returns) {
+        const group = groups.get(value.valueId) ?? [];
+        if (!group.some((existing) => isDeepStrictEqual(existing, value))) {
+          group.push(value);
+          base.returns.push(value);
+        }
+        groups.set(value.valueId, group);
+      }
+    } else base.returns = [unknown("code_value_shape_limit", returns)];
     base.stopped = continuing.length === 0;
     base.stopReason =
       base.stopped &&

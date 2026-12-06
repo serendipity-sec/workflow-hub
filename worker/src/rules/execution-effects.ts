@@ -354,8 +354,12 @@ export function analyzeToolEffects(
 function declaredApprovalGates(
   context: Context,
 ): { ifNode: NormalizedNode; approvalNode: NormalizedNode }[] {
+  const pinned = (node: NormalizedNode) =>
+    isObject(context.document.pinData) &&
+    Object.hasOwn(context.document.pinData, node.name);
   const isApprovalWaitNode = (node: NormalizedNode): boolean =>
     !node.disabled &&
+    !pinned(node) &&
     node.parameters.operation === "sendAndWait" &&
     (node.parameters.responseType ?? "approval") === "approval" &&
     ((node.type === "n8n-nodes-base.emailSend" &&
@@ -380,6 +384,7 @@ function declaredApprovalGates(
   for (const node of context.nodes) {
     if (
       node.disabled ||
+      pinned(node) ||
       node.type !== "n8n-nodes-base.if" ||
       ![2, 2.1, 2.2].includes(node.typeVersion) ||
       node.raw.alwaysOutputData === true ||

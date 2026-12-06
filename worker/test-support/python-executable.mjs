@@ -13,7 +13,10 @@ export function pythonExecutable() {
     try {
       const path = execFileSync(
         command,
-        ["-c", "import sys; print(sys.executable)"],
+        [
+          "-c",
+          "import sys; print(sys.executable if sys.version_info >= (3, 10) else '')",
+        ],
         {
           encoding: "utf8",
           stdio: ["ignore", "pipe", "ignore"],
@@ -27,7 +30,7 @@ export function pythonExecutable() {
   }
   throw new Error(
     process.env.PYTHON
-      ? "Configured PYTHON executable is unavailable"
-      : "No Python executable found; set PYTHON to an absolute Python 3 path",
+      ? "Configured PYTHON executable is unavailable or older than Python 3.10"
+      : "No Python 3.10+ executable found; set PYTHON to an absolute Python 3.10+ path",
   );
 }
