@@ -82,7 +82,9 @@ export function buildCoverageExplanation(input: unknown, llmInput?: unknown) {
       for (const rule of rules) {
         for (const coverage of rule.coverage) coverageCounts[coverage.status]++;
         for (const diagnostic of rule.diagnostics) {
-          const cause = classifyCoverageCause(diagnostic.code);
+          const cause = classifyCoverageCause(diagnostic.code, {
+            current: report.engineVersion === "0.12.3",
+          });
           counts[cause.kind]++;
           diagnosticOccurrences++;
           if (cause.scopeOnly) scopeNoteOccurrences++;

@@ -2067,64 +2067,38 @@ class ValueFlowAnalyzer implements ValueFlow {
           matchingNodes.length === 1 ? matchingNodes[0] : undefined;
         if (!source)
           return this.unknown(nodeKey, "node_parameter_reference_unresolved");
-        const paramKey = `param:${source.key}:${pointer(ref.path)}`;
+        const first = ref.path[0];
+        if (first === undefined || !Object.hasOwn(source.parameters, first))
+          return this.unknown(nodeKey, "node_parameter_reference_unresolved");
+        const paramKey = `param:${source.key}:${pointer([first])}`;
         if (this.active.has(paramKey)) {
           this.note(nodeKey, "cyclic_dataflow");
           return this.unknown(nodeKey, "cyclic_dataflow");
         }
-        let targetValue: unknown = source.parameters;
-        for (const segment of ref.path) {
-          if (Array.isArray(targetValue) && /^\d+$/.test(segment)) {
-            targetValue = targetValue[Number(segment)];
-          } else if (
-            isObject(targetValue) &&
-            Object.hasOwn(targetValue, segment)
-          ) {
-            targetValue = targetValue[segment];
-          } else {
-            targetValue = undefined;
-            break;
-          }
-        }
-        if (targetValue === undefined)
-          return this.unknown(nodeKey, "node_parameter_reference_unresolved");
-        if (typeof targetValue === "string" && targetValue.startsWith("=")) {
-          this.active.add(paramKey);
-          try {
-            return this.resolveValue(
+        let raw: unknown = source.parameters[first];
+        if (isObject(raw) && raw.__rl === true) {
+          if (raw.__regex !== undefined || typeof raw.value !== "string")
+            return this.unknown(
               nodeKey,
-              targetValue,
-              { fieldName: ref.path.at(-1) },
-              depth + 1,
+              "node_parameter_reference_unresolved",
+              this.parameterExpressions(nodeKey, raw, depth + 1),
             );
-          } finally {
-            this.active.delete(paramKey);
-          }
+          raw = raw.value;
         }
-        const containsDynamicExpression = (value: unknown): boolean => {
-          const stack: unknown[] = [value];
-          let budget = 512;
-          while (stack.length && budget-- > 0) {
-            const current = stack.pop();
-            if (typeof current === "string" && current.startsWith("="))
-              return true;
-            if (Array.isArray(current)) stack.push(...current);
-            else if (isObject(current)) stack.push(...Object.values(current));
-          }
-          return budget <= 0;
-        };
-        if (containsDynamicExpression(targetValue))
-          return this.unknown(
-            nodeKey,
-            "node_parameter_reference_unresolved",
-            this.parameterExpressions(source.key, targetValue, depth + 1),
-          );
-        return this.literal(
-          source.key,
-          targetValue,
-          ref.path.at(-1) ?? "",
-          depth + 1,
-        );
+        this.active.add(paramKey);
+        try {
+          // n8n's getter resolves only the top-level parameter. Nested object
+          // members are then ordinary property reads, including '=' strings.
+          const resolved =
+            typeof raw === "string" && raw.startsWith("=")
+              ? this.resolveValue(nodeKey, raw, { fieldName: first }, depth + 1)
+              : this.literal(source.key, raw, first, depth + 1);
+          return ref.path.length > 1
+            ? this.project(resolved, ref.path.slice(1), nodeKey, depth + 1)
+            : resolved;
+        } finally {
+          this.active.delete(paramKey);
+        }
       }
       const source = this.context.nodeByName.get(ref.name!);
       if (!source || !this.connected(source.key, nodeKey))

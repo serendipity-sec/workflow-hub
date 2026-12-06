@@ -66,6 +66,8 @@ interface Binding {
 }
 interface State {
   env: Map<string, Binding>;
+  hashers: Map<string, AbstractValue>;
+  returnedHashers: Map<string, AbstractValue>;
   returns: AbstractValue[];
   stopped: boolean;
   stopReason?: "return" | "throw" | "break" | "continue";
@@ -588,7 +590,6 @@ export function analyzeBoundedCode(
   const collectionIndexValueIds = new Set<string>();
   const cryptoModuleValueIds = new Set<string>();
   const cryptoHasherValueIds = new Set<string>();
-  const cryptoHasherStates = new Map<string, AbstractValue>();
   const staticDataValueIds = new Set<string>();
   const isEmptyLiteralArray = (value: AbstractValue): boolean =>
     value.fields !== undefined &&
@@ -787,9 +788,11 @@ export function analyzeBoundedCode(
     return false;
   };
   const clone = (state: State): State => {
-    const fits = shapeFits(
-      [...state.env.values()].map((binding) => binding.value),
-    );
+    const fits = shapeFits([
+      ...[...state.env.values()].map((binding) => binding.value),
+      ...state.hashers.values(),
+      ...state.returnedHashers.values(),
+    ]);
     if (!fits) hardOpaque = true;
     return {
       env: new Map(
@@ -806,6 +809,15 @@ export function analyzeBoundedCode(
         ]),
       ),
       returns: [...state.returns],
+      hashers: new Map(
+        [...state.hashers].map(([id, value]) => [
+          id,
+          fits
+            ? structuredClone(value)
+            : unknown("code_value_shape_limit", [value]),
+        ]),
+      ),
+      returnedHashers: new Map(state.returnedHashers),
       stopped: state.stopped,
       stopReason: state.stopReason,
       writes: new Set(state.writes),
@@ -1075,10 +1087,26 @@ export function analyzeBoundedCode(
     // classifications survive later scalar projections without asserting /0.
     return unknown("code_collection_shape_unverified", [candidateSubtree]);
   };
+  const mergeHashers = (maps: Map<string, AbstractValue>[]) => {
+    const ids = new Set(maps.flatMap((map) => [...map.keys()]));
+    return new Map(
+      [...ids].map((id) => [
+        id,
+        {
+          ...choice(maps.flatMap((map) => (map.has(id) ? [map.get(id)!] : []))),
+          valueId: id,
+        },
+      ]),
+    );
+  };
   const mergeState = (base: State, branches: State[]): void => {
     for (const branch of branches)
       for (const name of branch.writes) base.writes.add(name);
     const continuing = branches.filter((state) => !state.stopped);
+    base.hashers = mergeHashers(continuing.map((branch) => branch.hashers));
+    base.returnedHashers = mergeHashers(
+      branches.map((branch) => branch.returnedHashers),
+    );
     for (const [name, binding] of base.env) {
       const candidates = continuing.map(
         (state) => state.env.get(name)?.value ?? binding.value,
@@ -1193,6 +1221,7 @@ export function analyzeBoundedCode(
       });
     }
     child.returns = [];
+    child.returnedHashers = new Map();
     child.stopped = false;
     for (const [index, param] of fn.params.entries()) {
       if (
@@ -1232,6 +1261,11 @@ export function analyzeBoundedCode(
       }
     }
     if (selfReferenced) hardOpaque = true;
+    // An ordinary helper call commits its own path-specific object effects.
+    state.hashers = mergeHashers([
+      child.returnedHashers,
+      ...(!child.stopped ? [child.hashers] : []),
+    ]);
     return choice(child.returns);
   };
   const expression = (ast: Ast, state: State, depth = 0): AbstractValue => {
@@ -2062,7 +2096,7 @@ export function analyzeBoundedCode(
         const args = ast.arguments.map((argument) =>
           expression(argument as Ast, state, depth + 1),
         );
-        const recv = cryptoHasherStates.get(receiver.valueId) ?? receiver;
+        const recv = state.hashers.get(receiver.valueId) ?? receiver;
         const isMod = cryptoModuleValueIds.has(recv.valueId);
         const isHasher = cryptoHasherValueIds.has(recv.valueId);
         if (isMod && method === "createHmac" && args.length === 2) {
@@ -2073,7 +2107,7 @@ export function analyzeBoundedCode(
               .digest("hex"),
           };
           cryptoHasherValueIds.add(h.valueId);
-          cryptoHasherStates.set(h.valueId, h);
+          state.hashers.set(h.valueId, h);
           return h;
         }
         if (
@@ -2089,7 +2123,7 @@ export function analyzeBoundedCode(
               .digest("hex"),
           };
           cryptoHasherValueIds.add(h.valueId);
-          cryptoHasherStates.set(h.valueId, h);
+          state.hashers.set(h.valueId, h);
           return h;
         }
         if (isMod && method === "timingSafeEqual" && args.length === 2)
@@ -2106,7 +2140,7 @@ export function analyzeBoundedCode(
             ...builtinResult([recv, ...args]),
             valueId: recv.valueId,
           };
-          cryptoHasherStates.set(h.valueId, h);
+          state.hashers.set(h.valueId, h);
           for (const binding of state.env.values())
             if (binding.value.valueId === h.valueId) binding.value = h;
           return h;
@@ -2180,13 +2214,58 @@ export function analyzeBoundedCode(
       ]);
     }
     if (
-      [
-        "BinaryExpression",
-        "LogicalExpression",
-        "ConditionalExpression",
-        "UnaryExpression",
-        "TemplateLiteral",
-      ].includes(String(ast.type))
+      ast.type === "LogicalExpression" &&
+      object(ast.left) &&
+      object(ast.right)
+    ) {
+      const left = expression(ast.left, state, depth + 1);
+      const known = left.status === "resolved" && left.constant !== undefined;
+      const takeRight = known
+        ? ast.operator === "??"
+          ? left.constant === null || left.constant === undefined
+          : ast.operator === "&&"
+            ? Boolean(left.constant)
+            : !left.constant
+        : undefined;
+      if (takeRight === false) return left;
+      if (takeRight === true) return expression(ast.right, state, depth + 1);
+      const skipped = clone(state),
+        evaluated = clone(state);
+      const right = expression(ast.right, evaluated, depth + 1);
+      mergeState(state, [skipped, evaluated]);
+      return choice([left, right]);
+    }
+    if (
+      ast.type === "ConditionalExpression" &&
+      object(ast.test) &&
+      object(ast.consequent) &&
+      object(ast.alternate)
+    ) {
+      const test = expression(ast.test, state, depth + 1);
+      if (test.status === "resolved" && test.constant !== undefined)
+        return expression(
+          test.constant ? ast.consequent : ast.alternate,
+          state,
+          depth + 1,
+        );
+      const truthy = clone(state),
+        falsy = clone(state);
+      const left = expression(ast.consequent, truthy, depth + 1);
+      const right = expression(ast.alternate, falsy, depth + 1);
+      mergeState(state, [truthy, falsy]);
+      // Preserve the condition as a dependency, separate from either branch's
+      // output shape. Its fields must not become candidate array elements.
+      return host.evaluate({
+        ...ast,
+        test: marker(test),
+        consequent: marker(left),
+        alternate: marker(right),
+      });
+    }
+    if (
+      ["BinaryExpression", "UnaryExpression", "TemplateLiteral"].includes(
+        String(ast.type),
+      )
     ) {
       const rewritten = { ...ast };
       for (const name of [
@@ -2533,6 +2612,10 @@ export function analyzeBoundedCode(
         );
         state.stopped = true;
         state.stopReason = "return";
+        state.returnedHashers = mergeHashers([
+          state.returnedHashers,
+          state.hashers,
+        ]);
         continue;
       }
       if (item.type === "ThrowStatement") {
@@ -2773,6 +2856,8 @@ export function analyzeBoundedCode(
   };
   const initial: State = {
     env: new Map(),
+    hashers: new Map(),
+    returnedHashers: new Map(),
     returns: [],
     stopped: false,
     writes: new Set(),

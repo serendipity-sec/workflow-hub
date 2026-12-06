@@ -337,10 +337,12 @@ function mappedHttp(context: Context, flow: ValueFlow): RuleResult {
     if (guard) {
       // A stopping normal path changes reachability, not the URL stored in the
       // definition. Preserve direct local-address configuration observations.
-      const configured =
-        !raw.startsWith("=") || !/\{\{|\}\}/.test(raw)
-          ? URL.parse(raw.startsWith("=") ? raw.slice(1) : raw)
-          : null;
+      const configured = raw.startsWith("=")
+        ? (() => {
+            const resolved = resolvedHttpOriginPrefix(node.key, raw, flow);
+            return resolved.exactUrl ?? resolved.fixedOrigin ?? null;
+          })()
+        : URL.parse(raw);
       if (configured && localOrPrivateHost(configured.hostname))
         scope.finding(
           "http_local_or_private_destination_candidate",

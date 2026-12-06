@@ -3,6 +3,8 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { parse } from "acorn";
+import { Worker } from "node:worker_threads";
+import { pythonExecutable } from "../test-support/python-executable.mjs";
 import { createContext } from "../dist/workflow/static-context.js";
 import { buildValueFlow } from "../dist/workflow/value-flow.js";
 import { builtinProofs } from "../dist/workflow/js-builtin-proofs.js";
@@ -130,15 +132,7 @@ test("PR91 approval-gate claims exclude If alwaysOutputData bypasses", () => {
     );
   }
 });
-const python =
-  process.env.PYTHON ??
-  execFileSync(
-    process.platform === "win32" ? "python" : "python3",
-    ["-c", "import sys; print(sys.executable)"],
-    { encoding: "utf8" },
-  ).trim();
-
-test("PR91 guards visit a diamond once per node and reject bypasses and cycles", () => {
+test("PR91 guards visit a diamond once per node and reject bypasses and cycles", async () => {
   const nodes = [
     node("Guard", "code", { jsCode: guardCode }, { typeVersion: 2 }),
   ];
@@ -154,20 +148,51 @@ test("PR91 guards visit a diamond once per node and reject bypasses and cycles",
   }
   nodes.push(http());
   for (const from of previous) link(from, "Http");
-  const ctx = context({ nodes, connections });
-  let scans = 0;
-  const filter = ctx.edges.filter;
-  ctx.edges.filter = function (...args) {
-    assert.ok(
-      ++scans < 200,
-      "graph traversal must be bounded independently of path count",
-    );
-    return filter.apply(this, args);
-  };
-  assert.equal(
-    buildValueFlow(ctx).isBlockedByUpstreamGuard(key(ctx, "Http"))?.name,
-    "Guard",
+  // Exercise the public result under a wall-clock bound in an isolated worker.
+  // This detects repeated path expansion regardless of the array API used.
+  const worker = new Worker(
+    `
+    const {parentPort,workerData}=require('node:worker_threads');
+    Promise.all([import(workerData.contextUrl),import(workerData.flowUrl)])
+      .then(([{createContext},{buildValueFlow}])=>{
+        const ctx=createContext(Buffer.from(JSON.stringify(workerData.document)));
+        parentPort.postMessage(buildValueFlow(ctx).isBlockedByUpstreamGuard(ctx.nodeByName.get('Http').key)?.name);
+      }).catch(error=>{throw error});`,
+    {
+      eval: true,
+      workerData: {
+        document: { nodes, connections },
+        contextUrl: new URL(
+          "../dist/workflow/static-context.js",
+          import.meta.url,
+        ).href,
+        flowUrl: new URL("../dist/workflow/value-flow.js", import.meta.url)
+          .href,
+      },
+    },
   );
+  let timer;
+  try {
+    assert.equal(
+      await new Promise((resolve, reject) => {
+        timer = setTimeout(
+          () =>
+            reject(
+              new Error(
+                "diamond graph did not finish within its bounded profile",
+              ),
+            ),
+          5000,
+        );
+        worker.once("message", resolve);
+        worker.once("error", reject);
+      }),
+      "Guard",
+    );
+  } finally {
+    clearTimeout(timer);
+    await worker.terminate();
+  }
   nodes.push(node("Bypass", "manualTrigger"));
   link("Bypass", "A12");
   const bypass = context({ nodes, connections });
@@ -630,6 +655,7 @@ test("PR91 only successful same-repository commit pins before every build suppre
 });
 
 test("PR91 Python with bindings invalidate stale SQL and tuple assignment is elementwise", () => {
+  const python = pythonExecutable();
   const bodies = [
     "sql='SELECT 1'\nwith query_context() as sql:\n  con.execute(sql)",
     "sql='SELECT 1'\nwith query_context(query) as sql:\n  con.execute(sql)",
@@ -672,21 +698,31 @@ test("PR91 Python with bindings invalidate stale SQL and tuple assignment is ele
 });
 
 test("PR91 CMP-16 honors PYTHON when PATH has no Python executable", () => {
-  execFileSync(
+  const python = pythonExecutable();
+  const output = execFileSync(
     process.execPath,
     [
       "--test",
+      "--test-reporter=tap",
       "--test-name-pattern=CMP-16",
       fileURLToPath(
         new URL("./evaluation-precision-regressions.test.mjs", import.meta.url),
       ),
     ],
     {
-      env: { ...process.env, PATH: "", PYTHON: python },
+      env: {
+        ...process.env,
+        NODE_TEST_CONTEXT: undefined,
+        PATH: "",
+        PYTHON: python,
+      },
       stdio: "pipe",
       timeout: 30000,
+      encoding: "utf8",
     },
   );
+  assert.match(output, /^# pass 1$/m);
+  assert.match(output, /^# fail 0$/m);
 });
 
 const selfGraph = (doc) => {

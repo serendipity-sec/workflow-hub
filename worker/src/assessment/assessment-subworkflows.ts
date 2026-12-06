@@ -242,6 +242,9 @@ export function buildSubworkflowFlows(
   const flows = new Map<string, ValueFlow>();
   type BindingCell = {
     value?: AbstractValue;
+    entry?: AbstractValue;
+    selfPrepared?: boolean;
+    generation?: number;
     immediate?: AbstractValue;
     revision: number;
     valueRevision: number;
@@ -293,6 +296,25 @@ export function buildSubworkflowFlows(
   const mappingFlows = new Map<string, Map<string, ValueFlow>>();
   const outputs = new Map<string, AbstractValue>();
   const active = new Set<string>();
+  const invalidateDescendants = (root: string) => {
+    const descendants = new Set<string>([root]);
+    for (const input of inputs)
+      if (input.parentAnalysisKey && descendants.has(input.parentAnalysisKey))
+        descendants.add(input.analysisKey);
+    descendants.delete(root);
+    for (const id of descendants) {
+      const cell = cellFor(id);
+      cell.value = cell.entry = cell.immediate = undefined;
+      cell.selfPrepared = false;
+      cell.generation = (cell.generation ?? 0) + 1;
+      cell.revision++;
+      cell.valueRevision++;
+      flows.delete(id);
+      outputs.delete(id);
+      mappingFlows.delete(id);
+      for (const scope of mappingFlows.values()) scope.delete(id);
+    }
+  };
   const gap = (link: SubworkflowLink, code: string): void => {
     const summary = link.callSummary;
     if (summary && !summary.gaps.includes(code) && summary.gaps.length < 16)
@@ -467,6 +489,7 @@ export function buildSubworkflowFlows(
       );
     }
     preparing.add(child.analysisKey);
+    const generation = cellFor(child.analysisKey).generation ?? 0;
     try {
       // A call has one bounded mapping budget, independent of ordinary sinks and
       // other calls. Keep lazy materialization after ordinary sink inspection.
@@ -790,7 +813,15 @@ export function buildSubworkflowFlows(
         );
       }
       const cell = cellFor(child.analysisKey);
+      // Resolving the caller can finish a self binding and invalidate this
+      // temporary preparation. Recompute against its finalized input.
+      if ((cell.generation ?? 0) !== generation) {
+        preparing.delete(child.analysisKey);
+        return prepare(parent, node, child, link);
+      }
       cell.value = rebindCall(input, child.analysisKey);
+      cell.entry = cell.value;
+      cell.selfPrepared = false;
       cell.revision++;
       cell.valueRevision++;
       return readBinding(child.analysisKey)!;
@@ -926,8 +957,6 @@ export function buildSubworkflowFlows(
     input: AssessmentInput,
     scope: Map<string, ValueFlow> = flows,
   ): ValueFlow => {
-    const cached = scope.get(input.analysisKey);
-    if (cached) return cached;
     let binding = readBinding(input.analysisKey);
     if (input.parentAnalysisKey && !binding) {
       const parent = inputs.find(
@@ -939,6 +968,8 @@ export function buildSubworkflowFlows(
       const node = parent.context.nodeByKey.get(input.caller!.nodeKey!)!;
       binding = prepare(parent, node, input, link);
     }
+    const cached = scope.get(input.analysisKey);
+    if (cached) return cached;
     const selfLinks = links.filter(
       (item) =>
         item.parentAnalysisKey === input.analysisKey &&
@@ -967,7 +998,25 @@ export function buildSubworkflowFlows(
             return undefined;
           const cell = cellFor(input.analysisKey);
           if (
+            input.parentAnalysisKey &&
             !cell.value &&
+            !preparing.has(input.analysisKey)
+          ) {
+            const parent = inputs.find(
+              (candidate) => candidate.analysisKey === input.parentAnalysisKey,
+            )!;
+            const link = links.find(
+              (candidate) => candidate.childAnalysisKey === input.analysisKey,
+            )!;
+            prepare(
+              parent,
+              parent.context.nodeByKey.get(input.caller!.nodeKey!)!,
+              input,
+              link,
+            );
+          }
+          if (
+            !cell.selfPrepared &&
             selfLinks.length &&
             !selfPreparing.has(input.analysisKey)
           ) {
@@ -996,17 +1045,31 @@ export function buildSubworkflowFlows(
                   );
                   return [mapped.input];
                 });
-                const combined = callerInputs.length
-                  ? unionValues(callerInputs, key)
+                const possible = [
+                  ...(cell.entry ? [cell.entry] : []),
+                  ...callerInputs,
+                ];
+                const combined = possible.length
+                  ? unionValues(possible, key)
                   : mappedValue({}, key);
                 cell.value = rebindCall(
-                  partialValue(combined, "subworkflow_self_reentry_unverified"),
+                  cell.entry
+                    ? partialValue(
+                        combined,
+                        "subworkflow_self_reentry_unverified",
+                      )
+                    : applyValueUncertainty(combined, [
+                        "subworkflow_self_reentry_unverified",
+                        "subworkflow_argument_context_unresolved",
+                      ]),
                   input.analysisKey,
                 );
+                cell.selfPrepared = true;
                 if (!cell.codes.includes("subworkflow_self_reentry_unverified"))
                   cell.codes.push("subworkflow_self_reentry_unverified");
                 cell.revision++;
                 cell.valueRevision++;
+                invalidateDescendants(input.analysisKey);
               }
             } finally {
               selfPreparing.delete(input.analysisKey);

@@ -52,6 +52,13 @@ register(
       "사용 전에 실행 계정의 최소 권한과 승인 절차를 확인하세요. 서비스가 비밀키나 환경 자료 입력을 요구하는 항목은 아닙니다.",
   },
 );
+// The historical cause is retained above for immutable report replay.
+const currentCodeGuardCause: Cause = {
+  kind: "scope_boundary",
+  scopeOnly: true,
+  explanation: "상위 Code 가드가 정상 경로를 중단하는 것으로 분석됐습니다.",
+  nextStep: "가드 조건(jsCode)과 오류 처리·우회 경로를 확인하세요.",
+};
 register(
   `dns_redirect_and_network_access_unverified destination_access_unverified
    redirect_destination_unverified provider_endpoint_from_credentials_unverified
@@ -474,9 +481,11 @@ const unknownCause: Cause = {
 };
 export const classifyCoverageCause = (
   code: string,
-  options?: { extended?: boolean },
+  options?: { extended?: boolean; current?: boolean },
 ): Cause => ({
-  ...(causes.get(code) ??
-    (options?.extended !== false ? extendedCauses.get(code) : undefined) ??
-    unknownCause),
+  ...(code === "code_guard_blocks_normal_path" && options?.current !== false
+    ? currentCodeGuardCause
+    : (causes.get(code) ??
+      (options?.extended !== false ? extendedCauses.get(code) : undefined) ??
+      unknownCause)),
 });

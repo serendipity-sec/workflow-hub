@@ -129,12 +129,20 @@ describe(
     "remote_host_permissions_and_directory_unverified",
     "ai_runtime_invocation_and_permissions_unverified",
     "model_tool_query_and_execution_unverified",
+    // Historical description only; 0.12.3 selects the dedicated guard guidance.
     "code_guard_blocks_normal_path",
   ],
   "environmentChecks",
   "실제 실행 권한 확인",
   "JSON 설정만으로 실제 DB·파일·SSH·도구 권한과 실행 영향을 확인할 수 없습니다.",
   "운영자가 실행 계정의 최소 권한과 접근 범위를 확인하세요. 비밀키를 제출할 필요는 없습니다.",
+);
+describeExtended(
+  ["code_guard_blocks_normal_path"],
+  "scopeNotes",
+  "상위 Code 가드의 정상 경로 차단",
+  "상위 Code의 가드 조건이 정상 경로를 중단하는 것으로 분석됐습니다. 실제 실행 권한을 확인한 결과는 아닙니다.",
+  "가드 조건(jsCode), 오류 처리와 우회 경로가 의도한 동작인지 확인하세요.",
 );
 describeExtended(
   ["shell_supply_chain_analysis_partial"],
@@ -1470,7 +1478,9 @@ export function serviceReportRenderingProfiles(
   report: AssessmentReport,
 ): readonly ServiceReportRenderingProfile[] {
   if (report.engineVersion === "0.12.1") return ["original", "precision"];
-  return report.engineVersion === "0.12.2" ? ["precision"] : ["original"];
+  return ["0.12.2", "0.12.3"].includes(report.engineVersion)
+    ? ["precision"]
+    : ["original"];
 }
 
 /** A deterministic presentation layer. This does not change scanner coverage or authorize publication. */
@@ -1487,7 +1497,7 @@ export function buildServiceReport(
   // Reproduce historical artifacts and their LLM binding with their old semantics.
   const scoped = !legacyServiceReportVersions.has(report.engineVersion);
   const reachabilityScoped = scoped && report.engineVersion !== "0.9.0";
-  const extendedDiagnostics = ["0.12.0", "0.12.1", "0.12.2"].includes(
+  const extendedDiagnostics = ["0.12.0", "0.12.1", "0.12.2", "0.12.3"].includes(
     report.engineVersion,
   );
   const groupAnalysisGaps = extendedDiagnostics;
@@ -1741,12 +1751,17 @@ export function buildServiceReport(
       }
       for (const diagnostic of rule.diagnostics) {
         const legacyDescription =
+          (report.engineVersion === "0.12.3" &&
+          diagnostic.code === "code_guard_blocks_normal_path"
+            ? extendedDiagnosticDescriptions.get(diagnostic.code)
+            : undefined) ??
           diagnosticDescriptions.get(diagnostic.code) ??
           (extendedDiagnostics
             ? extendedDiagnosticDescriptions.get(diagnostic.code)
             : undefined);
         const cause = classifyCoverageCause(diagnostic.code, {
           extended: extendedDiagnostics,
+          current: report.engineVersion === "0.12.3",
         });
         const known =
           legacyDescription !== undefined ||
@@ -1754,6 +1769,7 @@ export function buildServiceReport(
         const group = scoped
           ? serviceDiagnosticDisposition(diagnostic.code, {
               extended: extendedDiagnostics,
+              current: report.engineVersion === "0.12.3",
             })
           : (legacyDescription ?? unknownDiagnostic).group;
         const description =

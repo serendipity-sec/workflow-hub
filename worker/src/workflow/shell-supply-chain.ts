@@ -1,9 +1,56 @@
 type Command = {
   words: string[];
+  literals: boolean[];
   after: string;
   downloadSubstitution: boolean;
 };
 type Parsed = { commands: Command[]; nested: Parsed[]; complete: boolean };
+
+const shells = ["sh", "bash", "zsh", "dash", "ash"];
+type ShellInvocation = {
+  mode: "stdin" | "command" | "file" | "syntax" | "unknown";
+  scriptIndex?: number;
+};
+function shellInvocation(command: Command): ShellInvocation | undefined {
+  const name = executable(command);
+  if (!shells.includes(name)) return;
+  let stdin = false,
+    syntax = false;
+  const start = executableIndex(command)!;
+  for (let i = start + 1; i < command.words.length; i++) {
+    const word = command.words[i]!;
+    if (!command.literals[i]) return { mode: "unknown" };
+    if (word === "--")
+      return {
+        mode: syntax
+          ? "syntax"
+          : stdin || i === command.words.length - 1
+            ? "stdin"
+            : "file",
+      };
+    if (word === "-")
+      return {
+        mode: syntax
+          ? "syntax"
+          : stdin || i === command.words.length - 1
+            ? "stdin"
+            : "file",
+      };
+    if (/^-[a-zA-Z]+$/.test(word)) {
+      if (!/^-[abefhikmnptuvxBCEHPTlsc]+$/.test(word))
+        return { mode: "unknown" };
+      syntax ||= word.includes("n");
+      stdin ||= word.includes("s");
+      if (word.includes("c"))
+        return { mode: syntax ? "syntax" : "command", scriptIndex: i + 1 };
+      continue;
+    }
+    if (word.startsWith("-") || word.startsWith("+"))
+      return { mode: "unknown" };
+    return { mode: syntax ? "syntax" : stdin ? "stdin" : "file" };
+  }
+  return { mode: syntax ? "syntax" : "stdin" };
+}
 
 // A small lexical shell profile, not a shell evaluator. Operators inside quoted
 // words are data; substitutions are separately parsed as executable syntax.
@@ -14,20 +61,27 @@ function shellCommands(source: string, depth = 0): Parsed {
     return result;
   }
   let words: string[] = [],
+    literals: boolean[] = [],
     word = "",
+    literal = true,
     started = false,
     quote = "";
   let downloadSubstitution = false;
   const flushWord = () => {
-    if (started) words.push(word);
+    if (started) {
+      words.push(word);
+      literals.push(literal);
+    }
     word = "";
     started = false;
+    literal = true;
   };
   const flush = (after: string) => {
     flushWord();
     if (words.length)
-      result.commands.push({ words, after, downloadSubstitution });
+      result.commands.push({ words, literals, after, downloadSubstitution });
     words = [];
+    literals = [];
     downloadSubstitution = false;
   };
   for (let i = 0; i < source.length; i++) {
@@ -40,7 +94,10 @@ function shellCommands(source: string, depth = 0): Parsed {
       const next = source[++i];
       if (next === undefined) result.complete = false;
       else if (next !== "\n") {
-        word += next;
+        word +=
+          quote === '"' && !["$", "`", '"', "\\"].includes(next)
+            ? "\\" + next
+            : next;
         started = true;
       }
       continue;
@@ -73,6 +130,7 @@ function shellCommands(source: string, depth = 0): Parsed {
       result.complete &&= end < source.length && nested.complete;
       downloadSubstitution ||= nested.commands.some(isDownload);
       word += "$(...)";
+      literal = false;
       started = true;
       i = end;
       continue;
@@ -88,13 +146,17 @@ function shellCommands(source: string, depth = 0): Parsed {
       result.complete &&= end < source.length && nested.complete;
       downloadSubstitution ||= nested.commands.some(isDownload);
       word += "$(...)";
+      literal = false;
       started = true;
       i = end;
       continue;
     }
     if (quote === '"') {
       if (ch === '"') quote = "";
-      else word += ch;
+      else {
+        word += ch;
+        if (ch === "$") literal = false;
+      }
       continue;
     }
     if (ch === "'" || ch === '"') {
@@ -105,6 +167,68 @@ function shellCommands(source: string, depth = 0): Parsed {
     if (ch === "#" && !started) {
       while (i < source.length && source[i] !== "\n") i++;
       flush("\n");
+      continue;
+    }
+    if (ch === "<" && source[i + 1] === "<") {
+      // A supported here-document is input data, not a sequence of commands.
+      // For an unknown delimiter/boundary, stop before interpreting its body.
+      const descriptor =
+        started &&
+        literal &&
+        /^\d+$/.test(word) &&
+        source.slice(i - word.length, i) === word &&
+        (i === word.length || /[\s;&|]/.test(source[i - word.length - 1]!));
+      // Descriptor routing is outside this stdin-only profile. Its body must
+      // not be interpreted as a script, nor its number as a script filename.
+      if (descriptor) {
+        word = "";
+        started = false;
+        literal = true;
+        result.complete = false;
+      }
+      flushWord();
+      const match =
+        /^<<(-?)[ \t]*(?:'([\w.-]+)'|"([\w.-]+)"|([\w.-]+))[ \t]*(?:\r?\n)/.exec(
+          source.slice(i),
+        );
+      if (!match) {
+        result.complete = false;
+        break;
+      }
+      const delimiter = match[2] ?? match[3] ?? match[4]!;
+      const quoted = match[2] !== undefined || match[3] !== undefined;
+      const bodyStart = i + match[0].length;
+      let lineStart = bodyStart,
+        end = -1;
+      while (lineStart <= source.length) {
+        const newline = source.indexOf("\n", lineStart);
+        const lineEnd = newline < 0 ? source.length : newline;
+        let line = source.slice(lineStart, lineEnd).replace(/\r$/, "");
+        if (match[1]) line = line.replace(/^\t+/, "");
+        if (line === delimiter) {
+          end = lineEnd;
+          break;
+        }
+        if (newline < 0) break;
+        lineStart = newline + 1;
+      }
+      if (end < 0) {
+        result.complete = false;
+        break;
+      }
+      // Unquoted bodies can execute substitutions. Do not claim full coverage.
+      if (!quoted && /[$`\\]/.test(source.slice(bodyStart, lineStart)))
+        result.complete = false;
+      if (
+        !descriptor &&
+        shellInvocation({ words, literals, after: "", downloadSubstitution })
+          ?.mode === "stdin"
+      )
+        result.nested.push(
+          shellCommands(source.slice(bodyStart, lineStart), depth + 1),
+        );
+      flush("\n");
+      i = end;
       continue;
     }
     if (ch === ";" || ch === "|" || ch === "&" || ch === "\n") {
@@ -118,27 +242,75 @@ function shellCommands(source: string, depth = 0): Parsed {
     }
     // These forms require shell grammar beyond this lexical profile. They can
     // never establish integrity or a successfully applied commit pin.
-    if (/[`<>]/.test(ch)) result.complete = false;
+    if (/[`(){}<>]/.test(ch)) result.complete = false;
+    if (ch === "$") literal = false;
     word += ch;
     started = true;
   }
   if (quote) result.complete = false;
   flush("");
-  for (const command of result.commands)
+  for (const command of result.commands) {
+    const invocation = shellInvocation(command);
+    if (invocation?.mode === "unknown") result.complete = false;
+    if (invocation?.mode === "command") {
+      const scriptIndex = invocation.scriptIndex!;
+      if (!command.literals[scriptIndex]) {
+        result.complete = false;
+        continue;
+      }
+      const nested = shellCommands(command.words[scriptIndex]!, depth + 1);
+      result.nested.push(nested);
+    }
+    // Expansions can change command/argument grammar and positional scripts.
+    if (command.literals.some((value) => !value)) result.complete = false;
+    if (executableIndex(command) === undefined) result.complete = false;
     if (
-      isInterpreter(command) &&
-      command.words[1] === "-c" &&
-      command.words.length === 3
+      [
+        "if",
+        "then",
+        "elif",
+        "else",
+        "fi",
+        "for",
+        "select",
+        "while",
+        "until",
+        "do",
+        "done",
+        "case",
+        "esac",
+        "function",
+        "!",
+        "time",
+        "coproc",
+        "[[",
+        "]]",
+        "command",
+        "builtin",
+        "exec",
+        "eval",
+      ].includes(executable(command))
     )
-      result.nested.push(shellCommands(command.words[2]!, depth + 1));
+      result.complete = false;
+  }
   return result;
 }
 
+const executableIndex = (command: Command): number | undefined => {
+  for (let index = 0; index < command.words.length; index++) {
+    const word = command.words[index]!;
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(word)) continue;
+    const name = word.split("/").at(-1)!;
+    if (["sudo", "env"].includes(name)) continue;
+    // Wrapper options require their own argument grammar. Preserve a gap.
+    if (word.startsWith("-")) return undefined;
+    return index;
+  }
+  return undefined;
+};
 const executable = (command: Command): string => {
-  const words = [...command.words];
-  while (["sudo", "env"].includes(words[0] ?? "")) words.shift();
-  while (/^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0] ?? "")) words.shift();
-  return (words[0] ?? "").split("/").at(-1)!;
+  const index = executableIndex(command);
+  return index === undefined ? "" : command.words[index]!.split("/").at(-1)!;
 };
 const isDownload = (command: Command): boolean =>
   ["curl", "wget", "fetch"].includes(executable(command));
@@ -173,6 +345,8 @@ function pinnedBuild(parsed: Parsed): boolean {
   if (!parsed.complete || commands.filter(remoteClone).length !== 1)
     return false;
   const start = commands.findIndex(remoteClone);
+  // An earlier OR/conditional list can skip the clone yet run later commands.
+  if (start !== 0) return false;
   const clone = commands[start]!;
   // Only the unambiguous clone <url> [directory] form is a proof.
   if (

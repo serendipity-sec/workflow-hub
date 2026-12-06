@@ -1045,6 +1045,7 @@ function httpRules(
                 "configuration",
                 "info",
               );
+              outboundBody(result, node);
             } else {
               if (literalUrl && localOrPrivateHost(literalUrl.hostname)) {
                 const configured = finding(

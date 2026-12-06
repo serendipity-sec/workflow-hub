@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { parse } from "acorn";
 import test from "node:test";
+import { pythonExecutable as findPythonExecutable } from "../test-support/python-executable.mjs";
 import { analyzeStatic } from "../dist/analysis/static-engine.js";
 import { assessBytes } from "../dist/assessment/assessment-engine.js";
 import {
@@ -83,6 +83,7 @@ test("PR91-1: js-builtin-proofs enforces lexical ScopeBounds outside blocks", ()
     const ok = outer.trim();
     if ($json.flag) {
       let inner = "xyz";
+      inner.trim();
     }
     const afterBlock = inner.trim();
   `;
@@ -112,6 +113,12 @@ test("PR91-1: js-builtin-proofs enforces lexical ScopeBounds outside blocks", ()
   assert.equal(proofs.fact(okOuterRef).kind, "string");
   assert.ok(leakedInnerRef);
   assert.equal(proofs.fact(leakedInnerRef).kind, "unknown");
+  const innerRef = idents.find(
+    (id) => id.name === "inner" && id.start === src.indexOf("inner.trim()"),
+  );
+  assert.ok(innerRef);
+  assert.equal(proofs.initializedReference(innerRef), true);
+  assert.equal(proofs.initializedReference(leakedInnerRef), false);
 });
 
 test("PR91-2: value-flow preserves disabled paths and flow_alternative_limit past 64 alternatives", () => {
@@ -628,22 +635,7 @@ test("CMP-16: Python DB-API analyzer detects external/dynamic SQL while sparing 
     ],
     connections: {},
   };
-  const pythonExecutable = (() => {
-    if (process.env.PYTHON) return process.env.PYTHON;
-    for (const cmd of process.platform === "win32"
-      ? ["python", "python3"]
-      : ["python3", "python"]) {
-      try {
-        return execFileSync(cmd, ["-c", "import sys; print(sys.executable)"], {
-          encoding: "utf8",
-          stdio: ["ignore", "pipe", "ignore"],
-        }).trim();
-      } catch {
-        // Probe next command
-      }
-    }
-    throw new Error("No python executable found for regression test");
-  })();
+  const pythonExecutable = findPythonExecutable();
   const ctx = createContext(encode(doc));
   const nativeRes = await runNativeInspection(ctx, {
     modes: ["python"],

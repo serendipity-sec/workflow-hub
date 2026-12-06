@@ -311,39 +311,124 @@ def run(mode, fields):
                 if len(nodes) > 10000:
                     diagnostic("python_ast_limit", index)
                     continue
-                aliases = {name: "builtins." + name for name in ("eval", "exec", "compile", "print", "open", "__import__")}
-                tainted = {"_query", "query"} if field.get("inputProfile") == "model_tool" else {"_json", "_input", "_items", "_item", "items"}
+                # Bindings are lexical: a function parameter named sql cannot
+                # invalidate an unrelated module-level constant of that name.
+                scopes = {0: {"parent": None, "kind": "module", "locals": set(), "globals": set(), "nonlocals": set()}}
+                node_scopes = {}
+                default_scopes = {}
+                pending = [(tree, 0)]
+                while pending:
+                    current, scope = pending.pop()
+                    scope = default_scopes.get(id(current), scope)
+                    node_scopes[id(current)] = scope
+                    info = scopes[scope]
+                    if isinstance(current, ast.Name) and isinstance(current.ctx, ast.Store):
+                        info["locals"].add(current.id)
+                    elif isinstance(current, ast.arg):
+                        info["locals"].add(current.arg)
+                    elif isinstance(current, ast.Global):
+                        info["globals"].update(current.names)
+                    elif isinstance(current, ast.Nonlocal):
+                        info["nonlocals"].update(current.names)
+                    elif isinstance(current, (ast.Import, ast.ImportFrom)):
+                        info["locals"].update(entry.asname or (entry.name.split(".")[0] if isinstance(current, ast.Import) else entry.name) for entry in current.names)
+                    elif isinstance(current, ast.ExceptHandler) and current.name:
+                        info["locals"].add(current.name)
+                    elif isinstance(current, (ast.MatchAs, ast.MatchStar)) and current.name:
+                        info["locals"].add(current.name)
+                    elif isinstance(current, ast.MatchMapping) and current.rest:
+                        info["locals"].add(current.rest)
+                    if isinstance(current, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+                        child = len(scopes)
+                        scopes[child] = {"parent": scope, "kind": "comprehension", "locals": set(), "globals": set(), "nonlocals": set()}
+                        for field_name, value in ast.iter_fields(current):
+                            for part in value if isinstance(value, list) else [value]:
+                                if isinstance(part, ast.AST):
+                                    pending.append((part, child))
+                        # Only the first iterable is evaluated in the outer scope.
+                        if current.generators:
+                            default_scopes[id(current.generators[0].iter)] = scope
+                        continue
+                    if isinstance(current, ast.NamedExpr) and info["kind"] == "comprehension":
+                        owner = scope
+                        while scopes[owner]["kind"] == "comprehension":
+                            owner = scopes[owner]["parent"]
+                        pending.extend([(current.target, owner), (current.value, scope)])
+                        continue
+                    if isinstance(current, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+                        if not isinstance(current, ast.Lambda):
+                            info["locals"].add(current.name)
+                        child = len(scopes)
+                        scopes[child] = {"parent": scope, "kind": "class" if isinstance(current, ast.ClassDef) else "function", "locals": set(), "globals": set(), "nonlocals": set()}
+                        for field_name, value in ast.iter_fields(current):
+                            children = value if isinstance(value, list) else [value]
+                            for part in children:
+                                if isinstance(part, ast.AST):
+                                    pending.append((part, child if field_name in ("body", "args") else scope))
+                        # Defaults execute in the enclosing scope.
+                        if hasattr(current, "args"):
+                            default_scopes.update((id(part), scope) for part in [*current.args.defaults, *current.args.kw_defaults] if part is not None)
+                        continue
+                    pending.extend((part, scope) for part in ast.iter_child_nodes(current))
+
+                def binding_key(name, node):
+                    scope = node_scopes.get(id(node), 0)
+                    while scope:
+                        info = scopes[scope]
+                        if name in info["globals"]:
+                            return (0, name)
+                        if name in info["locals"] and name not in info["nonlocals"]:
+                            return (scope, name)
+                        scope = info["parent"]
+                        # Methods do not close over class namespace bindings.
+                        if info["kind"] in ("function", "comprehension") and scopes[scope]["kind"] == "class":
+                            scope = scopes[scope]["parent"]
+                    return (0, name)
+
+                def key(node):
+                    return binding_key(node.id, node)
+
+                aliases = {(0, name): "builtins." + name for name in ("eval", "exec", "compile", "print", "open", "__import__")}
+                tainted = {(0, name) for name in ({"_query", "query"} if field.get("inputProfile") == "model_tool" else {"_json", "_input", "_items", "_item", "items"})}
                 non_static = set(tainted)
                 for item in nodes:
                     if isinstance(item, ast.Import):
                         for entry in item.names:
-                            aliases[entry.asname or entry.name.split(".")[0]] = entry.name if entry.asname else entry.name.split(".")[0]
+                            aliases[binding_key(entry.asname or entry.name.split(".")[0], item)] = entry.name if entry.asname else entry.name.split(".")[0]
                     elif isinstance(item, ast.ImportFrom) and item.module:
                         for entry in item.names:
                             if entry.name == "*":
                                 diagnostic("python_wildcard_import_unresolved", index)
                             else:
-                                aliases[entry.asname or entry.name] = item.module + "." + entry.name
+                                aliases[binding_key(entry.asname or entry.name, item)] = item.module + "." + entry.name
                     elif isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                        aliases.pop(item.name, None)
-                        non_static.add(item.name)
+                        aliases.pop(binding_key(item.name, item), None)
+                        non_static.add(binding_key(item.name, item))
                         if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
                             for arg in [*item.args.posonlyargs, *item.args.args, *item.args.kwonlyargs]:
-                                non_static.add(arg.arg)
+                                non_static.add(binding_key(arg.arg, arg))
                             if item.args.vararg:
-                                non_static.add(item.args.vararg.arg)
+                                non_static.add(binding_key(item.args.vararg.arg, item.args.vararg))
                             if item.args.kwarg:
-                                non_static.add(item.args.kwarg.arg)
-                    elif isinstance(item, (ast.For, ast.AsyncFor)):
+                                non_static.add(binding_key(item.args.kwarg.arg, item.args.kwarg))
+                    elif isinstance(item, ast.Lambda):
+                        for arg in [*item.args.posonlyargs, *item.args.args, *item.args.kwonlyargs, item.args.vararg, item.args.kwarg]:
+                            if arg:
+                                non_static.add(binding_key(arg.arg, arg))
+                    elif isinstance(item, (ast.For, ast.AsyncFor, ast.comprehension)):
                         for binding in ast.walk(item.target):
                             if isinstance(binding, ast.Name):
-                                non_static.add(binding.id)
+                                non_static.add(key(binding))
                     elif isinstance(item, ast.ExceptHandler) and item.name:
-                        non_static.add(item.name)
+                        non_static.add(binding_key(item.name, item))
                     elif isinstance(item, ast.AugAssign):
                         for binding in ast.walk(item.target):
                             if isinstance(binding, ast.Name):
-                                non_static.add(binding.id)
+                                non_static.add(key(binding))
+                    elif isinstance(item, (ast.MatchAs, ast.MatchStar)) and item.name:
+                        non_static.add(binding_key(item.name, item))
+                    elif isinstance(item, ast.MatchMapping) and item.rest:
+                        non_static.add(binding_key(item.rest, item))
 
                 def name_of(item):
                     # Iterative resolution prevents RecursionError on deep chains
@@ -354,13 +439,13 @@ def run(mode, fields):
                         item = item.value
                     if not isinstance(item, ast.Name):
                         return ""
-                    base = aliases.get(item.id, "")
+                    base = aliases.get(key(item), "")
                     if not base:
                         return ""
                     return ".".join([base, *reversed(attributes)])
 
                 def external(item):
-                    return any(isinstance(part, ast.Name) and part.id in tainted for part in ast.walk(item))
+                    return any(isinstance(part, ast.Name) and key(part) in tainted for part in ast.walk(item))
 
                 db_connect_calls = {
                     "sqlite3.connect",
@@ -386,7 +471,7 @@ def run(mode, fields):
                             isinstance(expr.func, ast.Attribute)
                             and expr.func.attr == "connect"
                             and isinstance(expr.func.value, ast.Name)
-                            and expr.func.value.id in db_connections
+                            and key(expr.func.value) in db_connections
                         )
                     )
 
@@ -398,7 +483,7 @@ def run(mode, fields):
                         and (
                             (
                                 isinstance(expr.func.value, ast.Name)
-                                and expr.func.value.id in db_connections
+                                and key(expr.func.value) in db_connections
                             )
                             or is_connect_expr(expr.func.value)
                         )
@@ -409,9 +494,9 @@ def run(mode, fields):
                         return True
                     if isinstance(expr, ast.Name):
                         return (
-                            expr.id in static_strings
-                            and expr.id not in non_static
-                            and expr.id not in tainted
+                            key(expr) in static_strings
+                            and key(expr) not in non_static
+                            and key(expr) not in tainted
                         )
                     if isinstance(expr, ast.BinOp) and isinstance(expr.op, ast.Add):
                         return is_static_sql_expr(expr.left) and is_static_sql_expr(
@@ -435,6 +520,23 @@ def run(mode, fields):
                 for _ in range(8):
                     changed = False
                     for item in nodes:
+                        if isinstance(item, ast.comprehension) and external(item.iter):
+                            for binding in ast.walk(item.target):
+                                if isinstance(binding, ast.Name) and key(binding) not in tainted:
+                                    tainted.add(key(binding))
+                                    changed = True
+                        if isinstance(item, ast.Match) and external(item.subject):
+                            for case in item.cases:
+                                for capture in ast.walk(case.pattern):
+                                    name = capture.name if isinstance(capture, (ast.MatchAs, ast.MatchStar)) else capture.rest if isinstance(capture, ast.MatchMapping) else None
+                                    if name and binding_key(name, capture) not in tainted:
+                                        tainted.add(binding_key(name, capture))
+                                        changed = True
+                        if isinstance(item, ast.AugAssign) and external(item.value):
+                            for binding in ast.walk(item.target):
+                                if isinstance(binding, ast.Name) and key(binding) not in tainted:
+                                    tainted.add(key(binding))
+                                    changed = True
                         if isinstance(item, (ast.With, ast.AsyncWith)):
                             for witem in item.items:
                                 if not witem.optional_vars:
@@ -444,22 +546,22 @@ def run(mode, fields):
                                 # static SQL binding can no longer prove it.
                                 for binding in ast.walk(witem.optional_vars):
                                     if isinstance(binding, ast.Name):
-                                        if binding.id not in non_static:
-                                            non_static.add(binding.id)
-                                            static_strings.discard(binding.id)
+                                        if key(binding) not in non_static:
+                                            non_static.add(key(binding))
+                                            static_strings.discard(key(binding))
                                             changed = True
-                                        if external(witem.context_expr) and binding.id not in tainted:
-                                            tainted.add(binding.id)
+                                        if external(witem.context_expr) and key(binding) not in tainted:
+                                            tainted.add(key(binding))
                                             changed = True
                                 if is_connect_expr(witem.context_expr):
                                     for binding in ast.walk(witem.optional_vars):
-                                        if isinstance(binding, ast.Name) and binding.id not in db_connections:
-                                            db_connections.add(binding.id)
+                                        if isinstance(binding, ast.Name) and key(binding) not in db_connections:
+                                            db_connections.add(key(binding))
                                             changed = True
                                 elif is_cursor_expr(witem.context_expr):
                                     for binding in ast.walk(witem.optional_vars):
-                                        if isinstance(binding, ast.Name) and binding.id not in db_cursors:
-                                            db_cursors.add(binding.id)
+                                        if isinstance(binding, ast.Name) and key(binding) not in db_cursors:
+                                            db_cursors.add(key(binding))
                                             changed = True
                             continue
                         if not isinstance(item, (ast.Assign, ast.AnnAssign, ast.NamedExpr)) or item.value is None:
@@ -470,26 +572,26 @@ def run(mode, fields):
                             for binding in ast.walk(target):
                                 if isinstance(binding, ast.Name):
                                     alias = name_of(assigned)
-                                    if alias and aliases.get(binding.id) != alias:
-                                        aliases[binding.id] = alias
+                                    if alias and aliases.get(key(binding)) != alias:
+                                        aliases[key(binding)] = alias
                                         changed = True
-                                    if external(assigned) and binding.id not in tainted:
-                                        tainted.add(binding.id)
+                                    if external(assigned) and key(binding) not in tainted:
+                                        tainted.add(key(binding))
                                         changed = True
-                                    if is_connect_expr(assigned) and binding.id not in db_connections:
-                                        db_connections.add(binding.id)
+                                    if is_connect_expr(assigned) and key(binding) not in db_connections:
+                                        db_connections.add(key(binding))
                                         changed = True
-                                    elif is_cursor_expr(assigned) and binding.id not in db_cursors:
-                                        db_cursors.add(binding.id)
+                                    elif is_cursor_expr(assigned) and key(binding) not in db_cursors:
+                                        db_cursors.add(key(binding))
                                         changed = True
                                     if is_static_sql_expr(assigned):
-                                        if binding.id not in non_static and binding.id not in static_strings:
-                                            static_strings.add(binding.id)
+                                        if key(binding) not in non_static and key(binding) not in static_strings:
+                                            static_strings.add(key(binding))
                                             changed = True
                                     else:
-                                        if binding.id not in non_static:
-                                            non_static.add(binding.id)
-                                            static_strings.discard(binding.id)
+                                        if key(binding) not in non_static:
+                                            non_static.add(key(binding))
+                                            static_strings.discard(key(binding))
                                             changed = True
                     if not changed:
                         break
@@ -508,7 +610,7 @@ def run(mode, fields):
                         and (
                             (
                                 isinstance(item.func.value, ast.Name)
-                                and item.func.value.id in (db_connections | db_cursors)
+                                and key(item.func.value) in (db_connections | db_cursors)
                             )
                             or is_cursor_expr(item.func.value)
                             or is_connect_expr(item.func.value)
