@@ -19,7 +19,7 @@ HTTP 표의 `url`은 `parameters.url`의 초기 요청 URL이다. 응답 `Link`�
 
 - 지원 표현식은 `$json`의 점 표기 필드와 `$('Node').first().json`의 점 표기 필드다. 일반 JavaScript, 배열 접근, 변환 함수는 해석하지 않는다.
 - HTTP URL과 응답 필드의 표현식은 n8n의 `=` 접두사가 있을 때만 해석한다. Postgres 쿼리는 별도 처리기가 원문 안의 `{{...}}`도 치환하므로 두 의미를 구분한다.
-- URL의 숫자·축약 IPv4 표기는 WHATWG URL 정규화 후 비교한다. 현재 로컬 주소 프로필은 IPv4의 0/8, 사설·공유·루프백·링크로컬 범위와 `localhost`, IPv6의 미지정·루프백·unique-local·link-local 및 해당 IPv4-mapped 표기다. 전체 특수 주소·DNS·클라우드 메타데이터 인증 정책 목록은 아니다. HTTP/HTTPS 외 고정 스킴은 미지원으로 남긴다.
+- URL의 숫자·축약 IPv4 표기는 WHATWG URL 정규화 후 비교한다. 현재 로컬 주소 프로필(SSRF와 매핑된 HTTP 목적지 규칙이 함께 사용)은 IPv4의 0/8, 사설·공유(100.64/10)·루프백·링크로컬 범위와 `localhost`(끝 점과 `*.localhost` 포함), IPv6의 미지정·루프백·unique-local·link-local·폐지된 site-local(`fec0::/10`) 및 해당 IPv4-mapped 표기, 이름으로 접근하는 클라우드 메타데이터 호스트(`metadata`, `metadata.google.internal`, `instance-data`, `instance-data.ec2.internal`)다(#60). 이름은 DNS로 해석하지 않으므로 전체 특수 주소·DNS·클라우드 메타데이터 인증 정책 목록은 아니다. 알려진 미포함: 192.0.0.0/24(예: 192.0.0.192 메타데이터), 198.18.0.0/15, IPv4-compatible·NAT64(`64:ff9b::/96`)·6to4(`2002::/16`)에 담긴 IPv4. HTTP/HTTPS 외 고정 스킴은 미지원으로 남긴다.
 - 현재 아이템 참조는 단일 입력의 IF 2/2.1/2.2/2.3, No Operation 1, 고정 interval Wait 1/1.1과 아래 검증된 Switch rules 출력을 통과시킨다. SQL의 숫자 증명은 기존 ValueFlow의 지원 버전·엄격한 조건·같은 valueId에 한정하며 노드 존재 자체로 인정하지 않는다. HTTP/DB 노드의 출력 JSON을 이전 Webhook 입력과 같다고 가정하지 않는다.
 - 직접 원본 참조는 이름으로 지정한 Webhook과 실제 선언 연결 경로를 확인한다. 노드 이름은 내부 조회에만 쓰고 결과에 복사하지 않는다.
 - Code, Merge, 미지원 노드의 효과는 해당 규칙의 미지원 범위로 남긴다. 이 때문에 별도로 확인된 URL·SQL 설정 근거를 지우지 않는다.

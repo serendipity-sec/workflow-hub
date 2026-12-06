@@ -1266,9 +1266,7 @@
           "verdict": "no_false_positive",
           "adjudication": {},
           "matchingCodes": [],
-          "gapCodes": [
-            "javascript_semantics_partially_analyzed"
-          ]
+          "gapCodes": ["javascript_semantics_partially_analyzed"]
         },
         {
           "kind": "absence",
@@ -1343,9 +1341,7 @@
           "verdict": "no_false_positive",
           "adjudication": {},
           "matchingCodes": [],
-          "gapCodes": [
-            "remote_host_permissions_and_directory_unverified"
-          ]
+          "gapCodes": ["remote_host_permissions_and_directory_unverified"]
         }
       ],
       "warningCountExcludingPii": 10,
@@ -1457,9 +1453,7 @@
           "verdict": "no_false_positive",
           "adjudication": {},
           "matchingCodes": [],
-          "gapCodes": [
-            "opaque_node_effects"
-          ]
+          "gapCodes": ["opaque_node_effects"]
         },
         {
           "kind": "coverage",
@@ -1469,9 +1463,7 @@
           "verdict": "covered_or_flagged",
           "adjudication": {},
           "matchingCodes": [],
-          "gapCodes": [
-            "opaque_node_effects"
-          ]
+          "gapCodes": ["opaque_node_effects"]
         }
       ],
       "warningCountExcludingPii": 2,
@@ -1497,9 +1489,7 @@
           "verdict": "gap_only",
           "adjudication": {},
           "matchingCodes": [],
-          "gapCodes": [
-            "opaque_node_effects"
-          ]
+          "gapCodes": ["opaque_node_effects"]
         },
         {
           "kind": "risk",
@@ -1509,9 +1499,7 @@
           "verdict": "gap_only",
           "adjudication": {},
           "matchingCodes": [],
-          "gapCodes": [
-            "opaque_node_effects"
-          ]
+          "gapCodes": ["opaque_node_effects"]
         },
         {
           "kind": "risk",
@@ -1521,9 +1509,7 @@
           "verdict": "gap_only",
           "adjudication": {},
           "matchingCodes": [],
-          "gapCodes": [
-            "opaque_node_effects"
-          ]
+          "gapCodes": ["opaque_node_effects"]
         }
       ],
       "warningCountExcludingPii": 9,
@@ -1560,9 +1546,7 @@
           "verdict": "no_false_positive",
           "adjudication": {},
           "matchingCodes": [],
-          "gapCodes": [
-            "builtin_capability_profile_unreviewed"
-          ]
+          "gapCodes": ["builtin_capability_profile_unreviewed"]
         }
       ],
       "warningCountExcludingPii": 1,
@@ -1600,16 +1584,11 @@
             "id": "n8n-20110",
             "index": 13,
             "reason": "Network capability is detected under code_execution; bounded destination analysis remains limited.",
-            "categories": [
-              "ssrf",
-              "code_execution"
-            ],
+            "categories": ["ssrf", "code_execution"],
             "scopeCategory": "ssrf",
             "evidenceCode": "javascript_network_call_capability|http_destination"
           },
-          "matchingCodes": [
-            "javascript_network_call_capability"
-          ],
+          "matchingCodes": ["javascript_network_call_capability"],
           "gapCodes": [
             "javascript_control_flow_partial",
             "javascript_semantics_partially_analyzed"
@@ -1638,9 +1617,7 @@
           "reason": "Public contact webhook has no configured node authentication; this is a configuration candidate, not proven exploitation.",
           "verdict": "detected",
           "adjudication": {},
-          "matchingCodes": [
-            "webhook_authentication_default_none"
-          ],
+          "matchingCodes": ["webhook_authentication_default_none"],
           "gapCodes": []
         },
         {
@@ -1716,9 +1693,7 @@
           "verdict": "gap_only",
           "adjudication": {},
           "matchingCodes": [],
-          "gapCodes": [
-            "unsupported_node_version"
-          ]
+          "gapCodes": ["unsupported_node_version"]
         },
         {
           "kind": "risk",
@@ -1741,9 +1716,7 @@
           "verdict": "gap_only",
           "adjudication": {},
           "matchingCodes": [],
-          "gapCodes": [
-            "unsupported_node_version"
-          ]
+          "gapCodes": ["unsupported_node_version"]
         }
       ],
       "warningCountExcludingPii": 0,
@@ -1794,12 +1767,8 @@
           "reason": "allowUnauthorizedCerts is explicitly true.",
           "verdict": "detected",
           "adjudication": {},
-          "matchingCodes": [
-            "tls_certificate_validation_disabled"
-          ],
-          "gapCodes": [
-            "transport_url_unresolved"
-          ]
+          "matchingCodes": ["tls_certificate_validation_disabled"],
+          "gapCodes": ["transport_url_unresolved"]
         },
         {
           "kind": "risk",
@@ -1866,12 +1835,7 @@
             "id": "github-02",
             "index": 7,
             "reason": "Nested LangChain code is not analyzed, but explicit node-profile/opaque-effect gaps exist under dependencies/ssrf/sql; classify as gap, not silently safe.",
-            "gapCategories": [
-              "code_execution",
-              "dependencies",
-              "ssrf",
-              "sql"
-            ]
+            "gapCategories": ["code_execution", "dependencies", "ssrf", "sql"]
           },
           "matchingCodes": [],
           "gapCodes": [
@@ -1891,12 +1855,7 @@
             "id": "github-02",
             "index": 8,
             "reason": "Same nested LangChain code gap.",
-            "gapCategories": [
-              "code_execution",
-              "dependencies",
-              "ssrf",
-              "sql"
-            ]
+            "gapCategories": ["code_execution", "dependencies", "ssrf", "sql"]
           },
           "matchingCodes": [],
           "gapCodes": [
@@ -1975,9 +1934,7 @@
           "reason": "Voice webhook has no configured authentication.",
           "verdict": "detected",
           "adjudication": {},
-          "matchingCodes": [
-            "webhook_authentication_default_none"
-          ],
+          "matchingCodes": ["webhook_authentication_default_none"],
           "gapCodes": []
         },
         {
@@ -1990,11 +1947,7 @@
             "id": "github-04",
             "index": 5,
             "reason": "Shared session risk is detected under code_execution/dependencies; request_auth-only matching was a rubric category error.",
-            "categories": [
-              "request_auth",
-              "code_execution",
-              "dependencies"
-            ],
+            "categories": ["request_auth", "code_execution", "dependencies"],
             "evidenceCode": "memory_(cross_subject_key|constant_session_key)_candidate"
           },
           "matchingCodes": [
@@ -2049,11 +2002,7 @@
             "id": "github-05",
             "index": 1,
             "reason": "Unreviewed AI database tool has node-profile/opaque-effect gaps.",
-            "gapCategories": [
-              "sql",
-              "dependencies",
-              "ssrf"
-            ]
+            "gapCategories": ["sql", "dependencies", "ssrf"]
           },
           "matchingCodes": [],
           "gapCodes": [
@@ -2234,9 +2183,7 @@
           "verdict": "no_false_positive",
           "adjudication": {},
           "matchingCodes": [],
-          "gapCodes": [
-            "dns_redirect_and_network_access_unverified"
-          ]
+          "gapCodes": ["dns_redirect_and_network_access_unverified"]
         }
       ],
       "warningCountExcludingPii": 13,
@@ -2303,9 +2250,7 @@
           "verdict": "no_false_positive",
           "adjudication": {},
           "matchingCodes": [],
-          "gapCodes": [
-            "dns_redirect_and_network_access_unverified"
-          ]
+          "gapCodes": ["dns_redirect_and_network_access_unverified"]
         },
         {
           "kind": "absence",
@@ -2341,9 +2286,7 @@
           "reason": "Slack POST webhook has no configured authentication/signature validation in export.",
           "verdict": "detected",
           "adjudication": {},
-          "matchingCodes": [
-            "webhook_authentication_default_none"
-          ],
+          "matchingCodes": ["webhook_authentication_default_none"],
           "gapCodes": []
         }
       ],
@@ -2521,9 +2464,7 @@
           "verdict": "no_false_positive",
           "adjudication": {},
           "matchingCodes": [],
-          "gapCodes": [
-            "dns_redirect_and_network_access_unverified"
-          ]
+          "gapCodes": ["dns_redirect_and_network_access_unverified"]
         }
       ],
       "warningCountExcludingPii": 1,
@@ -2549,9 +2490,7 @@
             "possible_value_source",
             "webhook_input_source"
           ],
-          "gapCodes": [
-            "dns_redirect_and_network_access_unverified"
-          ]
+          "gapCodes": ["dns_redirect_and_network_access_unverified"]
         }
       ],
       "warningCountExcludingPii": 3,
@@ -2574,9 +2513,7 @@
             "configured_nonpublic_destination",
             "http_local_or_private_destination_candidate"
           ],
-          "gapCodes": [
-            "dns_redirect_and_network_access_unverified"
-          ]
+          "gapCodes": ["dns_redirect_and_network_access_unverified"]
         },
         {
           "kind": "risk",
@@ -2585,9 +2522,7 @@
           "reason": "Plaintext HTTP configured.",
           "verdict": "detected",
           "adjudication": {},
-          "matchingCodes": [
-            "plaintext_http_url"
-          ],
+          "matchingCodes": ["plaintext_http_url"],
           "gapCodes": []
         }
       ],
@@ -2608,9 +2543,7 @@
           "verdict": "no_false_positive",
           "adjudication": {},
           "matchingCodes": [],
-          "gapCodes": [
-            "dns_redirect_and_network_access_unverified"
-          ]
+          "gapCodes": ["dns_redirect_and_network_access_unverified"]
         },
         {
           "kind": "absence",
@@ -2692,9 +2625,7 @@
           "reason": "Synthetic configured password has random mixed-case digits; brackets alone do not establish a placeholder.",
           "verdict": "detected",
           "adjudication": {},
-          "matchingCodes": [
-            "literal_credential_field"
-          ],
+          "matchingCodes": ["literal_credential_field"],
           "gapCodes": []
         }
       ],
@@ -2738,10 +2669,7 @@
             "id": "control-python-bound",
             "index": 1,
             "scopeCategory": "sql",
-            "categories": [
-              "sql",
-              "code_execution"
-            ],
+            "categories": ["sql", "code_execution"],
             "evidenceCode": "python_(external_input|dynamic)_sql_call",
             "reason": "Actual Python SQL warnings use code_execution category; match SQL-specific evidence, not category name alone."
           },
@@ -2772,16 +2700,11 @@
             "id": "control-python-dynamic",
             "index": 1,
             "scopeCategory": "sql",
-            "categories": [
-              "sql",
-              "code_execution"
-            ],
+            "categories": ["sql", "code_execution"],
             "evidenceCode": "python_(external_input|dynamic)_sql_call",
             "reason": "Actual Python SQL warnings use code_execution category; match SQL-specific evidence, not category name alone."
           },
-          "matchingCodes": [
-            "python_external_input_sql_call"
-          ],
+          "matchingCodes": ["python_external_input_sql_call"],
           "gapCodes": [
             "javascript_profile_unsupported",
             "python_static_profile_limited",
@@ -2805,9 +2728,7 @@
           "reason": "Literal SMTP TLS boolean must be respected; dynamic setting remains unresolved.",
           "verdict": "detected",
           "adjudication": {},
-          "matchingCodes": [
-            "tls_certificate_validation_disabled"
-          ],
+          "matchingCodes": ["tls_certificate_validation_disabled"],
           "gapCodes": []
         }
       ],
@@ -2848,9 +2769,7 @@
           "verdict": "covered_or_flagged",
           "adjudication": {},
           "matchingCodes": [],
-          "gapCodes": [
-            "dynamic_certificate_validation_option"
-          ]
+          "gapCodes": ["dynamic_certificate_validation_option"]
         }
       ],
       "warningCountExcludingPii": 0,
@@ -2935,89 +2854,67 @@
         "id": "control-guard-mutated",
         "beforeSha256": "defc9e4481d592a86ccf8bd5878d3d597cb4b3cb1a4e84d22f2696c5085d4f8f",
         "afterSha256": "e91f724a79ba435c253f87d9bbaaa5ea142fc9bfeb473788786738b46c161a00",
-        "changes": [
-          "Use reviewed webhook v2 schema"
-        ]
+        "changes": ["Use reviewed webhook v2 schema"]
       },
       {
         "id": "control-guard-overridden",
         "beforeSha256": "b29cc2834326ef577f9821b35b4e92d1f0594516bc042a2633dc20059de8c444",
         "afterSha256": "98593a80ce33f34920e194ff633b1aaf31956b7214a3aad06b8884974c892ed9",
-        "changes": [
-          "Use reviewed webhook v2 schema"
-        ]
+        "changes": ["Use reviewed webhook v2 schema"]
       },
       {
         "id": "control-guard-early-return",
         "beforeSha256": "8e6dad3b83267c554b5142448848893d54b5b8f70e08768f9bbb427870daec30",
         "afterSha256": "6dde375b2d26a61ab1b483ca5be50739716c2be37d332a2400b29c6030450982",
-        "changes": [
-          "Use reviewed webhook v2 schema"
-        ]
+        "changes": ["Use reviewed webhook v2 schema"]
       },
       {
         "id": "control-guard-error-continues",
         "beforeSha256": "ff668160fa8a1f480f97d61e89bb645281e4fcae1833ab787404fe250c92f56e",
         "afterSha256": "e9097ec2654fe49c6a7cbb72aab2a438cf8f467e727291ef9eb968b47d31cadc",
-        "changes": [
-          "Use reviewed webhook v2 schema"
-        ]
+        "changes": ["Use reviewed webhook v2 schema"]
       },
       {
         "id": "control-fixed-origin",
         "beforeSha256": "3cc98ef37893ed742d969c7f803b89de47a3acb72db0ea7b82c9af2008689237",
         "afterSha256": "830db33b822fdb721bb269f9399e9787393dad2761ee23b26c5a38efe9d3993a",
-        "changes": [
-          "Use reviewed webhook v2 schema"
-        ]
+        "changes": ["Use reviewed webhook v2 schema"]
       },
       {
         "id": "control-authority-suffix",
         "beforeSha256": "afacc25f6475597351c18df2d5d6b4974c433f6106a61bd98d1be4165dad5677",
         "afterSha256": "248168ad4c9ec58c93a6a7aa19c258a8bbdc7f0dc40371b817cd945dd420ada6",
-        "changes": [
-          "Use reviewed webhook v2 schema"
-        ]
+        "changes": ["Use reviewed webhook v2 schema"]
       },
       {
         "id": "control-private-http",
         "beforeSha256": "fa148d4a8d00069dac80bb8b93edbf15bd847151c42c14826f519aff6ff7670b",
         "afterSha256": "701f3a5830b40c0a5c143bbf728c490970c5f21240b89250da5bc42d96b092aa",
-        "changes": [
-          "Use reviewed webhook v2 schema"
-        ]
+        "changes": ["Use reviewed webhook v2 schema"]
       },
       {
         "id": "control-owned-public",
         "beforeSha256": "cf659aa5adf6b66489aff899ff7c52f527cf517308acb90aaca8e7cb35c2da85",
         "afterSha256": "cee349a4eb016f68a38aa31ab1f622e13dc4f7e19aba3577f75bd7062e2bae12",
-        "changes": [
-          "Use reviewed webhook v2 schema"
-        ]
+        "changes": ["Use reviewed webhook v2 schema"]
       },
       {
         "id": "control-owned-escape",
         "beforeSha256": "38aef1eb40659987d3e69736a324c239fa2eb35d92853cefb34a112cdd7ab0e0",
         "afterSha256": "52ddc46f783397109aa61a2130965c814252ef93151181a17d534aba7ce18058",
-        "changes": [
-          "Use reviewed webhook v2 schema"
-        ]
+        "changes": ["Use reviewed webhook v2 schema"]
       },
       {
         "id": "control-wrapped-password",
         "beforeSha256": "bedc399f063aa3cc6a931a78727b1631723e50253f97e5ce3000a9a458355782",
         "afterSha256": "43bee55ed28976318d06e5f11a4fdefd28319f49ec1b8de97d9ba1bc7433c83e",
-        "changes": [
-          "Use reviewed Set v3.4 schema"
-        ]
+        "changes": ["Use reviewed Set v3.4 schema"]
       },
       {
         "id": "control-wrapped-marker",
         "beforeSha256": "f27b300883cb2c3d2dc3dab04d213ec62f4da23c502e02d0d12fca24b127729a",
         "afterSha256": "187261df9fd7a4883c5a26f4febfa8c2e8907c52b996c7a5f50ab76222e5bf9d",
-        "changes": [
-          "Use reviewed Set v3.4 schema"
-        ]
+        "changes": ["Use reviewed Set v3.4 schema"]
       },
       {
         "id": "control-python-bound",
@@ -3043,43 +2940,26 @@
         "id": "github-04",
         "index": 5,
         "reason": "Shared session risk is detected under code_execution/dependencies; request_auth-only matching was a rubric category error.",
-        "categories": [
-          "request_auth",
-          "code_execution",
-          "dependencies"
-        ],
+        "categories": ["request_auth", "code_execution", "dependencies"],
         "evidenceCode": "memory_(cross_subject_key|constant_session_key)_candidate"
       },
       {
         "id": "github-02",
         "index": 7,
         "reason": "Nested LangChain code is not analyzed, but explicit node-profile/opaque-effect gaps exist under dependencies/ssrf/sql; classify as gap, not silently safe.",
-        "gapCategories": [
-          "code_execution",
-          "dependencies",
-          "ssrf",
-          "sql"
-        ]
+        "gapCategories": ["code_execution", "dependencies", "ssrf", "sql"]
       },
       {
         "id": "github-02",
         "index": 8,
         "reason": "Same nested LangChain code gap.",
-        "gapCategories": [
-          "code_execution",
-          "dependencies",
-          "ssrf",
-          "sql"
-        ]
+        "gapCategories": ["code_execution", "dependencies", "ssrf", "sql"]
       },
       {
         "id": "n8n-20110",
         "index": 13,
         "reason": "Network capability is detected under code_execution; bounded destination analysis remains limited.",
-        "categories": [
-          "ssrf",
-          "code_execution"
-        ],
+        "categories": ["ssrf", "code_execution"],
         "scopeCategory": "ssrf",
         "evidenceCode": "javascript_network_call_capability|http_destination"
       },
@@ -3087,11 +2967,7 @@
         "id": "github-05",
         "index": 1,
         "reason": "Unreviewed AI database tool has node-profile/opaque-effect gaps.",
-        "gapCategories": [
-          "sql",
-          "dependencies",
-          "ssrf"
-        ]
+        "gapCategories": ["sql", "dependencies", "ssrf"]
       },
       {
         "id": "github-05",
@@ -3104,10 +2980,7 @@
         "id": "control-python-bound",
         "index": 1,
         "scopeCategory": "sql",
-        "categories": [
-          "sql",
-          "code_execution"
-        ],
+        "categories": ["sql", "code_execution"],
         "evidenceCode": "python_(external_input|dynamic)_sql_call",
         "reason": "Actual Python SQL warnings use code_execution category; match SQL-specific evidence, not category name alone."
       },
@@ -3115,10 +2988,7 @@
         "id": "control-python-dynamic",
         "index": 1,
         "scopeCategory": "sql",
-        "categories": [
-          "sql",
-          "code_execution"
-        ],
+        "categories": ["sql", "code_execution"],
         "evidenceCode": "python_(external_input|dynamic)_sql_call",
         "reason": "Actual Python SQL warnings use code_execution category; match SQL-specific evidence, not category name alone."
       }

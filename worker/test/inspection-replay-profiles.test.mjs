@@ -10,6 +10,9 @@ import {
   buildServiceReport,
   serviceReportRenderingProfiles,
 } from "../dist/service/service-report.js";
+import { buildCoverageExplanation } from "../dist/service/coverage-causes.js";
+import { llmReviewSchema } from "../dist/service/llm-review.js";
+import { assessmentError } from "../dist/contracts/assessment-contract.js";
 
 // Synthetic presentation golden, not an analyzer measurement. The original
 // renderer/context came from 7fd7b09; the precision profile came from 572b07d.
@@ -91,4 +94,65 @@ test("released 0.12.0 keeps its original presentation instead of retroactive ded
   replaced.serviceReport.engineVersion = "0.12.0";
   replaced.llm.context.engineVersion = "0.12.0";
   assert.equal(inspectionSchema.safeParse(replaced).success, false);
+});
+
+test("coverage explanations replay both saved 0.12.1 LLM profiles without changing artifacts", () => {
+  for (const profile of ["original", "precision"]) {
+    const value = saved(profile);
+    const before = JSON.stringify(value);
+    const result = buildCoverageExplanation(value.assessment, value.llm);
+    const withoutLlm = buildCoverageExplanation(value.assessment);
+    assert.equal(result.inputSha256, value.inputSha256);
+    assert.equal(result.verdictChanged, false);
+    assert.equal(result.workflowExecution, "not_run");
+    assert.deepEqual(result.counts, withoutLlm.counts);
+    assert.deepEqual(result.reasons, withoutLlm.reasons);
+    assert.equal(JSON.stringify(value), before);
+  }
+});
+
+test("coverage replay rejects altered contexts and unrelated assessment hashes", () => {
+  for (const profile of ["original", "precision"]) {
+    const value = saved(profile);
+    const altered = structuredClone(value.llm);
+    altered.context.references[0].description += " altered";
+    altered.contextSha256 = createHash("sha256")
+      .update(JSON.stringify(altered.context))
+      .digest("hex");
+    llmReviewSchema.parse(altered);
+    assert.throws(
+      () => buildCoverageExplanation(value.assessment, altered),
+      /not bound/,
+    );
+    const other = assessmentError("f".repeat(64), "invalid_input");
+    assert.throws(
+      () => buildCoverageExplanation(other, value.llm),
+      /not bound/,
+    );
+  }
+});
+
+test("coverage replay permits only the original 0.12.0 and precision 0.12.2 contexts", async () => {
+  // Presentation-profile unit cases, not relabeled historical analyzer runs.
+  for (const [engineVersion, rejectedProfile] of [
+    ["0.12.0", "precision"],
+    ["0.12.2", "original"],
+  ]) {
+    const assessment = {
+      ...structuredClone(fixture.assessment),
+      engineVersion,
+    };
+    const fresh = await presentInspection(assessment, { enabled: false });
+    assert.doesNotThrow(() => buildCoverageExplanation(assessment, fresh.llm));
+    const replacement = saved(rejectedProfile).llm;
+    replacement.context.engineVersion = engineVersion;
+    replacement.contextSha256 = createHash("sha256")
+      .update(JSON.stringify(replacement.context))
+      .digest("hex");
+    llmReviewSchema.parse(replacement);
+    assert.throws(
+      () => buildCoverageExplanation(assessment, replacement),
+      /not bound/,
+    );
+  }
 });

@@ -123,6 +123,27 @@ function literalCredential(context: Context, field: ScalarField): boolean {
   );
 }
 
+/**
+ * Drops prose around an address before validation: sentence punctuation after it
+ * ("a@b.com.") and a preceding word joined by an ellipsis ("see...a@b.com"). A
+ * run of two or more dots cannot occur inside a valid local part. Path-like
+ * candidates are left as they are.
+ */
+function trimEmailCandidate(value: string): string {
+  // "../assets/logo@2x.png." is a path, not prose around an address: validate
+  // it unchanged.
+  const atInValue = value.lastIndexOf("@");
+  if (atInValue < 0 || /[/\\]/.test(value.slice(0, atInValue))) return value;
+  const trimmed = value.replace(/[.-]+$/, "");
+  const at = trimmed.lastIndexOf("@");
+  const local = trimmed
+    .slice(0, at)
+    .split(/\.{2,}/)
+    .pop()!
+    .replace(/^\.+/, "");
+  return local + trimmed.slice(at);
+}
+
 /** Does not execute or decode embedded programs; reports only declared candidate types. */
 export function analyzeContent(
   context: Context,
@@ -188,7 +209,7 @@ export function analyzeContent(
     };
     scan(
       /[A-Za-z0-9.!#$%&'*+/=?^_\x60{|}~-]{1,64}@[A-Za-z0-9.-]{1,253}/g,
-      (value) => validator.isEmail(value),
+      (value) => validator.isEmail(trimEmailCandidate(value)),
       "email_candidate",
     );
     scan(
