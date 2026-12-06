@@ -408,9 +408,11 @@ def run(mode, fields):
                                 if item.module and item.level == 0:
                                     aliases[imported] = item.module + "." + entry.name
                                 else:
-                                    # A relative package member is not a known
-                                    # absolute library API, but still rebinds.
-                                    aliases.pop(imported, None)
+                                    # Keep an existing absolute API as a possible
+                                    # candidate across control-flow paths. The
+                                    # relative import alone proves no API alias.
+                                    if imported in aliases:
+                                        diagnostic("python_relative_import_binding_unresolved", index)
                     elif isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                         aliases.pop(binding_key(item.name, item), None)
                         non_static.add(binding_key(item.name, item))

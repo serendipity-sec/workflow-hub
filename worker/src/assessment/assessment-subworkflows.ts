@@ -233,6 +233,44 @@ const safeName = (name: string): boolean =>
   name.length <= 256 &&
   !["__proto__", "prototype", "constructor"].includes(name);
 
+// Compare bounded provenance/shape facts, excluding revision-dependent IDs
+// and transform histories that grow on each symbolic reentry.
+const bindingSourceKey = (
+  value: AbstractValue | undefined,
+): string | undefined => {
+  let visits = 0;
+  let limited = false;
+  const facts = new Set<string>();
+  const visit = (item: AbstractValue, path: string[] = [], depth = 0): void => {
+    if (++visits > 512 || depth > 32) {
+      limited = true;
+      return;
+    }
+    const children = Object.entries(item.fields ?? {});
+    for (const [name, field] of children)
+      visit(field, [...path, name], depth + 1);
+    if (item.representativeElement)
+      visit(item.representativeElement, [...path, "[]"], depth + 1);
+    for (const part of item.projectionAlternatives ?? [])
+      visit(part, path, depth + 1);
+    if (
+      !children.length &&
+      !item.representativeElement &&
+      !item.projectionAlternatives?.length
+    )
+      facts.add(
+        JSON.stringify([
+          path,
+          item.presence,
+          [...item.sensitivityClasses].sort(),
+          item.origins.map((origin) => JSON.stringify(origin)).sort(),
+        ]),
+      );
+  };
+  if (value) visit(value);
+  return limited ? undefined : JSON.stringify([...facts].sort());
+};
+
 /** Calls use supplied, hash-bound definitions only; no workflow is executed. */
 export function buildSubworkflowFlows(
   inputs: AssessmentInput[],
@@ -496,11 +534,16 @@ export function buildSubworkflowFlows(
       const trigger = triggers[0]!;
       const inputSource = trigger.parameters.inputSource ?? "passthrough";
       if (inputSource === "workflowInputs") {
-        const schema =
-          isObject(trigger.parameters.workflowInputs) &&
-          Array.isArray(trigger.parameters.workflowInputs.values)
-            ? trigger.parameters.workflowInputs.values
-            : [];
+        const declaration = trigger.parameters.workflowInputs;
+        const values = isObject(declaration) ? declaration.values : undefined;
+        if (
+          (declaration !== undefined && !isObject(declaration)) ||
+          (values !== undefined && !Array.isArray(values))
+        ) {
+          gap(link, "subworkflow_trigger_schema_unresolved");
+          return partialValue(input, "subworkflow_trigger_schema_unresolved");
+        }
+        const schema = Array.isArray(values) ? values : [];
         const beforeTrigger = input;
         const fields: Record<string, AbstractValue> = {};
         const requested = (entry: unknown): AbstractValue => {
@@ -1067,12 +1110,14 @@ export function buildSubworkflowFlows(
           ) {
             selfPreparing.add(input.analysisKey);
             try {
-              // One independent bounded budget for this self-input summary.
-              // A large mapping must not exhaust ordinary sink observations.
-              const selfScope = new Map<string, ValueFlow>();
-              const callerFlow = getFlow(input, selfScope);
-              if (callerFlow) {
+              let settled = false;
+              for (let round = 0; round < 4; round++) {
+                const prior = bindingSourceKey(cell.value ?? cell.entry);
                 const callerInputs = selfLinks.flatMap((link) => {
+                  // Each call has its own bounded analyzer. An earlier mapping
+                  // cannot consume later calls' or ordinary sinks' budgets.
+                  const selfScope = new Map<string, ValueFlow>();
+                  const callerFlow = getFlow(input, selfScope);
                   const caller = input.context.nodeByKey.get(
                     link.caller.nodeKey ?? "",
                   );
@@ -1129,24 +1174,42 @@ export function buildSubworkflowFlows(
                   ? unionValues(possible, key)
                   : mappedValue({}, key);
                 cell.value = rebindCall(
-                  cell.entry
-                    ? partialValue(
-                        combined,
-                        "subworkflow_self_reentry_unverified",
-                      )
-                    : applyValueUncertainty(combined, [
-                        "subworkflow_self_reentry_unverified",
-                        "subworkflow_argument_context_unresolved",
-                      ]),
+                  // Future recursive values cannot prove constants/guards.
+                  // Explicit mapper/Trigger field sets remain static shapes.
+                  applyValueUncertainty(
+                    combined,
+                    [
+                      "subworkflow_self_reentry_unverified",
+                      ...(!cell.entry
+                        ? ["subworkflow_argument_context_unresolved"]
+                        : []),
+                    ],
+                    true,
+                  ),
                   input.analysisKey,
                 );
-                cell.selfPrepared = true;
-                if (!cell.codes.includes("subworkflow_self_reentry_unverified"))
-                  cell.codes.push("subworkflow_self_reentry_unverified");
                 cell.revision++;
                 cell.valueRevision++;
                 invalidateDescendants(input.analysisKey);
+                if (
+                  prior !== undefined &&
+                  prior === bindingSourceKey(cell.value)
+                ) {
+                  settled = true;
+                  break;
+                }
               }
+              if (!settled && cell.value)
+                cell.value = incompleteArgumentValue(
+                  cell.value,
+                  "subworkflow_self_reentry_unverified",
+                );
+              cell.selfPrepared = true;
+              if (!cell.codes.includes("subworkflow_self_reentry_unverified"))
+                cell.codes.push("subworkflow_self_reentry_unverified");
+              cell.revision++;
+              cell.valueRevision++;
+              invalidateDescendants(input.analysisKey);
             } finally {
               selfPreparing.delete(input.analysisKey);
             }

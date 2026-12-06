@@ -303,6 +303,7 @@ describe(
     "unsupported_log_code_profile",
     "python_wildcard_import_unresolved",
     "python_dynamic_import_unresolved",
+    "python_relative_import_binding_unresolved",
   ],
   "analysisGaps",
   "코드 흐름의 일부가 미지원",

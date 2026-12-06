@@ -251,6 +251,7 @@ function shellCommands(source: string, depth = 0): Parsed {
   flush("");
   for (const command of result.commands) {
     const invocation = shellInvocation(command);
+    if (interpreterInputMode(command) === "unknown") result.complete = false;
     if (invocation?.mode === "unknown") result.complete = false;
     if (invocation?.mode === "command") {
       const scriptIndex = invocation.scriptIndex!;
@@ -328,15 +329,38 @@ const isInterpreter = (command: Command): boolean =>
     "ruby",
     "eval",
   ].includes(executable(command));
-const executesStdin = (command: Command): boolean => {
+const interpreterInputMode = (
+  command: Command,
+): ShellInvocation["mode"] | undefined => {
   const shell = shellInvocation(command);
-  if (shell) return shell.mode === "stdin";
+  if (shell) return shell.mode;
   const words = effectiveWords(command);
-  return (
-    ["python", "python3", "perl", "node", "ruby"].includes(words[0] ?? "") &&
-    (words.length === 1 || words[1] === "-")
-  );
+  if (["python", "python3"].includes(words[0] ?? "")) {
+    for (let i = 1; i < words.length; i++) {
+      const word = words[i]!;
+      if (word === "-") return "stdin";
+      if (word === "--")
+        return !words[i + 1] || words[i + 1] === "-" ? "stdin" : "file";
+      // These flags change buffering, diagnostics or interpreter settings,
+      // without choosing another input interface (CPython 3.12 CLI).
+      if (/^-[bBdEIOPqRsSuv]+$/.test(word)) continue;
+      if (/^-(?:c|m)/.test(word)) return "command";
+      if (["-h", "-?", "--help", "-V", "-VV", "--version"].includes(word))
+        return "syntax";
+      if (word.startsWith("-")) return "unknown";
+      return "file";
+    }
+    return "stdin";
+  }
+  if (!["perl", "node", "ruby"].includes(words[0] ?? "")) return;
+  return words.length === 1 || words[1] === "-"
+    ? "stdin"
+    : words[1]!.startsWith("-")
+      ? "unknown"
+      : "file";
 };
+const executesStdin = (command: Command): boolean =>
+  interpreterInputMode(command) === "stdin";
 const effectiveWords = (command: Command): string[] => {
   const index = executableIndex(command);
   return index === undefined
@@ -412,6 +436,11 @@ function pinnedBuild(parsed: Parsed): boolean {
       // Candidate observations unwrap simple executables; integrity proofs
       // retain the narrower unwrapped build-command profile.
       if (executableIndex(command) !== 0) return false;
+      if (
+        words[0] === "make" &&
+        words.slice(1).some((word) => !/^[\w.][\w.-]*$/.test(word))
+      )
+        return false;
       // Flags, alternate source paths and package operands can build another
       // tree. Suppress only the reviewed current-directory build forms.
       if (

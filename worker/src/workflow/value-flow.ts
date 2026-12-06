@@ -513,6 +513,25 @@ function join(
   const limited =
     origins.length > valueFlowLimits.alternatives ||
     paths.length > valueFlowLimits.alternatives;
+  // Literal alternatives must not evict every database/input/credential
+  // representative. Preserve one of each observed source kind before filling
+  // the remaining bounded slots with nonliteral candidates and literals.
+  const kinds = new Set<Origin["kind"]>();
+  const representatives = origins.filter((origin) => {
+    if (origin.kind === "literal" || kinds.has(origin.kind)) return false;
+    kinds.add(origin.kind);
+    return true;
+  });
+  const boundedOrigins =
+    origins.length > valueFlowLimits.alternatives
+      ? [
+          ...new Set([
+            ...representatives,
+            ...origins.filter((origin) => origin.kind !== "literal"),
+            ...origins,
+          ]),
+        ].slice(0, valueFlowLimits.alternatives)
+      : origins;
   if (limited && !sensitivityClasses.includes("unknown")) {
     sensitivityClasses.push("unknown");
     sensitivityClasses.sort((a, b) => severity(b) - severity(a));
@@ -576,7 +595,7 @@ function join(
       : values.every((value) => value.presence === "absent")
         ? "absent"
         : "unknown",
-    origins: origins.slice(0, valueFlowLimits.alternatives),
+    origins: boundedOrigins,
     sensitivity: sensitivityClasses[0]!,
     sensitivityClasses,
     sensitivityBasis: collect((value) => value.sensitivityBasis),
@@ -598,11 +617,7 @@ function join(
       ? {
           transferExtent: {
             kind: "aggregate",
-            originRefs: unique(
-              origins
-                .slice(0, valueFlowLimits.alternatives)
-                .map((origin) => origin.nodeKey),
-            ),
+            originRefs: unique(boundedOrigins.map((origin) => origin.nodeKey)),
             serialized: values.some((value) =>
               value.transforms.some((t) => t.kind === "serialization"),
             ),
@@ -887,10 +902,12 @@ export function partialValue(
   };
 }
 
-/** Monotonic uncertainty preserves candidate evidence while withdrawing value proofs. */
+/** Monotonic uncertainty withdraws value proofs. Normalized recursive inputs
+ * may retain their statically declared field sets while losing constants. */
 export function applyValueUncertainty(
   value: AbstractValue,
   codes: readonly string[],
+  preserveStaticShape = false,
 ): AbstractValue {
   if (!codes.length) return value;
   const seen = new WeakMap<AbstractValue, AbstractValue>();
@@ -905,7 +922,9 @@ export function applyValueUncertainty(
       constant: undefined,
       guards: [],
       diagnosticCodes: unique([...input.diagnosticCodes, ...codes]),
-      ...(input.fieldsComplete !== undefined ? { fieldsComplete: false } : {}),
+      ...(input.fieldsComplete !== undefined
+        ? { fieldsComplete: preserveStaticShape ? input.fieldsComplete : false }
+        : {}),
       ...(input.transferExtent
         ? {
             transferExtent: {

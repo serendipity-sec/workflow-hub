@@ -424,7 +424,12 @@ test("PR91 final review self mappings have a bounded budget independent of sink 
       self(
         "Self" + i,
         Object.fromEntries(
-          Array.from({ length: 128 }, (_, j) => ["f" + j, i * 128 + j]),
+          Array.from({ length: 128 }, (_, j) => [
+            "f" + j,
+            i === 0
+              ? Array.from({ length: 40 }, (_, k) => j * 40 + k)
+              : i * 128 + j,
+          ]),
         ),
       ),
     );

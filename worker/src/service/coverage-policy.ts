@@ -326,6 +326,7 @@ registerExtended(
    native_invalid_input native_invalid_report native_model_or_dependency_unavailable
    native_tool_unavailable nlp_field_analysis_failed nlp_field_role_unresolved
    python_analysis_failed python_dynamic_import_unresolved python_wildcard_import_unresolved
+   python_relative_import_binding_unresolved
    tool_invalid_report tool_unavailable disabled_node_not_executed`,
   {
     kind: "analyzer_extension",

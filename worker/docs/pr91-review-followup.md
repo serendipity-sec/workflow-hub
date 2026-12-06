@@ -82,10 +82,29 @@ Python의 절대·상대 import가 덮어쓴 이름은 각 어휘 스코프의 �
 
 정적 코퍼스 27/27, legacy/current 12/12와 루트 check·tooling 6/6·제목 검사가 통과했다. 저장 결과 157개(original 56·precision 56·후속 45)의 inspection·coverage 재생과 파일 바이트 불변을 확인했다. 고정 Docker 이미지의 실제 도구 8개 사례·격리 9개·실패 경로 4개와 native 프로필 47개 단언도 통과했다. Windows 샌드박스의 junction 권한으로 실패한 기존 테스트는 같은 전수 검사를 일반 권한에서 재실행해 통과했다. 이 문서의 검사 수를 모집단 정밀도·재현율이나 실제 서비스 안전성으로 해석하지 않는다. 실제 팀 API·AWS 배포 검증은 포함하지 않는다.
 
+### `4e59b28` 재리뷰 후속
+
+추가 Major 3건·Minor 4건을 합성 대조에서 확인했다. 새 회귀 7개 그룹은 수정 전 모두 실패했다. Python의 `-u` 등 입력 인터페이스를 바꾸지 않는 옵션은 stdin 실행 후보를 보존한다. `-c`·`-m`·파일 실행과 버전/도움말 종료를 구분하며 미지원 옵션은 부분 분석으로 남긴다. `make -C ..` 등 옵션은 현재 디렉터리의 고정 소스를 빌드한다는 증명에 사용하지 않는다. 옵션 없는 `make install`은 양성 대조로 유지한다.
+
+Trigger의 명시된 `workflowInputs.values`가 배열이 아니면 일반·자기 호출 모두 입력 출처를 partial 상태로 보존하고 스키마 공백을 기록한다. 선언 누락이나 빈 배열의 기존 빈 스키마 동작은 유지한다. 자기 호출 입력은 호출마다 독립된 제한 분석기를 사용한다. 큰 한 호출이 예산을 초과해도 해당 gap만 남기며 뒤의 작은 호출이 전달한 자격 증명 출처와 독립 sink 관찰을 유지한다. 기존 예산 회귀도 한 호출 안에서 실제 한도를 넘기는 배열 입력으로 강화했다.
+
+루프의 해시 `update()`를 객체 ID별 쓰기로 추적하고 helper·분기에서도 전달한다. 다회 반복 가능 경로는 변경된 해시에 도달 가능한 후속 출처를 불확실한 상태로 보존한다. 리터럴 단일 원소와 무조건 break 경로는 후속 반복의 비밀 출처를 붙이지 않는 음성 대조다. 정상 반환 없이 확실히 throw한 helper는 호출자의 중단 상태로 전파하며 `return stop()`도 정상 반환으로 기록하지 않는다. 일부 정상 반환과 try/catch 경로는 차단을 증명하지 않으며 기존 `guardPrunedBranch`·`exceptionFlow` 조건을 유지한다.
+
+상대 Python import는 정적 SQL 문자열 증명을 무효화하되 다른 경로에서 알려진 절대 DB API 별칭의 후보를 지우지 않는다. 이 후보 보존은 새 공백 진단으로 표시하고 서비스 설명·coverage 분류에 등록했다. 상대 import만으로 알려진 DB API를 만들지는 않는다.
+
+필수 전체 Codex `/review`는 추가로 native 결과 스키마 등록, generator·콜백의 미실행 경로, 연쇄 자기 입력, 출처 한도, 무관한 루프 바인딩 오염을 지적했다. 새 Python 진단을 실행기 결과 스키마에도 등록하고 실제 `runNativeInspection`을 통해 SQL 근거가 남는지 대조했다. generator·async helper는 확정 중단 프로필에서 제외한다. 배열 콜백은 별도 상태에서 분석하며 명시된 비어 있지 않은 리터럴 배열처럼 호출을 증명한 경우에만 throw를 전파한다. 빈 배열과 미확정 배열은 차단 가드로 승격하지 않는다.
+
+자기 입력은 호출별 제한 예산을 유지한 채 출처·필드 사실을 최대 4회 반복 요약한다. 값의 상수·가드 증명은 철회하되 정적으로 선언된 필드 범위는 유지한다. 수렴하지 않은 요약은 기존 재진입 공백 아래의 불완전한 후보로 보존한다. 64개 리터럴 호출이 뒤의 DB 출처를 밀어내지 않도록, 대안 한도에서는 비리터럴 출처 종류별 대표를 먼저 보존한다. 연결된 자기 호출의 `a → b → c` 비밀 출처와 63/64개 공개 호출 대조를 포함한다.
+
+해시의 후속 반복 후보는 변경된 바인딩·해시 요약에서 보존하며, 변경되지 않은 무관한 비밀 바인딩을 해시에 붙이지 않는다. 객체 필드에 담긴 다른 해시의 `digest()`를 읽는 후속 반복도 대조했다. 이는 제한된 부분 요약이며 임의 루프의 완전한 실행 의미나 모집단 정밀도를 증명하지 않는다.
+
+최종 후속 회귀는 **50/50**, Node 24 worker verify는 **1,237/1,237 (실패·skip 0)** 통과했다. 최종 소스에서 정적 코퍼스 27/27·legacy/current 12/12, 저장 결과 157/157·CLI 4/4 및 원본 바이트 불변을 다시 확인했다. 같은 불변 이미지의 실제 도구 8개 사례/9개 파일·격리 9개·실패 경로 4개와 native 프로필 47개 단언도 통과했다.
+
 ## 의미 확인 출처
 
 - [Node.js 24 Hash.update](https://nodejs.org/docs/latest-v24.x/api/crypto.html#hashupdatedata-inputencoding): 수신 해시의 입력을 갱신하고 같은 Hash를 반환한다.
 - [Python with 문](https://docs.python.org/3.12/reference/compound_stmts.html#the-with-statement), [대입 문](https://docs.python.org/3.12/reference/simple_stmts.html#assignment-statements): 컨텍스트 진입값 대입과 원소별 분해 대입 의미.
+- [Python 3.12 명령행](https://docs.python.org/3.12/using/cmdline.html): stdin·`-c`·`-m` 입력 인터페이스와 `-u` 등 별도 설정 옵션을 구분한다.
 - [고정 n8n nodeParameterGetter](https://github.com/n8n-io/n8n/blob/86dff76e10efba250a4d3e57760e4eb5d2bbea25/packages/workflow/src/workflow-data-proxy.ts): 현재 실행 인덱스·소비자 노드·입력으로 파라미터 식을 평가한다.
 - [n8n 핀 데이터](https://docs.n8n.io/build/work-with-data/pin-and-mock-data.md): 개발/수동 실행과 운영 실행의 구분.
 - [0.12.1 최초 보고서 구현](https://github.com/serendipity-sec/workflow-hub/blob/7fd7b091745602359aa5646a7952916dd43eb730/worker/src/service/service-report.ts): 과거 표시 프로필의 기준.

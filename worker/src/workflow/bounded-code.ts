@@ -68,6 +68,7 @@ interface Binding {
 interface State {
   env: Map<string, Binding>;
   hashers: Map<string, AbstractValue>;
+  hasherWrites: Set<string>;
   returnedHashers: Map<string, AbstractValue>;
   returns: AbstractValue[];
   stopped: boolean;
@@ -584,7 +585,7 @@ export function analyzeBoundedCode(
   const embeddedObjects = new Set<number>();
   const escapedObjects = new Set<number>();
   const mutatedObjectIds = new Set<number>();
-  const loopExitStack: State[][] = [];
+  const loopExitStack: { state: State; repeats: boolean }[][] = [];
   const diagnosticValues: AbstractValue[] = [];
   const observedValues: AbstractValue[] = [];
   const cleanDateValueIds = new Set<string>();
@@ -819,6 +820,7 @@ export function analyzeBoundedCode(
         ]),
       ),
       returnedHashers: new Map(state.returnedHashers),
+      hasherWrites: new Set(state.hasherWrites),
       stopped: state.stopped,
       stopReason: state.stopReason,
       writes: new Set(state.writes),
@@ -1101,8 +1103,10 @@ export function analyzeBoundedCode(
     );
   };
   const mergeState = (base: State, branches: State[]): void => {
-    for (const branch of branches)
+    for (const branch of branches) {
       for (const name of branch.writes) base.writes.add(name);
+      for (const id of branch.hasherWrites) base.hasherWrites.add(id);
+    }
     const continuing = branches.filter((state) => !state.stopped);
     base.hashers = mergeHashers(continuing.map((branch) => branch.hashers));
     base.returnedHashers = mergeHashers(
@@ -1162,6 +1166,8 @@ export function analyzeBoundedCode(
   ): AbstractValue => {
     if (
       depth > 6 ||
+      fn.generator === true ||
+      fn.async === true ||
       !Array.isArray(fn.params) ||
       fn.params.length > 4 ||
       !object(fn.body)
@@ -1272,6 +1278,15 @@ export function analyzeBoundedCode(
       }
     }
     if (selfReferenced) hardOpaque = true;
+    for (const id of child.hasherWrites) state.hasherWrites.add(id);
+    if (
+      child.stopped &&
+      child.stopReason === "throw" &&
+      !child.returns.length
+    ) {
+      state.stopped = true;
+      state.stopReason = "throw";
+    }
     // An ordinary helper call commits its own path-specific object effects.
     state.hashers = mergeHashers([
       child.returnedHashers,
@@ -1864,7 +1879,23 @@ export function analyzeBoundedCode(
         // would incorrectly turn the caller's shadowed variable into a closure.
         if (ast.arguments[0].type !== "Identifier")
           captureConstants(callback, state);
-        const mapped = callFunction(callback, args, state, depth + 1);
+        const callbackState = clone(state);
+        const mapped = callFunction(callback, args, callbackState, depth + 1);
+        const guaranteedInvocation =
+          callee.object.type === "ArrayExpression" &&
+          Array.isArray(callee.object.elements) &&
+          callee.object.elements.some(
+            (entry) => object(entry) && entry.type !== "SpreadElement",
+          ) &&
+          !callee.object.elements.some(
+            (entry) => object(entry) && entry.type === "SpreadElement",
+          );
+        mergeState(
+          state,
+          guaranteedInvocation
+            ? [callbackState]
+            : [clone(state), callbackState],
+        );
         if (method === "filter") {
           return collection(item);
         }
@@ -2152,6 +2183,7 @@ export function analyzeBoundedCode(
             valueId: recv.valueId,
           };
           state.hashers.set(h.valueId, h);
+          state.hasherWrites.add(h.valueId);
           for (const binding of state.env.values())
             if (binding.value.valueId === h.valueId) binding.value = h;
           return h;
@@ -2525,17 +2557,19 @@ export function analyzeBoundedCode(
         continue;
       }
       if (item.type === "ContinueStatement" && !item.label && loopDepth > 0) {
-        loopExitStack
-          .at(-1)
-          ?.push({ ...clone(state), stopped: false, stopReason: undefined });
+        loopExitStack.at(-1)?.push({
+          state: { ...clone(state), stopped: false, stopReason: undefined },
+          repeats: true,
+        });
         state.stopped = true;
         state.stopReason = "continue";
         continue;
       }
       if (item.type === "BreakStatement" && !item.label && loopDepth > 0) {
-        loopExitStack
-          .at(-1)
-          ?.push({ ...clone(state), stopped: false, stopReason: undefined });
+        loopExitStack.at(-1)?.push({
+          state: { ...clone(state), stopped: false, stopReason: undefined },
+          repeats: false,
+        });
         state.stopped = true;
         state.stopReason = "break";
         continue;
@@ -2616,11 +2650,11 @@ export function analyzeBoundedCode(
       }
       if (item.type === "ReturnStatement") {
         if (object(item.argument)) embedReferences(item.argument, state);
-        state.returns.push(
-          object(item.argument)
-            ? expression(item.argument, state)
-            : host.literal(undefined),
-        );
+        const value = object(item.argument)
+          ? expression(item.argument, state)
+          : host.literal(undefined);
+        if (state.stopped && state.stopReason === "throw") continue;
+        state.returns.push(value);
         state.stopped = true;
         state.stopReason = "return";
         state.returnedHashers = mergeHashers([
@@ -2736,8 +2770,9 @@ export function analyzeBoundedCode(
         const list = expression(item.right, state),
           before = clone(state),
           once = clone(state),
-          loopExits: State[] = [];
+          loopExits: { state: State; repeats: boolean }[] = [];
         once.writes.clear();
+        once.hasherWrites.clear();
         once.env.set(item.left.declarations[0].id.name, {
           value: element(list),
           mutable: true,
@@ -2756,16 +2791,17 @@ export function analyzeBoundedCode(
         } finally {
           loopExitStack.pop();
         }
-        mergeState(state, [before, once, ...loopExits]);
+        const exits = loopExits.map((exit) => exit.state);
+        mergeState(state, [before, once, ...exits]);
         const carried = [
           list,
-          ...[once, ...loopExits].flatMap((branch) =>
+          ...[once, ...exits].flatMap((branch) =>
             [...branch.env.values()].map((binding) => binding.value),
           ),
         ];
         const loopWrites = new Set([
           ...once.writes,
-          ...loopExits.flatMap((branch) => [...branch.writes]),
+          ...exits.flatMap((branch) => [...branch.writes]),
         ]);
         for (const name of loopWrites) {
           const binding = state.env.get(name);
@@ -2778,11 +2814,51 @@ export function analyzeBoundedCode(
             binding.objectId = undefined;
           }
         }
+        const atMostOnce =
+          (Array.isArray(list.constant) && list.constant.length <= 1) ||
+          (item.right.type === "ArrayExpression" &&
+            Array.isArray(item.right.elements) &&
+            item.right.elements.length <= 1 &&
+            !item.right.elements.some(
+              (entry) => object(entry) && entry.type === "SpreadElement",
+            ));
+        if (
+          !atMostOnce &&
+          (!once.stopped || loopExits.some((exit) => exit.repeats))
+        ) {
+          const ids = new Set([
+            ...once.hasherWrites,
+            ...exits.flatMap((exit) => [...exit.hasherWrites]),
+          ]);
+          const hasherCarried = [
+            list,
+            ...[once, ...exits].flatMap((branch) => [
+              ...[...loopWrites].flatMap((name) =>
+                branch.env.has(name) ? [branch.env.get(name)!.value] : [],
+              ),
+              ...[...ids].flatMap((id) =>
+                branch.hashers.has(id) ? [branch.hashers.get(id)!] : [],
+              ),
+            ]),
+          ];
+          for (const id of ids) {
+            const value = state.hashers.get(id);
+            if (!value) continue;
+            const widened = {
+              ...unknown("code_loop_carried_state_unverified", [
+                value,
+                ...hasherCarried,
+              ]),
+              valueId: id,
+            };
+            state.hashers.set(id, widened);
+            for (const binding of state.env.values())
+              if (binding.value.valueId === id) binding.value = widened;
+          }
+        }
         const hadLoopReturn =
           once.returns.length > before.returns.length ||
-          loopExits.some(
-            (branch) => branch.returns.length > before.returns.length,
-          );
+          exits.some((branch) => branch.returns.length > before.returns.length);
         if (hadLoopReturn)
           state.returns = state.returns.map((value) =>
             unknown("code_loop_carried_state_unverified", [value, ...carried]),
@@ -2868,6 +2944,7 @@ export function analyzeBoundedCode(
   const initial: State = {
     env: new Map(),
     hashers: new Map(),
+    hasherWrites: new Set(),
     returnedHashers: new Map(),
     returns: [],
     stopped: false,
