@@ -85,7 +85,8 @@ public class PublicWorkflowController {
   @SecurityRequirements
   @Operation(
       summary = "대표 공개 버전 상세",
-      description = "공개 버전 중 가장 최근에 등록된 버전의 상세와 전환할 수 있는 공개 버전 목록을 반환한다.")
+      description =
+          "공개 버전 중 가장 최근에 등록된 버전의 상세와 전환할 수 있는 공개 버전 목록을 반환한다. 안내가 있으면 본문, AI 생성 여부, 작성자 수정 여부를 포함한다.")
   @ApiResponses({
     @ApiResponse(
         responseCode = "200",
@@ -109,7 +110,10 @@ public class PublicWorkflowController {
 
   @GetMapping("/{workflowId}/versions/{versionId}")
   @SecurityRequirements
-  @Operation(summary = "특정 공개 버전 상세", description = "선택한 공개 버전의 상세와 전환할 수 있는 공개 버전 목록을 반환한다.")
+  @Operation(
+      summary = "특정 공개 버전 상세",
+      description =
+          "선택한 공개 버전의 상세와 전환할 수 있는 공개 버전 목록을 반환한다. 안내가 있으면 본문, AI 생성 여부, 작성자 수정 여부를 포함한다.")
   @ApiResponses({
     @ApiResponse(
         responseCode = "200",

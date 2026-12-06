@@ -339,6 +339,9 @@ public class WorkflowVersionPurge {
     if (updated == 0) {
       return;
     }
+    jdbc.sql("DELETE FROM workflow_hub.workflow_version_guides WHERE version_id = :versionId")
+        .param("versionId", versionId)
+        .update();
     jdbc.sql(
             """
             UPDATE workflow_hub.scan_runs
