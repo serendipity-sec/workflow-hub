@@ -41,8 +41,31 @@ def text_chunks(text):
         start = end - overlap
 
 
+def technical_context(text, start, end, field):
+    if field.get("role") != "instruction_prose":
+        return False
+    if re.fullmatch(r"(?:Pinecone|Gemini|JSON|Gmail|PostgreSQL|n8n|HTTP|HTTPS|API|OAuth2?|JavaScript|TypeScript|Slack)", text[start:end], re.I) is None:
+        return False
+    left = max(text.rfind("\n", 0, start), text.rfind(". ", 0, start)) + 1
+    stops = [value for value in (text.find("\n", end), text.find(". ", end)) if value >= 0]
+    sentence = text[left:min(stops) if stops else len(text)]
+    if re.search(r"\b(?:Dr|Mr|Mrs|Ms|Professor|manager|person|customer|patient|recipient|lives|resides|address|contact|shipping|born|named|employee)\b", sentence, re.I):
+        return False
+    # Product role must be adjacent: "Gemini configured the API" may
+    # describe a person despite the setup word elsewhere in the sentence.
+    before, after = text[left:start], text[end:min(stops) if stops else len(text)]
+    # Explicit retrieval/embedding grammar resolves a product mention; the
+    # token alone, a distant setup word, or an unreviewed payload never does.
+    return (re.search(r"\b(?:configure|install|set up)\s+(?:the\s+)?$", before, re.I) is not None
+            or re.match(r"\s+(?:API|model|provider|integration|vector\s+database|database|credentials?|account|node)\b", after, re.I) is not None
+            or re.match(r"\s+embedding\s+model\b", after, re.I) is not None
+            or re.match(r"-powered\s+retrieval\s+QA\s+chain\b", after, re.I) is not None
+            or re.search(r"\b(?:embedded|embeddings?|vectors?)\b.{0,160}\b(?:stored|indexed|upserted)\s+in\s+$", before, re.I) is not None)
+
+
 def run(mode, fields):
     result = {"mode": mode, "status": "completed", "findings": [], "diagnostics": [], "versions": dict(VERSIONS)}
+    finding_chunks = []
 
     def diagnostic(code, index=None):
         item = {"fieldIndex": index, "code": code}
@@ -60,12 +83,46 @@ def run(mode, fields):
                 result["diagnostics"][offset] = item
                 return
 
-    def finding(index, code, start=None, end=None, line=None):
+    def finding(index, code, start=None, end=None, line=None, analysis=None, chunk_range=None):
         item = {"fieldIndex": index, "code": code, "start": start, "end": end, "line": line}
+        if analysis is not None:
+            item["analysis"] = analysis
+        # Overlapping NLP windows can emit a clipped entity at one window's
+        # edge and its complete span in the next. Consolidate only contained
+        # edge fragments from different overlapping windows, retaining metadata and
+        # observed score of the selected complete span. Disjoint occurrences,
+        # recognizers/roles/dispositions and decoded field-scope spans stay
+        # distinct; this is offset normalization, not a semantic entity claim.
+        if chunk_range is not None and start is not None and end is not None:
+            remove = []
+            identity = {key: value for key, value in (analysis or {}).items() if key != "score"}
+            for position, previous in enumerate(result["findings"]):
+                previous_chunk = finding_chunks[position]
+                if (previous_chunk is None or previous_chunk == chunk_range
+                        or max(previous_chunk[0], chunk_range[0]) >= min(previous_chunk[1], chunk_range[1])
+                        or previous["fieldIndex"] != index or previous["code"] != code
+                        or previous["start"] is None or previous["end"] is None
+                        or {key: value for key, value in previous.get("analysis", {}).items() if key != "score"} != identity):
+                    continue
+                previous_start, previous_end = previous["start"], previous["end"]
+                if previous_start <= start and end <= previous_end:
+                    if (previous_start, previous_end) != (start, end) and start != chunk_range[0] and end != chunk_range[1]:
+                        continue
+                    if (previous_start, previous_end) != (start, end) or previous.get("analysis", {}).get("score", 0) >= (analysis or {}).get("score", 0):
+                        return
+                    remove.append(position)
+                elif start <= previous_start and previous_end <= end:
+                    if previous_start != previous_chunk[0] and previous_end != previous_chunk[1]:
+                        continue
+                    remove.append(position)
+            for position in reversed(remove):
+                result["findings"].pop(position)
+                finding_chunks.pop(position)
         if len(result["findings"]) >= MAX_FINDINGS:
             diagnostic("native_finding_limit")
         elif item not in result["findings"]:
             result["findings"].append(item)
+            finding_chunks.append(chunk_range)
 
     if mode == "nlp":
         expected = {"presidio-analyzer": "2.2.366", "spacy": "3.8.18", "en_core_web_sm": "3.8.0"}
@@ -101,10 +158,26 @@ def run(mode, fields):
                     artifacts_cache[chunk] = cached
             return cached
 
+        def metadata(match, field, scope="exact", disposition="candidate", reason_code=None):
+            if "role" not in field:
+                return None
+            recognition = getattr(match, "recognition_metadata", None) or {}
+            recognizer = recognition.get("recognizer_name", "PresidioRecognizer")
+            if not isinstance(recognizer, str) or re.fullmatch(r"[A-Za-z0-9_.-]{1,120}", recognizer) is None:
+                recognizer = "PresidioRecognizer"
+            resolved_reason = reason_code or ("reviewed_product_setup_context" if disposition == "technical_context" else "recognizer_candidate")
+            return {"recognizerId": recognizer, "score": float(match.score), "role": field["role"], "disposition": disposition,
+                    "reasonCode": resolved_reason,
+                    "spanScope": scope, "offsetEncoding": "unicode_code_points"}
+
         diagnostic("nlp_english_model_profile")
         chars = 0
         for offset, field in enumerate(fields):
             index, text = field["index"], field["value"]
+            if field.get("role") == "unknown":
+                diagnostic("nlp_field_role_unresolved", index)
+            if field.get("mappingPartial"):
+                diagnostic("nlp_literal_mapping_partial", index)
             if offset >= 2048 or chars + len(text) > 262144:
                 diagnostic("native_input_scope_limit")
                 break
@@ -125,7 +198,7 @@ def run(mode, fields):
                     cached_formats = format_cache.get(chunk)
                     if cached_formats is None:
                         cached_formats = [
-                            (match.entity_type, match.start, match.end)
+                            match
                             for match in analyzer.analyze(
                                 text=chunk,
                                 language="en",
@@ -137,17 +210,21 @@ def run(mode, fields):
                         ]
                         if len(format_cache) < 512:
                             format_cache[chunk] = cached_formats
-                    for entity_type, match_start, match_end in cached_formats:
-                        finding(index, entities[entity_type], chunk_start + match_start, chunk_start + match_end)
+                    for match in cached_formats:
+                        finding(index, entities[match.entity_type], chunk_start + match.start, chunk_start + match.end, analysis=metadata(match, field), chunk_range=(chunk_start + len(chunk) - len(chunk.lstrip()), chunk_start + len(chunk.rstrip())))
                 scope = field["namedEntities"]
-                if scope in ("metadata", "program"):
+                if scope == "metadata" or (scope == "program" and not field.get("literalSegments")):
                     diagnostic("nlp_metadata_formats_only" if scope == "metadata" else "nlp_program_formats_only")
                     continue
                 if re.fullmatch(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", text.strip()):
                     diagnostic("nlp_metadata_formats_only")
                     continue
-                candidates = [(text, False)]
-                if scope == "template":
+                candidates = [(text, False, 0, None)]
+                if field.get("literalSegments") is not None:
+                    candidates = [(segment["text"], segment["mapping"] != "exact", segment["start"], segment.get("context")) for segment in field["literalSegments"]]
+                    if scope == "template":
+                        diagnostic("nlp_template_literal_text_only")
+                elif scope == "template":
                     diagnostic("nlp_template_literal_text_only")
                     # Preserve offsets while excluding expression syntax. An
                     # unterminated interpolation has no proven literal suffix.
@@ -155,7 +232,7 @@ def run(mode, fields):
                     if masked.lstrip().startswith("="):
                         pos = len(masked) - len(masked.lstrip())
                         masked = masked[:pos] + " " + masked[pos + 1:]
-                    candidates = [(masked, False)]
+                    candidates = [(masked, False, 0, None)]
                 elif scope == "json":
                     diagnostic("nlp_json_string_values_only")
                     try:
@@ -166,7 +243,7 @@ def run(mode, fields):
                             value = pending.pop()
                             count += 1
                             if isinstance(value, str):
-                                candidates.append((value, True))
+                                candidates.append((value, True, 0, None))
                             elif isinstance(value, dict):
                                 pending.extend(value.values())
                             elif isinstance(value, list):
@@ -176,14 +253,14 @@ def run(mode, fields):
                     except (ValueError, RecursionError):
                         diagnostic("nlp_json_text_unresolved", index)
                         candidates = []
-                for candidate, decoded_json in candidates:
+                for candidate, decoded_json, base_offset, seg_context in candidates:
                     if not candidate.strip():
                         continue
                     for chunk_start, chunk in text_chunks(candidate):
                         cached_ner = ner_cache.get(chunk)
                         if cached_ner is None:
                             cached_ner = [
-                                (match.entity_type, match.start, match.end)
+                                match
                                 for match in analyzer.analyze(
                                     text=chunk,
                                     language="en",
@@ -195,14 +272,21 @@ def run(mode, fields):
                             ]
                             if len(ner_cache) < 512:
                                 ner_cache[chunk] = cached_ner
-                        for entity_type, match_start, match_end in cached_ner:
-                            span = chunk[match_start:match_end]
-                            # Exact unambiguous syntax/product tokens in prose are not
-                            # a person/location. Do not suppress names inside data.
-                            if scope not in ("data", "json") and re.fullmatch(r"(?:JSON|Gmail|PostgreSQL|n8n|HTTP|HTTPS|API|OAuth2?|JavaScript|TypeScript|Slack)", span, re.IGNORECASE):
-                                diagnostic("nlp_technical_entity_filtered")
-                                continue
-                            finding(index, entities[entity_type], 0 if decoded_json else chunk_start + match_start, len(text) if decoded_json else chunk_start + match_end)
+                        for match in cached_ner:
+                            start = 0 if decoded_json else base_offset + chunk_start + match.start
+                            end = len(text) if decoded_json else base_offset + chunk_start + match.end
+                            if seg_context == "js_locale_argument" and not decoded_json:
+                                disposition = "technical_context"
+                                reason_code = "reviewed_js_locale_argument"
+                            elif not decoded_json and technical_context(text, start, end, field):
+                                disposition = "technical_context"
+                                reason_code = "reviewed_product_setup_context"
+                            else:
+                                disposition = "candidate"
+                                reason_code = "recognizer_candidate"
+                            if disposition == "technical_context":
+                                diagnostic("nlp_technical_entity_filtered", index)
+                            finding(index, entities[match.entity_type], start, end, analysis=metadata(match, field, "field" if decoded_json else "exact", disposition, reason_code), chunk_range=None if decoded_json else (base_offset + chunk_start + len(chunk) - len(chunk.lstrip()), base_offset + chunk_start + len(chunk.rstrip())))
             except Exception:
                 diagnostic("nlp_field_analysis_failed", index)
     else:
@@ -213,7 +297,16 @@ def run(mode, fields):
                 diagnostic("native_field_size_limit", index)
                 continue
             try:
-                tree = ast.parse(source, mode="exec")
+                try:
+                    tree = ast.parse(source, mode="exec")
+                except (RecursionError, MemoryError):
+                    diagnostic("python_ast_limit", index)
+                    continue
+                except SyntaxError as error:
+                    if "too many nested" in str(error.msg):
+                        diagnostic("python_ast_limit", index)
+                        continue
+                    raise
                 nodes = list(ast.walk(tree))
                 if len(nodes) > 10000:
                     diagnostic("python_ast_limit", index)
@@ -234,12 +327,18 @@ def run(mode, fields):
                         aliases.pop(item.name, None)
 
                 def name_of(item):
-                    if isinstance(item, ast.Name):
-                        return aliases.get(item.id, "")
-                    if isinstance(item, ast.Attribute):
-                        parent = name_of(item.value)
-                        return parent + "." + item.attr if parent else ""
-                    return ""
+                    # Iterative resolution prevents RecursionError on deep chains
+                    # (`a.a.a...`) from dropping downstream sink findings.
+                    attributes = []
+                    while isinstance(item, ast.Attribute):
+                        attributes.append(item.attr)
+                        item = item.value
+                    if not isinstance(item, ast.Name):
+                        return ""
+                    base = aliases.get(item.id, "")
+                    if not base:
+                        return ""
+                    return ".".join([base, *reversed(attributes)])
 
                 def external(item):
                     return any(isinstance(part, ast.Name) and part.id in tainted for part in ast.walk(item))
@@ -306,6 +405,26 @@ def validate_fields(mode, fields):
     seen = set()
     for field in fields:
         expected_keys = {"index", "value", "namedEntities"} if mode == "nlp" else {"index", "value"}
+        if mode == "nlp" and isinstance(field, dict) and "role" in field:
+            expected_keys.update(("role", "literalSegments", "mappingPartial"))
+            if field["role"] not in ("schema_key", "enum_or_selector", "data_value", "instruction_prose", "program_literal", "template_text", "unknown") or type(field["mappingPartial"]) is not bool:
+                raise ValueError("role")
+            segments = field["literalSegments"]
+            if segments is not None:
+                if not isinstance(segments, list) or len(segments) > 256:
+                    raise ValueError("segments")
+                for segment in segments:
+                    if (
+                        not isinstance(segment, dict)
+                        or not ({"text", "start", "end", "mapping"} <= set(segment) <= {"text", "start", "end", "mapping", "context"})
+                        or ("context" in segment and segment["context"] != "js_locale_argument")
+                        or not isinstance(segment["text"], str)
+                        or type(segment["start"]) is not int
+                        or type(segment["end"]) is not int
+                        or not 0 <= segment["start"] <= segment["end"] <= len(field["value"])
+                        or segment["mapping"] not in ("exact", "field")
+                    ):
+                        raise ValueError("segment")
         if mode == "python" and isinstance(field, dict) and "inputProfile" in field:
             expected_keys.add("inputProfile")
             if field["inputProfile"] not in ("code", "model_tool"):

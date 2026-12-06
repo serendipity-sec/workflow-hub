@@ -76,11 +76,7 @@ test("native validation removes synthetic resources after an interruption during
   t.after(() => rmSync(directory, { force: true, recursive: true }));
   const validation = resolve(directory, "validation");
   mkdirSync(validation);
-  for (const file of [
-    "native-bound-control.mjs",
-    "corpus.mjs",
-    "case-sha256.json",
-  ]) {
+  for (const file of ["native-bound-control.mjs", "corpus.mjs"]) {
     cpSync(resolve(root, "validation", file), resolve(validation, file));
   }
   cpSync(resolve(root, "fixtures"), resolve(directory, "fixtures"), {

@@ -3,13 +3,20 @@
 /** Identifies one version, as in a comparison's `baseVersion`. */
 export type VersionReference = {
   versionId: string;
-  /** e.g. "v1", "v1.1", "v2" — issued by the server. */
+  /** e.g. "v1", "v2" — issued by the server. Older versions may be "v1.1". */
   versionLabel: string;
   createdAt: string;
 };
 
+/**
+ * Publication state of one of the owner's versions. Only `published` is public;
+ * `private` (never published) and `withdrawn` both show as not public.
+ */
+export type PublicationStatus = 'private' | 'published' | 'withdrawn';
+
 /** A version as returned by the version list and workflow detail. */
 export type VersionMetadata = VersionReference & {
+  publicationStatus: PublicationStatus;
   /** False after the owner blocked downloads. The version can still be viewed and compared. */
   downloadEnabled: boolean;
   /**
@@ -67,6 +74,107 @@ export type UploadResult = {
 };
 
 export type UpdateType = 'MINOR' | 'MAJOR';
+
+export type RedistributionType =
+  'MIT' | 'CC_BY_4_0' | 'PERSONAL_USE_ONLY' | 'CUSTOM';
+
+/** The owner confirms each item by reading the original JSON of the version. */
+export type SensitiveDataReview = {
+  noSecrets: boolean;
+  noDirectAuthHeaders: boolean;
+  noPinData: boolean;
+  noPersonalData: boolean;
+  noInternalAddresses: boolean;
+};
+
+/** Body of the publish request. Optional text is left out when empty. */
+export type PublishInput = {
+  authorDisplayName?: string;
+  sourceUrl?: string;
+  redistributionType: RedistributionType;
+  redistributionNote?: string;
+  sensitiveDataReview: SensitiveDataReview;
+};
+
+/** How the public list is ordered (the server's `sort` values). */
+export type PublicSort = 'name' | 'createdAt' | 'updatedAt';
+
+/** One published version, as the public list and the version switcher show it. */
+export type PublicVersionSummary = {
+  versionId: string;
+  versionLabel: string;
+  createdAt: string;
+  publishedAt: string;
+};
+
+/** A workflow in the public list, with its representative published version. */
+export type PublicWorkflowItem = {
+  workflowId: string;
+  title: string;
+  createdAt: string;
+  latestPublishedVersion: PublicVersionSummary;
+};
+
+export type PublicRedistribution = {
+  type: RedistributionType;
+  note: string | null;
+  summary: string;
+};
+
+/**
+ * The scan result the publication was based on. The codes are open: an unknown
+ * value must still show, so they are plain strings and the labels fall back.
+ */
+export type PublicScanSummary = {
+  /** `checked`, `partial` or `unsupported`. */
+  analysisCoverage: string;
+  /** `current`, `outdated` or `unknown`, as of the day it was published. */
+  freshnessAtPublication: string;
+  finishedAt: string;
+  versions: {
+    engineVersion: string;
+    rulesVersion: string;
+    adapterVersion: string;
+  };
+  policy: {
+    policyVersion: string;
+    /** `allow` or `review` for a published version. */
+    decision: string;
+    warning: boolean;
+  };
+  headline: string;
+  findingCount: number;
+  highRiskFindingCount: number;
+  analysisGapCount: number;
+};
+
+export type PublicVersionDetail = PublicVersionSummary & {
+  sha256: string;
+  sizeBytes: number;
+  authorDisplayName: string;
+  /** Always present; null when the owner gave none. */
+  sourceUrl: string | null;
+  redistribution: PublicRedistribution;
+  /** The service-wide notice about what a static scan means. */
+  notice: string;
+  scanSummary: PublicScanSummary;
+};
+
+/** The chosen published version plus the published versions to switch to. */
+export type PublicWorkflowDetail = {
+  workflowId: string;
+  title: string;
+  createdAt: string;
+  publishedVersions: PublicVersionSummary[];
+  version: PublicVersionDetail;
+};
+
+/** Answer of publish and withdraw: the state the server now holds. */
+export type PublicationResult = {
+  workflowId: string;
+  versionId: string;
+  publicationStatus: PublicationStatus;
+};
 
 export type ChangeKind =
   | 'NODE_ADDED'

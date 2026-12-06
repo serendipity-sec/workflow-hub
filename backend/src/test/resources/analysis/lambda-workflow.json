@@ -1,0 +1,1 @@
+{"nodes":[{"id":"synthetic-python","name":"Synthetic Python","type":"n8n-nodes-base.code","typeVersion":2,"position":[0,0],"parameters":{"language":"python","pythonCode":"value = 'synthetic'\nreturn [{'json': {'value': value}}]"}}],"connections":{}}

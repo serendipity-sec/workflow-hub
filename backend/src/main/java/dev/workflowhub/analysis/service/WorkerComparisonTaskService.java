@@ -639,6 +639,9 @@ public class WorkerComparisonTaskService {
     if ("running".equals(row.attemptStatus()) && !row.leaseValid()) {
       throw ScanException.attemptExpired();
     }
+    if ("running".equals(row.attemptStatus()) && "running".equals(row.runStatus())) {
+      throw ScanException.taskInProgress();
+    }
     if (!"queued".equals(row.attemptStatus()) || !"queued".equals(row.runStatus())) {
       throw ScanException.taskNotRunnable();
     }

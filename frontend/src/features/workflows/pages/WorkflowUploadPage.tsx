@@ -67,7 +67,7 @@ export function WorkflowUploadPage() {
         file,
         idempotencyKey: keyFor(submittedTitle, file),
       });
-      void navigate(`/workflows/${result.workflowId}`);
+      void navigate(`/my/${result.workflowId}`);
     } catch (uploadError) {
       // The server fingerprints the file bytes; the metadata-based key cannot see that.
       // A different file under the same key gets 409, so the next try needs a new key.

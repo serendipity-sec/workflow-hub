@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import dev.workflowhub.common.api.ApiError;
 import dev.workflowhub.workflow.service.WorkflowQueryException;
 import dev.workflowhub.workflow.service.WorkflowQueryService;
+import dev.workflowhub.workflow.service.WorkflowQueryService.DownloadedVersion;
 import dev.workflowhub.workflow.service.WorkflowQueryService.VersionItem;
 import dev.workflowhub.workflow.service.WorkflowQueryService.WorkflowItem;
 import io.swagger.v3.oas.annotations.Operation;
@@ -148,6 +149,7 @@ public class WorkflowQueryController {
                                 "versionLabel":"v1",
                                 "createdAt":"2026-11-22T04:15:30Z",
                                 "downloadEnabled":true,
+                                "publicationStatus":"private",
                                 "sha256":"3c700c2454485bca511c63f2fdb89dbbde0dc674c08ef0f8a1c1dcc3201ae3f8",
                                 "sizeBytes":52
                               }
@@ -204,6 +206,7 @@ public class WorkflowQueryController {
                               "versionLabel":"v1",
                               "createdAt":"2026-11-22T04:15:30Z",
                               "downloadEnabled":true,
+                              "publicationStatus":"private",
                               "sha256":"3c700c2454485bca511c63f2fdb89dbbde0dc674c08ef0f8a1c1dcc3201ae3f8",
                               "sizeBytes":52
                             }],"nextCursor":null}}
@@ -397,6 +400,10 @@ public class WorkflowQueryController {
               example = VERSION_ID)
           String versionId) {
     var download = queries.downloadVersion(jwt.getSubject(), workflowId, versionId);
+    return downloadResponse(download).body(download.content());
+  }
+
+  static ResponseEntity.BodyBuilder downloadResponse(DownloadedVersion download) {
     String filename = download.title() + "-" + download.versionLabel() + ".json";
     var disposition =
         ContentDisposition.attachment()
@@ -406,11 +413,10 @@ public class WorkflowQueryController {
             .build();
     return ResponseEntity.ok()
         .contentType(MediaType.APPLICATION_JSON)
-        .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
-        .body(download.content());
+        .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString());
   }
 
-  private static Integer parseLimit(String limit) {
+  static Integer parseLimit(String limit) {
     if (limit == null) {
       return null;
     }
@@ -506,6 +512,7 @@ public class WorkflowQueryController {
         "versionLabel",
         "createdAt",
         "downloadEnabled",
+        "publicationStatus",
         "sha256",
         "sizeBytes"
       })
@@ -514,6 +521,10 @@ public class WorkflowQueryController {
       @Schema(example = "v1") String versionLabel,
       @Schema(example = REGISTERED_AT) Instant createdAt,
       @Schema(description = "원본 JSON 다운로드 허용 여부", example = "true") boolean downloadEnabled,
+      @Schema(
+              allowableValues = {"private", "published", "withdrawn"},
+              example = "private")
+          String publicationStatus,
       @JsonInclude(JsonInclude.Include.ALWAYS)
           @Schema(
               description = FILE_HASH,
@@ -541,6 +552,7 @@ public class WorkflowQueryController {
               item.versionLabel(),
               item.createdAt(),
               item.downloadEnabled(),
+              item.publicationStatus(),
               item.sha256(),
               item.sizeBytes(),
               item.deletedAt(),

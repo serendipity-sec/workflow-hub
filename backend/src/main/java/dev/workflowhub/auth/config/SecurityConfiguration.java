@@ -8,6 +8,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -93,6 +94,12 @@ public class SecurityConfiguration {
         .authorizeHttpRequests(
             auth -> {
               auth.requestMatchers("/api/health").permitAll();
+              auth.requestMatchers(
+                      HttpMethod.GET,
+                      "/api/public/workflows",
+                      "/api/public/workflows/{workflowId}",
+                      "/api/public/workflows/{workflowId}/versions/{versionId}")
+                  .permitAll();
               if (docsEnabled) {
                 // 개발 환경 전용. 설정이 꺼져 있으면 이 경로는 인증을 요구한다.
                 auth.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html")
@@ -126,7 +133,7 @@ public class SecurityConfiguration {
     config.setAllowedHeaders(
         List.of("Authorization", "Content-Type", "Idempotency-Key", "X-Request-Id"));
     // 브라우저가 오류 보고용으로 추적 ID를 읽을 수 있게 한다.
-    config.setExposedHeaders(List.of("X-Request-Id"));
+    config.setExposedHeaders(List.of("X-Request-Id", HttpHeaders.CONTENT_DISPOSITION));
     config.setAllowCredentials(false);
     UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
     source.registerCorsConfiguration("/api/**", config);

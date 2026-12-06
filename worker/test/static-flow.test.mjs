@@ -503,7 +503,13 @@ test("reviewed annotation and elementary trigger versions do not invent opaque s
         nodes: [node("Basic", type, version)],
         connections: {},
       });
-      assert.ok(result.every((rule) => rule.profileVersion === "1.5.0"));
+      assert.ok(
+        result.every(
+          (rule) =>
+            rule.profileVersion ===
+            (rule.category === "sql" ? "1.6.0" : "1.5.0"),
+        ),
+      );
       assert.ok(
         result.every((rule) => rule.diagnostics.length === 0),
         `${type}@${version}`,
@@ -565,7 +571,7 @@ test("basic-node exclusions neither accept fabricated ports nor make trigger out
   );
 });
 
-test("IF 2.3 preserves declared item paths on either output without inheriting filter-2 numeric guards", async () => {
+test("IF 2.3 preserves declared item paths and shares reviewed filter-3 numeric guards", async () => {
   for (const output of [0, 1]) {
     const gate = node("Gate", "if", 2.3);
     const document = workflow([web(), gate, request("={{ $json.body.url }}")]);
@@ -589,8 +595,7 @@ test("IF 2.3 preserves declared item paths on either output without inheriting f
   guarded.nodes[1].typeVersion = 2.3;
   guarded.nodes[1].parameters.conditions.options.version = 3;
   const result = category(guarded, "sql");
-  assert.equal(result.findings.length, 1);
-  assert.equal(result.findings[0].claim, "supported_path");
+  assert.equal(result.findings.length, 0);
   const malformed = workflow([
     web(),
     node("Gate", "if", 2.3),

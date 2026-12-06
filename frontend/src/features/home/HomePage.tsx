@@ -20,7 +20,7 @@ const FEATURES: Feature[] = [
     id: 'versions',
     icon: 'layers',
     title: '버전 관리',
-    body: '수정본을 올리면 노드와 연결의 변경점을 보여 주고, 작은 수정(v1.1)이나 큰 수정(v2)으로 등록합니다.',
+    body: '수정본을 올리면 노드와 연결의 변경점을 보여 주고, 새 버전(v2, v3…)으로 등록합니다.',
   },
   {
     id: 'download',
@@ -53,7 +53,7 @@ const STEPS: { title: string; body: string }[] = [
   },
   {
     title: '수정하고 새 버전으로',
-    body: '고친 파일을 비교한 뒤 v1.1이나 v2로 등록하면 이전 버전은 그대로 남습니다.',
+    body: '고친 파일을 비교한 뒤 새 버전(v2, v3…)으로 등록하면 이전 버전은 그대로 남습니다.',
   },
   {
     title: '원하는 버전 받기',
@@ -74,11 +74,11 @@ export function HomePage() {
             수 있습니다.
           </p>
           <div className="hero-actions">
-            <ButtonLink to="/workflows/new">
+            <ButtonLink to="/my/new">
               워크플로 등록하기
               <Icon name="arrow-right" size={16} />
             </ButtonLink>
-            <ButtonLink to="/workflows" variant="secondary">
+            <ButtonLink to="/my" variant="secondary">
               내 워크플로 보기
             </ButtonLink>
           </div>
@@ -104,9 +104,9 @@ export function HomePage() {
                 <div className="chain" aria-hidden="true">
                   <span>v1</span>
                   <i />
-                  <span>v1.1</span>
+                  <span>v2</span>
                   <i />
-                  <span className="is-last">v2</span>
+                  <span className="is-last">v3</span>
                 </div>
               )}
               {feature.id === 'original' && (
@@ -155,11 +155,11 @@ export function HomePage() {
           <h2 id="cta-heading">첫 워크플로를 등록해 보세요</h2>
           <p>n8n 편집기에서 내보낸 JSON 파일 하나면 충분합니다.</p>
           <div className="cta-actions">
-            <ButtonLink to="/workflows/new">
+            <ButtonLink to="/my/new">
               워크플로 등록하기
               <Icon name="arrow-right" size={16} />
             </ButtonLink>
-            <ButtonLink to="/workflows" variant="ghost">
+            <ButtonLink to="/my" variant="ghost">
               내 워크플로 보기
             </ButtonLink>
           </div>

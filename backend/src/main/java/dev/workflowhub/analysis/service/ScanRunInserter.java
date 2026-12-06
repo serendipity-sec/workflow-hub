@@ -37,6 +37,7 @@ class ScanRunInserter {
     UUID taskId = UUID.randomUUID();
     UUID attemptId = UUID.randomUUID();
 
+    // scan_runs.publication_status는 V9 레거시 열이다. 버전의 현재 상태는 workflow_versions에서 읽는다.
     jdbc.sql(
             """
             INSERT INTO workflow_hub.scan_runs (

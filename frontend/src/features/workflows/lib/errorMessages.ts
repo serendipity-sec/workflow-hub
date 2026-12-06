@@ -24,6 +24,8 @@ const MESSAGES_BY_CODE: Record<string, string> = {
     '워크플로를 찾을 수 없습니다. 이미 삭제되었을 수 있습니다.',
   WORKFLOW_VERSION_NOT_FOUND:
     '버전을 찾을 수 없습니다. 이미 삭제되었을 수 있습니다.',
+  PUBLIC_WORKFLOW_VERSION_NOT_FOUND:
+    '공개된 워크플로나 버전을 찾을 수 없습니다. 비공개로 바뀌었거나 삭제되었을 수 있습니다.',
   STORAGE_UNAVAILABLE:
     '파일 저장소에 일시적인 문제가 있습니다. 잠시 후 다시 시도해 주세요.',
   VERSION_DOWNLOAD_DISABLED:

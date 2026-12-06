@@ -9,6 +9,7 @@ import type {
 } from "../contracts/static-contract.js";
 import type { AbstractValue, ValueFlow } from "../workflow/value-flow.js";
 import { isExternalValue } from "../workflow/value-flow.js";
+import { localOrPrivateHost } from "./local-destination.js";
 
 const base = "n8n-nodes-base.";
 const external = isExternalValue;
@@ -45,13 +46,26 @@ class Scope {
     value?: AbstractValue,
     severity: Finding["severity"] = "info",
   ) {
+    const location = locationFor(this.node, "/parameters" + field);
+    const id = stableId(this.rule.ruleId, location, code);
+    const touchesDisabled =
+      this.node.disabled ||
+      value?.paths.some((path) =>
+        path.some((key) => this.context.nodeByKey.get(key)?.disabled),
+      );
+    const existing = this.rule.findings.find((f) => f.id === id);
+    if (existing) {
+      if (
+        touchesDisabled &&
+        !existing.assumptions.includes("node_disabled_in_file")
+      )
+        existing.assumptions.push("node_disabled_in_file");
+      return;
+    }
     if (this.rule.findings.length >= 128) {
       this.diagnostic("definition_finding_limit");
       return;
     }
-    const location = locationFor(this.node, "/parameters" + field);
-    const id = stableId(this.rule.ruleId, location, code);
-    if (this.rule.findings.some((f) => f.id === id)) return;
     const evidence: Finding["evidence"] = [{ code, location }];
     if ((value?.origins.length ?? 0) > 32)
       this.diagnostic("definition_origin_limit");
@@ -75,6 +89,7 @@ class Scope {
         "static_definition_only",
         "runtime_permissions_unverified",
         "execution_reachability_unverified",
+        ...(touchesDisabled ? ["node_disabled_in_file"] : []),
       ],
       remediation: {
         code: "review_operation_and_value_scope",
@@ -91,11 +106,7 @@ class Scope {
   finish() {
     this.rule.coverage.push({
       location: locationFor(this.node, "/parameters"),
-      status: this.node.disabled
-        ? "not_applicable"
-        : this.diagnostics.length
-          ? "partial"
-          : "checked",
+      status: this.diagnostics.length ? "partial" : "checked",
       findingIds: this.findings,
       diagnosticIds: this.diagnostics,
     });
@@ -150,10 +161,6 @@ function database(context: Context, flow: ValueFlow): RuleResult {
   const rule = makeRule("N8N_DATABASE_OPERATIONS", "sql");
   for (const node of context.nodes.filter(isStructuredPostgres)) {
     const scope = new Scope(rule, context, node);
-    if (node.disabled) {
-      scope.finish();
-      continue;
-    }
     const p = node.parameters,
       operation = typeof p.operation === "string" ? p.operation : "insert";
     scope.finding(
@@ -224,10 +231,6 @@ function fileOperations(context: Context, flow: ValueFlow): RuleResult {
   for (const node of context.nodes.filter((n) => types.includes(n.type))) {
     const scope = new Scope(rule, context, node),
       p = node.parameters;
-    if (node.disabled) {
-      scope.finish();
-      continue;
-    }
     if (
       !(node.type === base + "readWriteFile" ? [1, 1.1] : [1]).includes(
         node.typeVersion,
@@ -307,10 +310,6 @@ function mappedHttp(context: Context, flow: ValueFlow): RuleResult {
   )) {
     const scope = new Scope(rule, context, node),
       raw = node.parameters.url;
-    if (node.disabled) {
-      scope.finish();
-      continue;
-    }
     if (![3, 4, 4.1, 4.2, 4.3, 4.4, 4.5].includes(node.typeVersion)) {
       scope.diagnostic("http_destination_profile_unsupported");
       scope.finish();
@@ -350,12 +349,7 @@ function mappedHttp(context: Context, flow: ValueFlow): RuleResult {
       : match
         ? URL.parse(match[0])
         : null;
-    if (
-      url &&
-      /^(?:localhost|127(?:\.\d+){3}|10(?:\.\d+){3}|192\.168(?:\.\d+){2}|169\.254(?:\.\d+){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d+){2}|\[::1\])$/i.test(
-        url.hostname,
-      )
-    )
+    if (url && localOrPrivateHost(url.hostname))
       scope.finding(
         "http_local_or_private_destination_candidate",
         "/url",

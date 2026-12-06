@@ -152,7 +152,8 @@ class WorkerComparisonTaskApiTests {
     // 두 번째 before 호출은 409
     worker(get(before))
         .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.code").value("TASK_NOT_RUNNABLE"));
+        .andExpect(header().doesNotExist("X-Attempt-Terminal"))
+        .andExpect(jsonPath("$.code").value("TASK_IN_PROGRESS"));
 
     // after는 임대 안에서 반복할 수 있고 임대를 바꾸지 않는다
     for (int i = 0; i < 2; i++) {

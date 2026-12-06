@@ -32,13 +32,17 @@ jobs:
       - run: node validation/verify-legacy-current.mjs evidence-local/ci-legacy-results.json
       - name: Build the pinned assessment runtime
         run: |
-          docker build -f Dockerfile.assessment-runtime -t workflow-worker-assessment-runtime:0.10.0 .
-          docker build -f Dockerfile.assessment --build-arg RUNTIME_IMAGE=workflow-worker-assessment-runtime:0.10.0 -t workflow-worker-assessment:0.10.0 .
+          docker build --provenance=false -f Dockerfile.assessment-runtime -t workflow-worker-assessment-runtime:0.11.2 .
+          docker build --provenance=false -f Dockerfile.assessment --build-arg RUNTIME_IMAGE=workflow-worker-assessment-runtime:0.11.2 -t workflow-worker-assessment:0.11.2 .
       - name: Verify actual tools and OS isolation
         run: |
           export WORKER_DOCKER_PATH="$(command -v docker)"
-          export WORKER_ASSESSMENT_IMAGE="$(docker image inspect --format '{{.Id}}' workflow-worker-assessment:0.10.0)"
+          export WORKER_ASSESSMENT_IMAGE="$(docker image inspect --format '{{.Id}}' workflow-worker-assessment:0.11.2)"
           node validation/verify-assessment-runtime.mjs
           node validation/verify-native-profile.mjs
         env:
           WORKER_ASSESSMENT_VALIDATION_OUTPUT: evidence-local/ci-assessment-results.json
+      - name: Build the Lambda Runtime Interface Client image
+        run: docker build --platform linux/amd64 --provenance=false -f Dockerfile.lambda --build-arg RUNTIME_IMAGE=workflow-worker-assessment-runtime:0.11.2 -t workflow-worker-lambda:ci .
+      - name: Verify Lambda HTTPS and POSIX output ownership
+        run: python3 validation/verify-lambda-runtime.py --image workflow-worker-lambda:ci --output evidence-local/ci-lambda-runtime

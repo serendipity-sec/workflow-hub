@@ -3,6 +3,14 @@ import { isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import type { Context, ScalarField } from "../workflow/static-context.js";
+import { isObject } from "../workflow/static-context.js";
+import type { SourceAnnotation } from "../workflow/value-flow.js";
+import {
+  setFieldPath,
+  setAssignmentOrder,
+  pathPrefix,
+  fieldPathPointer,
+} from "../workflow/set-field-path.js";
 import type {
   Finding,
   RuleResult,
@@ -10,8 +18,108 @@ import type {
 } from "../contracts/static-contract.js";
 import { stableId } from "../contracts/static-contract.js";
 import { serviceDiagnosticDisposition } from "../service/service-scope.js";
+import {
+  classifyFieldRole,
+  programLiteralSegments,
+  templateLiteralSegments,
+} from "../workflow/field-semantics.js";
 
 const modeSchema = z.enum(["nlp", "python"]);
+
+/** Exact literal Set assignment mappings only. Notes and schema names never
+ * become runtime sources; decoded/raw JSON without a precise mapping stays local. */
+export function nativeSourceAnnotations(
+  context: Context,
+  result: NativeInspectionResult,
+): SourceAnnotation[] {
+  const annotations: SourceAnnotation[] = [];
+  for (const mode of result.modes)
+    for (const finding of mode.findings) {
+      if (
+        mode.mode !== "nlp" ||
+        mode.status !== "completed" ||
+        finding.analysis?.disposition === "technical_context"
+      )
+        continue;
+      const field = context.fields.find((f) => f.index === finding.fieldIndex);
+      if (
+        !field ||
+        field.kind !== "value" ||
+        field.value.startsWith("=") ||
+        field.location.nodeKey === null
+      )
+        continue;
+      if (
+        finding.start === null ||
+        finding.end === null ||
+        finding.end > Array.from(field.value).length
+      )
+        continue;
+      const node = context.nodeByKey.get(field.location.nodeKey);
+      if (
+        !node ||
+        node.type !== "n8n-nodes-base.set" ||
+        ![3.3, 3.4].includes(node.typeVersion) ||
+        node.parameters.mode === "raw"
+      )
+        continue;
+      const match =
+        /^\/parameters\/assignments\/assignments\/(\d+)\/value$/.exec(
+          field.pointer.slice(node.pointer.length),
+        );
+      const group = node.parameters.assignments;
+      if (!match || !isObject(group) || !Array.isArray(group.assignments))
+        continue;
+      const assignments = group.assignments;
+      const assignmentIndex = Number(match[1]);
+      const entry = assignments[assignmentIndex];
+      if (
+        !isObject(entry) ||
+        entry.type !== "string" ||
+        entry.value !== field.value ||
+        typeof entry.name !== "string"
+      )
+        continue;
+      const dotNotation = isObject(node.parameters.options)
+        ? node.parameters.options.dotNotation
+        : undefined;
+      const path = setFieldPath(entry.name, dotNotation);
+      if (!path) continue;
+      const order = setAssignmentOrder(assignments);
+      const position = order?.indexOf(assignmentIndex) ?? -1;
+      if (
+        !order ||
+        position < 0 ||
+        order.slice(position + 1).some((index) => {
+          const later = assignments[index];
+          if (!isObject(later) || typeof later.name !== "string") return true;
+          if (
+            later.type === "binary" ||
+            node.parameters.includeOtherFields === true
+          )
+            return false;
+          const next = setFieldPath(later.name, dotNotation);
+          return !next || pathPrefix(path, next) || pathPrefix(next, path);
+        })
+      )
+        continue;
+      const fieldPath = fieldPathPointer(path);
+      if (
+        !annotations.some(
+          (a) =>
+            a.nodeKey === node.key && a.setAssignmentIndex === assignmentIndex,
+        )
+      )
+        annotations.push({
+          nodeKey: node.key,
+          fieldPath,
+          sensitivity: "pii_candidate",
+          provenance: "detector",
+          setAssignmentIndex: assignmentIndex,
+        });
+    }
+  return annotations;
+}
 const findingCode = z.enum([
   "nlp_person_candidate",
   "nlp_location_candidate",
@@ -53,6 +161,8 @@ const diagnosticCode = z.enum([
   "nlp_json_text_unresolved",
   "nlp_technical_entity_filtered",
   "nlp_chunked_text_profile",
+  "nlp_field_role_unresolved",
+  "nlp_literal_mapping_partial",
   "python_static_profile_limited",
   "python_ast_limit",
   "python_wildcard_import_unresolved",
@@ -74,6 +184,29 @@ export const nativeModeResultSchema = z
             start: z.int().nonnegative().nullable(),
             end: z.int().nonnegative().nullable(),
             line: z.int().positive().nullable(),
+            analysis: z
+              .strictObject({
+                recognizerId: z.string().regex(/^[A-Za-z0-9_.-]{1,120}$/),
+                score: z.number().min(0).max(1),
+                role: z.enum([
+                  "schema_key",
+                  "enum_or_selector",
+                  "data_value",
+                  "instruction_prose",
+                  "program_literal",
+                  "template_text",
+                  "unknown",
+                ]),
+                disposition: z.enum(["candidate", "technical_context"]),
+                reasonCode: z.enum([
+                  "recognizer_candidate",
+                  "reviewed_product_setup_context",
+                  "reviewed_js_locale_argument",
+                ]),
+                spanScope: z.enum(["exact", "field"]),
+                offsetEncoding: z.literal("unicode_code_points"),
+              })
+              .optional(),
           })
           .refine(
             (item) =>
@@ -121,13 +254,20 @@ export const nativeModeResultSchema = z
 export const nativeInspectionResultSchema = z
   .strictObject({
     tool: z.literal("native_inspection"),
-    version: z.literal("1.0.0"),
+    version: z.enum(["1.0.0", "2.0.0"]),
     modes: z.array(nativeModeResultSchema).min(1).max(2),
   })
   .refine(
     (result) =>
       new Set(result.modes.map((mode) => mode.mode)).size ===
-      result.modes.length,
+        result.modes.length &&
+      result.modes.every((mode) =>
+        mode.findings.every((item) =>
+          result.version === "1.0.0"
+            ? item.analysis === undefined
+            : mode.mode !== "nlp" || item.analysis !== undefined,
+        ),
+      ),
   );
 export type NativeInspectionResult = z.infer<
   typeof nativeInspectionResultSchema
@@ -159,14 +299,13 @@ function failure(
 
 function pythonNode(node: Context["nodes"][number]): boolean {
   return (
-    !node.disabled &&
-    ((node.type === "n8n-nodes-base.code" &&
+    (node.type === "n8n-nodes-base.code" &&
       node.typeVersion === 2 &&
       (node.parameters.language === "python" ||
         node.parameters.language === "pythonNative")) ||
-      (node.type === "@n8n/n8n-nodes-langchain.toolCode" &&
-        [1, 1.1, 1.2, 1.3].includes(node.typeVersion) &&
-        node.parameters.language === "python"))
+    (node.type === "@n8n/n8n-nodes-langchain.toolCode" &&
+      [1, 1.1, 1.2, 1.3].includes(node.typeVersion) &&
+      node.parameters.language === "python")
   );
 }
 function fieldsFor(context: Context, mode: "nlp" | "python"): ScalarField[] {
@@ -190,7 +329,34 @@ type NamedEntityScope =
   "metadata" | "program" | "prose" | "data" | "template" | "json";
 
 /** Format recognizers still receive every key/value. NER sees data/prose, not schema syntax. */
-export function nativeNlpScope(field: ScalarField): NamedEntityScope {
+export function nativeNlpScope(
+  field: ScalarField,
+  context?: Context,
+): NamedEntityScope {
+  if (context) {
+    const role = classifyFieldRole(context, field);
+    if (role.role === "schema_key" || role.role === "enum_or_selector")
+      return "metadata";
+    if (role.role === "program_literal") return "program";
+    if (role.role === "template_text" || field.value.startsWith("="))
+      return "template";
+    if (role.role === "data_value") {
+      try {
+        if (
+          field.value.trim().startsWith("{") ||
+          field.value.trim().startsWith("[")
+        ) {
+          JSON.parse(field.value);
+          return "json";
+        }
+      } catch {
+        /* Data remains data. */
+      }
+      return "data";
+    }
+    if (role.role === "instruction_prose") return "prose";
+    return "data";
+  }
   if (field.kind === "key") return "metadata";
   const path = field.pointer;
   if (/^\/pinData(?:\/|$)/.test(path)) return "data";
@@ -244,7 +410,7 @@ function serializeFields(
       index: field.index,
       value: field.value,
       ...(mode === "nlp"
-        ? { namedEntities: nativeNlpScope(field) }
+        ? nlpFieldPayload(context, field)
         : {
             inputProfile: context.nodes.some(
               (node) =>
@@ -258,6 +424,59 @@ function serializeFields(
   };
 }
 
+function nlpFieldPayload(context: Context, field: ScalarField) {
+  const semantics = classifyFieldRole(context, field);
+  const extracted =
+    semantics.language === "javascript"
+      ? programLiteralSegments(field.value)
+      : nativeNlpScope(field, context) === "template"
+        ? templateLiteralSegments(field.value)
+        : undefined;
+  return {
+    namedEntities: nativeNlpScope(field, context),
+    role: semantics.role,
+    literalSegments:
+      extracted?.segments.map((segment) => ({
+        ...segment,
+        start: Array.from(field.value.slice(0, segment.start)).length,
+        end: Array.from(field.value.slice(0, segment.end)).length,
+      })) ?? null,
+    mappingPartial: extracted?.partial ?? semantics.language === "python",
+  };
+}
+
+/** Native offsets are Python code points; JS consumers use explicit UTF-16 spans. */
+export function nativeCandidateTrace(
+  context: Context,
+  input: NativeInspectionResult,
+) {
+  const parsed = nativeInspectionResultSchema.parse(input);
+  return parsed.modes.flatMap((mode) =>
+    mode.findings.flatMap((item) => {
+      const field = context.fields.find((f) => f.index === item.fieldIndex);
+      if (
+        !field ||
+        item.start === null ||
+        item.end === null ||
+        item.end > Array.from(field.value).length
+      )
+        return [];
+      const points = Array.from(field.value);
+      return [
+        {
+          code: item.code,
+          location: field.location,
+          fieldIndex: field.index,
+          spanAnchor: "scalar_field_index" as const,
+          startUtf16: points.slice(0, item.start).join("").length,
+          endUtf16: points.slice(0, item.end).join("").length,
+          analysis: item.analysis ?? null,
+        },
+      ];
+    }),
+  );
+}
+
 function validateModeResult(
   raw: unknown,
   mode: "nlp" | "python",
@@ -269,6 +488,7 @@ function validateModeResult(
     result.mode !== mode ||
     result.findings.some(
       (item) =>
+        (mode === "nlp" && item.analysis === undefined) ||
         !indices.has(item.fieldIndex) ||
         (item.end !== null &&
           item.end > Array.from(indices.get(item.fieldIndex)!.value).length) ||
@@ -403,7 +623,7 @@ export async function runNativeInspection(
   )
     return {
       tool: "native_inspection",
-      version: "1.0.0",
+      version: "2.0.0",
       modes: [
         failure("nlp", "native_invalid_input"),
         failure("python", "native_invalid_input"),
@@ -415,7 +635,7 @@ export async function runNativeInspection(
   const modes: NativeModeResult[] = [];
   for (const mode of uniqueModes)
     modes.push(await runMode(context, mode, options));
-  return { tool: "native_inspection", version: "1.0.0", modes };
+  return { tool: "native_inspection", version: "2.0.0", modes };
 }
 
 const root: StaticLocation = { nodeKey: null, pointer: "" };
@@ -423,7 +643,7 @@ function rule(ruleId: string, category: RuleResult["category"]): RuleResult {
   return {
     ruleId,
     category,
-    profileVersion: category === "pii" ? "1.2.0" : "1.1.0",
+    profileVersion: category === "pii" ? "1.3.0" : "1.1.0",
     coverage: [],
     findings: [],
     diagnostics: [],
@@ -542,16 +762,32 @@ export function analyzeNativeInspection(
         ["nlp_person_candidate", "nlp_location_candidate"].includes(
           item.code,
         ) &&
-        ["metadata", "program"].includes(nativeNlpScope(field))
+        (nativeNlpScope(field, context) === "metadata" ||
+          (nativeNlpScope(field, context) === "program" && !item.analysis))
       ) {
         addDiagnostic(
           target,
-          nativeNlpScope(field) === "metadata"
+          nativeNlpScope(field, context) === "metadata"
             ? "nlp_metadata_formats_only"
             : "nlp_program_formats_only",
           field.index,
         );
         continue;
+      }
+      if (item.analysis?.disposition === "technical_context") {
+        const role = classifyFieldRole(context, field).role;
+        const validSetupContext =
+          role === "instruction_prose" &&
+          item.analysis.reasonCode === "reviewed_product_setup_context";
+        const validLocaleContext =
+          role === "program_literal" &&
+          item.analysis.reasonCode === "reviewed_js_locale_argument";
+        if (!validSetupContext && !validLocaleContext) {
+          addDiagnostic(target, "native_invalid_report", field.index);
+        } else {
+          addDiagnostic(target, "nlp_technical_entity_filtered", field.index);
+          continue;
+        }
       }
       const id = stableId(target.ruleId, field.location, item.code);
       if (target.findings.some((finding) => finding.id === id)) continue;
@@ -576,6 +812,10 @@ export function analyzeNativeInspection(
           mode.mode === "nlp"
             ? "english_model_only"
             : "bounded_python_ast_only",
+          ...(field.location.nodeKey !== null &&
+          context.nodeByKey.get(field.location.nodeKey)?.disabled
+            ? ["node_disabled_in_file"]
+            : []),
         ],
         remediation: {
           code:
@@ -589,9 +829,13 @@ export function analyzeNativeInspection(
           ],
         },
       };
-      if (mode.mode === "nlp" && nativeNlpScope(field) === "program") {
+      if (mode.mode === "nlp" && nativeNlpScope(field, context) === "program") {
         finding.evidence.push({
-          code: "format_candidate_in_program_text",
+          code: ["nlp_person_candidate", "nlp_location_candidate"].includes(
+            item.code,
+          )
+            ? "literal_candidate_in_program_text"
+            : "format_candidate_in_program_text",
           location: field.location,
         });
         finding.assumptions.push("program_text_is_not_runtime_output");

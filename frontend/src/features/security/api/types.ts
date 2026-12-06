@@ -41,6 +41,12 @@ export type ScanSummary = {
   sinkReachableGapCount: number;
   environmentCheckCount: number;
   securityReviewRequired: boolean;
+  /**
+   * `true`: a medium personal data candidate was found. `false`: the evidence was
+   * checked and there is none. `null`: it could not be decided (it can change on
+   * a later read), so no warning is shown but the owner must still check the file.
+   */
+  personalDataWarning: boolean | null;
 };
 
 export type ScanError = {

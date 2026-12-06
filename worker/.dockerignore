@@ -8,3 +8,7 @@
 !tools/native-inspection.py
 !Dockerfile.assessment
 !Dockerfile.assessment-runtime
+!Dockerfile.lambda
+!lambda-runtime/
+!lambda-runtime/package.json
+!lambda-runtime/package-lock.json

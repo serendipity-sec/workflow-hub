@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
 import { assessBytes } from "../dist/assessment/assessment-engine.js";
-import { assessmentReportSchema } from "../dist/contracts/assessment-contract.js";
+import {
+  assessmentReportSchema,
+  assessment010ExtensionRules,
+} from "../dist/contracts/assessment-contract.js";
 import { runGitleaks } from "../dist/runtime/gitleaks.js";
 import { analyzeNativeInspection } from "../dist/runtime/native-inspection.js";
 import {
@@ -334,7 +337,7 @@ test("0.10.0 service report separates sink-reachable vs isolated gaps while pres
     },
   };
   const report = await assess(workflow);
-  assert.equal(report.engineVersion, "0.10.0");
+  assert.equal(report.engineVersion, "0.12.0");
   const service = buildServiceReport(report);
   assert.ok(serviceReportSchema.safeParse(service).success);
   assert.ok(service.serviceScope.sinkReachableGapCount > 0);
@@ -348,7 +351,15 @@ test("0.10.0 service report separates sink-reachable vs isolated gaps while pres
   assert.ok(inspectionSchema.safeParse(inspection).success);
 
   // Historical 0.9.0 reports must keep their exact legacy serviceScope shape.
-  const historical = { ...structuredClone(report), engineVersion: "0.9.0" };
+  const historical = {
+    ...structuredClone(report),
+    engineVersion: "0.9.0",
+    assessmentVersion: "1.0.0",
+  };
+  for (const file of historical.files)
+    file.extensionRules = file.extensionRules.filter((r) =>
+      assessment010ExtensionRules.includes(r.ruleId),
+    );
   const historicalService = buildServiceReport(historical);
   assert.equal(historicalService.engineVersion, "0.9.0");
   assert.equal(historicalService.serviceScope.sinkReachableGapCount, undefined);
@@ -1216,7 +1227,7 @@ test("D1-D2: sink-reachable gaps traverse through intermediate sinks and disable
   assert.ok(disabledPassService.serviceScope.sinkReachableGapCount > 0);
   assert.equal(disabledPassService.serviceScope.isolatedGapCount, 0);
 
-  // D2 negative: disabled terminal sink does not make an upstream isolated node sink-reachable.
+  // D2 union policy: disabled terminal sink makes upstream gap nodes sink-reachable.
   const disabledTerminalSink = chain(
     node("Hook", "webhook", 2.1),
     node("Opaque", "set", 99),
@@ -1231,7 +1242,19 @@ test("D1-D2: sink-reachable gaps traverse through intermediate sinks and disable
   const disabledTerminalService = serviceReportSchema.parse(
     buildServiceReport(await assess(disabledTerminalSink)),
   );
-  assert.ok(disabledTerminalService.serviceScope.isolatedGapCount > 0);
+  assert.ok(disabledTerminalService.serviceScope.sinkReachableGapCount > 0);
+  assert.equal(disabledTerminalService.serviceScope.isolatedGapCount, 0);
+
+  // True negative: gap node leading only to noOp (no sink) stays isolated.
+  const trulyIsolated = chain(
+    node("Hook", "webhook", 2.1),
+    node("Opaque", "set", 99),
+    node("Idle", "noOp", 1),
+  );
+  const isolatedService = serviceReportSchema.parse(
+    buildServiceReport(await assess(trulyIsolated)),
+  );
+  assert.ok(isolatedService.serviceScope.isolatedGapCount > 0);
 });
 
 test("CodeRabbit static-flow: 90 stopAndError nodes stay within the 256 diagnostic cap and preserve other rules", async () => {

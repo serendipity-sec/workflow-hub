@@ -3,15 +3,20 @@ import {
   analyzeStatic,
   scannerResultSchema,
 } from "../analysis/static-engine.js";
-import { buildValueFlow } from "../workflow/value-flow.js";
 import type { SourceAnnotation, ValueFlow } from "../workflow/value-flow.js";
 import { analyzeExtendedSinks } from "../rules/extended-sinks.js";
 import { analyzeAdvancedRisks } from "../rules/advanced-risks.js";
+import { analyzeQueryLanguage } from "../rules/query-language.js";
+import {
+  analyzeToolEffects,
+  analyzeExecutionEffects,
+} from "../rules/execution-effects.js";
 import { analyzeDefinitionRisks } from "../rules/definition-risks.js";
 import { analyzeAiFlow } from "../rules/ai-flow.js";
 import {
   analyzeNativeInspection,
   nativeInspectionResultSchema,
+  nativeSourceAnnotations,
 } from "../runtime/native-inspection.js";
 import {
   assessDependencies,
@@ -27,10 +32,13 @@ import { createRemediationPlans } from "./assessment-change.js";
 import {
   planSubworkflows,
   evidenceForInput,
+  buildSubworkflowFlows,
+  type AssessmentInput,
 } from "./assessment-subworkflows.js";
 import {
   assessmentError,
   assessmentReportSchema,
+  countEffectFindings,
 } from "../contracts/assessment-contract.js";
 import type {
   AssessmentReport,
@@ -148,59 +156,74 @@ export async function assessBytes(
       ? parseEvidenceBytes(options.evidenceBytes, inputSha256)
       : undefined;
     const { inputs, links } = planSubworkflows(bytes, evidence);
-    const files: FileAssessment[] = [];
+    const nativeByInput = new Map<
+      string,
+      {
+        gitleaks: z.infer<typeof scannerResultSchema>;
+        native: z.infer<typeof nativeInspectionResultSchema>;
+      }
+    >();
     for (const input of inputs) {
       if (options.signal?.aborted)
         return assessmentError(inputSha256, "cancelled");
       const supplied = await options.collectTools(input.context);
-      if (options.signal?.aborted)
-        return assessmentError(inputSha256, "cancelled");
-      const tools = {
+      nativeByInput.set(input.analysisKey, {
         gitleaks: scannerResultSchema.parse(supplied.gitleaks),
         native: nativeInspectionResultSchema.parse(supplied.native),
-      };
+      });
+    }
+    const annotationsFor = (input: AssessmentInput): SourceAnnotation[] => [
+      ...(evidenceForInput(input, evidence)?.classifications.flatMap((item) =>
+        item.dataClass === "secret" ||
+        item.dataClass === "personal" ||
+        item.dataClass === "public"
+          ? [
+              {
+                nodeKey: item.nodeKey,
+                fieldPath: item.field,
+                sensitivity:
+                  item.dataClass === "secret"
+                    ? ("secret_candidate" as const)
+                    : item.dataClass === "personal"
+                      ? ("pii_candidate" as const)
+                      : ("public_literal" as const),
+                provenance: "operator" as const,
+              },
+            ]
+          : [],
+      ) ?? []),
+      ...nativeSourceAnnotations(
+        input.context,
+        nativeByInput.get(input.analysisKey)!.native,
+      ),
+    ];
+    const flowGraph = buildSubworkflowFlows(inputs, links, annotationsFor);
+    const files: FileAssessment[] = [];
+    for (const input of inputs) {
+      if (options.signal?.aborted)
+        return assessmentError(inputSha256, "cancelled");
+      const tools = nativeByInput.get(input.analysisKey)!;
       const localEvidence = evidenceForInput(input, evidence);
-      const sourceAnnotations: SourceAnnotation[] =
-        localEvidence?.classifications.flatMap((item) =>
-          item.dataClass === "secret" ||
-          item.dataClass === "personal" ||
-          item.dataClass === "public"
-            ? [
-                {
-                  nodeKey: item.nodeKey,
-                  fieldPath: item.field,
-                  sensitivity:
-                    item.dataClass === "secret"
-                      ? ("secret_candidate" as const)
-                      : item.dataClass === "personal"
-                        ? ("pii_candidate" as const)
-                        : ("public_literal" as const),
-                  provenance: "operator" as const,
-                },
-              ]
-            : [],
-        ) ?? [];
-      const flow = buildValueFlow(input.context, { sourceAnnotations });
+      const flow = flowGraph.getFlow(input);
       // A terminal Code node can leak or execute data even when nobody reads
       // its return value. Analyze every active JS body before consumers spend
       // the shared budget; the bounded interpreter never executes the source.
       for (const node of input.context.nodes)
         if (
-          !node.disabled &&
           node.type === "n8n-nodes-base.code" &&
           [1, 2].includes(node.typeVersion) &&
           (node.parameters.language ?? "javaScript") === "javaScript"
         )
           flow.output(node.key, "");
       // Also inspect cross-node reference expressions (`$(...)`, `$node`, `$items`,
-      // Python `_(` / `_items` / `_node`) on active nodes whose sink/transform
+      // Python `_(` / `_items` / `_node`) on nodes whose sink/transform
       // profile may not otherwise resolve them, so unconnected direct references
       // are always recorded in flow diagnostics.
       let crossRefChecks = 0;
       for (const field of input.context.fields) {
         if (field.kind !== "value" || field.location.nodeKey === null) continue;
         const ownerNode = input.context.nodeByKey.get(field.location.nodeKey);
-        if (!ownerNode || ownerNode.disabled) continue;
+        if (!ownerNode) continue;
         if (!field.pointer.includes("/parameters/")) continue;
         if (field.value.startsWith("=")) {
           if (!/\$\s*\(|\$(?:node|items)\b/.test(field.value)) continue;
@@ -233,23 +256,48 @@ export async function assessBytes(
           flow.resolve(field.location.nodeKey, "={{ $() }}");
         }
       }
-      const base = analyzeStatic(input.bytes, tools.gitleaks);
+      const base = analyzeStatic(input.bytes, tools.gitleaks, {
+        extendedAnalyzersActive: true,
+      });
       const extensionRules = [
         ...analyzeExtendedSinks(input.context, flow, localEvidence),
         ...analyzeAdvancedRisks(input.context, flow),
+        ...analyzeQueryLanguage(input.context, flow),
+        ...analyzeToolEffects(input.context, flow, localEvidence, {
+          inputSha256: input.inputSha256,
+          callContextRef: input.analysisKey,
+        }),
+        ...analyzeExecutionEffects(input.context, flow, localEvidence),
         ...analyzeDefinitionRisks(input.context, flow),
         ...analyzeAiFlow(input.context, flow, localEvidence),
         ...analyzeNativeInspection(input.context, tools.native),
         ...assessEnvironment(input.context, localEvidence),
+      ];
+      // 일반 sink 판정 이후에 사용하지 않는 호출을 materialize한다. 호출
+      // 매퍼가 별도 분기의 Code/전송 근거를 선점하지 않으면서 자식 효과는 남긴다.
+      for (const link of links.filter(
+        (entry) => entry.parentAnalysisKey === input.analysisKey,
+      ))
+        if (link.caller.nodeKey && link.status === "definition_analyzed")
+          flow.output(link.caller.nodeKey, "");
+      extensionRules.push(
         subworkflowCoverage(
           links.filter((link) => link.parentAnalysisKey === input.analysisKey),
         ),
         flowCoverage(input.context, flow),
-      ];
+      );
       const findings = [
         ...(base.status === "error" ? [] : base.rules),
         ...extensionRules,
       ].flatMap((rule) => rule.findings);
+      const parentLink = links.find(
+        (link) => link.childAnalysisKey === input.analysisKey,
+      );
+      if (parentLink?.callSummary)
+        parentLink.callSummary.effectFindingCount = countEffectFindings({
+          base,
+          extensionRules,
+        });
       files.push({
         analysisKey: input.analysisKey,
         inputSha256: input.inputSha256,
@@ -270,6 +318,31 @@ export async function assessBytes(
           input.inputSha256,
         ),
       });
+    }
+    // Child preparation may finalize link diagnostics even when executeOnce
+    // prevents output resolution. Rebuild coverage only after all child flows
+    // are prepared, without moving large call mappers ahead of ordinary sinks.
+    for (const file of files) {
+      const input = inputs.find(
+        (entry) => entry.analysisKey === file.analysisKey,
+      )!;
+      file.extensionRules = file.extensionRules.map((rule) =>
+        rule.ruleId === "N8N_SUBWORKFLOW_DEFINITIONS"
+          ? subworkflowCoverage(
+              links.filter(
+                (link) => link.parentAnalysisKey === file.analysisKey,
+              ),
+            )
+          : rule.ruleId === "N8N_VALUE_FLOW_COVERAGE"
+            ? flowCoverage(input.context, flowGraph.getFlow(input))
+            : rule,
+      );
+      file.policy = evaluatePolicy(
+        file.base,
+        file.extensionRules,
+        evidenceForInput(input, evidence),
+        now,
+      );
     }
     const decisions = files.map((file) => file.policy.decision);
     const incomplete =
@@ -292,8 +365,8 @@ export async function assessBytes(
           ]),
         );
     const report = {
-      assessmentVersion: "1.0.0",
-      engineVersion: "0.10.0",
+      assessmentVersion: "1.1.0",
+      engineVersion: "0.12.0",
       inputSha256,
       execution: "not_run",
       boundary: { kind: "caller_managed", isolationVerified: false },

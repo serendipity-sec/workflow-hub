@@ -26,7 +26,10 @@ class ScanExceptionHandler {
     if (e.status().is4xxClientError()) {
       log.warn("event=analysis.request.rejected status={} code={}", e.status().value(), e.code());
     }
-    return ResponseEntity.status(e.status())
-        .body(ApiError.of(e.code(), e.getMessage(), e.details()));
+    ResponseEntity.BodyBuilder response = ResponseEntity.status(e.status());
+    if ("TASK_NOT_RUNNABLE".equals(e.code())) {
+      response.header("X-Attempt-Terminal", "true");
+    }
+    return response.body(ApiError.of(e.code(), e.getMessage(), e.details()));
   }
 }

@@ -25,12 +25,12 @@ public class WorkflowQueryService {
       SELECT w.id AS workflow_id, w.title, w.created_at AS workflow_created_at,
              w.deleted_at AS workflow_deleted_at, restore.restore_until,
              latest.version_id, latest.version_label, latest.version_created_at, latest.download_enabled,
-             latest.content_sha256, latest.size_bytes,
+             latest.content_sha256, latest.size_bytes, latest.publication_status,
              latest.version_deleted_at, latest.version_restore_until
       FROM workflow_hub.workflows w
       LEFT JOIN LATERAL (
           SELECT v.id AS version_id, v.version AS version_label, v.created_at AS version_created_at,
-                 v.download_enabled, v.content_sha256, v.size_bytes,
+                 v.download_enabled, v.content_sha256, v.size_bytes, v.publication_status,
                  v.deleted_at AS version_deleted_at, v.delete_after AS version_restore_until
           FROM workflow_hub.workflow_versions v
           WHERE v.workflow_id = w.id
@@ -59,11 +59,12 @@ public class WorkflowQueryService {
   private static final String LIST_VERSIONS =
       """
       SELECT page.version_id, page.version_label, page.version_created_at, page.download_enabled,
-             page.content_sha256, page.size_bytes, page.version_deleted_at, page.version_restore_until
+             page.content_sha256, page.size_bytes, page.publication_status,
+             page.version_deleted_at, page.version_restore_until
       FROM workflow_hub.workflows w
       LEFT JOIN LATERAL (
           SELECT v.id AS version_id, v.version AS version_label, v.created_at AS version_created_at,
-                 v.download_enabled, v.content_sha256, v.size_bytes,
+                 v.download_enabled, v.content_sha256, v.size_bytes, v.publication_status,
                  v.deleted_at AS version_deleted_at, v.delete_after AS version_restore_until
           FROM workflow_hub.workflow_versions v
           WHERE v.workflow_id = w.id
@@ -276,6 +277,7 @@ public class WorkflowQueryService {
             rs.getString("version_label"),
             rs.getObject("version_created_at", OffsetDateTime.class).toInstant(),
             rs.getBoolean("download_enabled"),
+            rs.getString("publication_status"),
             rs.getString("content_sha256"),
             sizeBytes(rs),
             instant(rs, "version_deleted_at"),
@@ -307,7 +309,7 @@ public class WorkflowQueryService {
     throw notFound.get();
   }
 
-  private static int validateLimit(Integer limit) {
+  static int validateLimit(Integer limit) {
     if (limit == null) {
       return DEFAULT_LIMIT;
     }
@@ -346,6 +348,7 @@ public class WorkflowQueryService {
       String versionLabel,
       Instant createdAt,
       boolean downloadEnabled,
+      String publicationStatus,
       String sha256,
       Long sizeBytes,
       Instant deletedAt,

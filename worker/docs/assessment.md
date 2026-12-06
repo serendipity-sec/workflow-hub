@@ -1,6 +1,6 @@
 # 통합 정적 보안 검사
 
-#14의 `assess`는 #7의 10개 검사 범주를 기존 정적 검사와 확장 검사로 함께 수행한다. 현재 워커 패키지·엔진은 `0.10.0`, 통합 결과 계약은 `assessmentVersion: 1.0.0`이다. 결과 안의 `base`는 검증 이력을 보존한 정적 계약 `2.0.0`이다. 실제 팀 API는 포함하지 않는다.
+#14의 `assess`는 #7의 10개 검사 범주를 기존 정적 검사와 확장 검사로 함께 수행한다. 현재 워커 패키지·엔진은 `0.11.2`, 통합 결과 계약은 `assessmentVersion: 1.1.0`이다. 결과 안의 `base`는 검증 이력을 보존한 정적 계약 `2.0.0`이다. 기존 `1.0.0`/엔진 `0.3–0.10` 결과는 해당 버전의 규칙 등록부로 검증하여 계속 읽는다. 새 호출 요약과 규칙·native 버전은 [현재 지원 계약](security-improvement/06-implementation.md)을 따른다. 백엔드 작업 API와 별도 AI 검토는 [실제 서비스 계약](../../docs/SCAN_API_CONTRACT.md)에 정의하며, `assess` 자체는 인터넷 LLM을 호출하지 않는다.
 
 [0.6.0의 정적 흐름 확장](static-expansion.md), [0.5.0의 partial 원인·보완 결과](public-partial-followup.md), [이전 0.4.0 검증](worker-completion.md#040-검증-결과--2026-11-22), [0.3.0 검증 기록](assessment-validation.md)을 구분해서 확인한다. 0.6.0은 기본 10개 범주와 확장 규칙 18개를 모두 요구하며 이전 엔진의 규칙 13개 보고서는 별도로 읽는다. 새 엔진에서 규칙을 빠뜨리면 보고서 검증이 실패한다.
 
@@ -39,7 +39,7 @@
 
 Execute Workflow 1/1.1/1.2/1.3/1.4의 고정 database 참조에는 부모 파일 해시·호출 노드 키·참조값·자식 원본 해시가 일치하는 정의가 필요하다. `source: parameter`의 고정 JSON도 검사한다. URL·로컬 파일 경로·동적 표현식에서 정의를 가져오지 않는다. 최대 자식 8개, 깊이 3이며 순환·누락·불일치는 미확인이다.
 
-자식의 위험은 자식 파일·해시·호출 위치에 연결한다. 부모 인자와 자식 반환값의 전체 의미는 아직 확정하지 않으며 `subworkflow_argument_and_return_flow_unresolved`로 남긴다. 부모 노드의 분류·정책·인증 선언을 이름이 같은 자식 노드로 복사하지 않는다. [n8n 고정 소스](https://github.com/n8n-io/n8n/blob/86dff76e10efba250a4d3e57760e4eb5d2bbea25/packages/nodes-base/nodes/ExecuteWorkflow/ExecuteWorkflow/ExecuteWorkflow.node.ts)를 기준으로 한다.
+자식의 위험은 자식 파일·해시·호출 위치에 연결한다. 지원되는 명시적 인자 매핑과 trigger schema, 동기 호출의 단일 terminal 반환 및 자식 효과를 호출별 문맥으로 연결한다. detached 호출은 자식 효과와 즉시 반환하는 부모 입력을 구분한다. 누락·동적 정의, 순환·분석 한도와 지원 밖 반환 의미는 알려진 출처를 보존하고 구체적 gap으로 남긴다. 부모 노드의 분류·정책·인증·승인 binding 선언을 이름이 같은 자식 노드로 복사하지 않는다. [지원 범위](security-improvement/05-semantic-conformance.md)와 [n8n 고정 소스](https://github.com/n8n-io/n8n/blob/86dff76e10efba250a4d3e57760e4eb5d2bbea25/packages/nodes-base/nodes/ExecuteWorkflow/ExecuteWorkflow/ExecuteWorkflow.node.ts)를 기준으로 한다.
 
 선택적 근거 파일은 실제 입력 해시에 연결된다. 출처/라이선스, 정책, 패키지·OSV 자료, 환경·인증·네트워크 선언, 민감도, AI 승인, 공개 검토, 합성 시험 영수증을 받을 수 있다. 자료가 없으면 실제 설치 버전·권한·허용 목적지·정상 동작을 추측하지 않는다. JSON의 `typeVersion`은 설치 npm 패키지 버전이 아니다. [근거 입력 계약과 SEC 사례 25개 대응표](assessment-evidence.md)를 참조한다.
 
@@ -51,15 +51,15 @@ Docker Linux 데몬과 Node.js 24가 필요하다. 의존성·모델 다운로�
 cd worker
 npm ci
 npm run build
-docker build -f Dockerfile.assessment-runtime -t workflow-worker-assessment-runtime:0.10.0 .
-docker build -f Dockerfile.assessment -t workflow-worker-assessment:0.10.0 .
+docker build -f Dockerfile.assessment-runtime -t workflow-worker-assessment-runtime:0.11.2 .
+docker build -f Dockerfile.assessment --build-arg RUNTIME_IMAGE=workflow-worker-assessment-runtime:0.11.2 -t workflow-worker-assessment:0.11.2 .
 $env:WORKER_DOCKER_PATH = (Get-Command docker).Source
-$env:WORKER_ASSESSMENT_IMAGE = docker image inspect --format '{{.Id}}' workflow-worker-assessment:0.10.0
+$env:WORKER_ASSESSMENT_IMAGE = docker image inspect --format '{{.Id}}' workflow-worker-assessment:0.11.2
 node dist/cli.js assess .\workflow.json
 node dist/cli.js assess .\workflow.json .\evidence.json
 ```
 
-Linux에서는 `WORKER_DOCKER_PATH="$(command -v docker)"`와 `WORKER_ASSESSMENT_IMAGE="$(docker image inspect --format '{{.Id}}' workflow-worker-assessment:0.10.0)"`를 export한다. 운영자는 신뢰하는 실행 파일·이미지를 지정해야 한다. 업로드 JSON은 이 설정을 바꿀 수 없다.
+Linux에서는 `WORKER_DOCKER_PATH="$(command -v docker)"`와 `WORKER_ASSESSMENT_IMAGE="$(docker image inspect --format '{{.Id}}' workflow-worker-assessment:0.11.2)"`를 export한다. 현재 runtime 층과 분석기 층을 모두 0.11.2 태그로 빌드한다. 태그 자체는 불변성이 없으므로 실행·평가에는 실제 이미지 ID를 기록한다. 운영자는 신뢰하는 실행 파일·이미지를 지정해야 한다. 업로드 JSON은 이 설정을 바꿀 수 없다.
 
 - 입력 workflow 256 KiB, 외부 근거 1 MiB, 깊이/노드/연결 한도는 기존 파서와 동일하다.
 - 네트워크 없음, 읽기 전용 root, UID 65532, capability 없음, 권한 상승 금지, 메모리 1 GiB, PID 96, CPU 1, 임시 tmpfs 64 MiB를 강제한다.
