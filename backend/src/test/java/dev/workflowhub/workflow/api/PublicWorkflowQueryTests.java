@@ -98,6 +98,64 @@ class PublicWorkflowQueryTests {
   }
 
   @Test
+  void guideAppearsOnlyOnItsPublishedVersion() throws Exception {
+    seed(FIRST, "A", "2026-11-21T00:00:00Z", "2026-11-24T00:00:00Z");
+    addVersion(FIRST, "v2", "2026-11-25T00:00:00Z");
+    UUID firstVersion =
+        jdbc.sql(
+                "SELECT id FROM workflow_hub.workflow_versions WHERE workflow_id = :workflow AND version = 'v1'")
+            .param("workflow", UUID.fromString(FIRST))
+            .query(UUID.class)
+            .single();
+    UUID secondVersion =
+        jdbc.sql(
+                "SELECT id FROM workflow_hub.workflow_versions WHERE workflow_id = :workflow AND version = 'v2'")
+            .param("workflow", UUID.fromString(FIRST))
+            .query(UUID.class)
+            .single();
+    jdbc.sql(
+            """
+            INSERT INTO workflow_hub.workflow_version_guides
+              (version_id, content, model, generated_at, updated_at, author_edited)
+            VALUES (:version, 'Synthetic guide', 'synthetic-model', now(), now(), true)
+            """)
+        .param("version", firstVersion)
+        .update();
+
+    mvc.perform(get(PUBLIC + "/" + FIRST + "/versions/" + firstVersion))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.version.guide.content").value("Synthetic guide"))
+        .andExpect(jsonPath("$.data.version.guide.aiGenerated").value(true))
+        .andExpect(jsonPath("$.data.version.guide.authorEdited").value(true));
+    mvc.perform(get(PUBLIC + "/" + FIRST + "/versions/" + secondVersion))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.version.guide").value(org.hamcrest.Matchers.nullValue()));
+
+    jdbc.sql(
+            """
+            INSERT INTO workflow_hub.workflow_version_guides
+              (version_id, content, model, generated_at, author_edited)
+            VALUES (:version, 'Latest guide', 'synthetic-model', now(), false)
+            """)
+        .param("version", secondVersion)
+        .update();
+    mvc.perform(get(PUBLIC + "/" + FIRST))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.version.versionId").value(secondVersion.toString()))
+        .andExpect(jsonPath("$.data.version.guide.content").value("Latest guide"));
+    mvc.perform(get(PUBLIC + "/" + FIRST + "/versions/" + firstVersion))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.version.guide.content").value("Synthetic guide"));
+
+    jdbc.sql(
+            "UPDATE workflow_hub.workflow_versions SET publication_status = 'private' WHERE id = :version")
+        .param("version", firstVersion)
+        .update();
+    mvc.perform(get(PUBLIC + "/" + FIRST + "/versions/" + firstVersion))
+        .andExpect(status().isNotFound());
+  }
+
+  @Test
   void onlyTheThreePublicReadGetsPermitAnonymousRequests() throws Exception {
     String workflow = PUBLIC + "/" + FIRST;
     String version = workflow + "/versions/" + SECOND;
@@ -171,7 +229,8 @@ class PublicWorkflowQueryTests {
                policy_decision, scan_run_id, content_sha256, scan_summary, review_owner_id,
                review_scope, review_result, reviewed_at)
             SELECT workflow_version_id, now(), '작성자', 'MIT', '1.0.0', 'allow', id, :hash,
-                   '{}'::jsonb, 'synthetic-owner', '{}'::jsonb, 'confirmed', now() FROM scan
+                   '{"findingCount":0,"highRiskFindingCount":0,"analysisGapCount":0}'::jsonb,
+                   'synthetic-owner', '{}'::jsonb, 'confirmed', now() FROM scan
             """)
         .param("workflow", UUID.fromString(id))
         .param("version", version)
