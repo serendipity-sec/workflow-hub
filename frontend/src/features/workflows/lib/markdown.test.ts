@@ -173,6 +173,26 @@ describe('parseMarkdown and SafeMarkdown sanitization', () => {
     );
   });
 
+  it('skips emphasis delimiters inside link spans when closing bold or italic', () => {
+    const italicLink = renderToStaticMarkup(
+      createElement(SafeMarkdown, {
+        content: '*[`x*y`](https://example.com)*',
+      }),
+    );
+    expect(italicLink).toContain(
+      '<em><a href="https://example.com/" target="_blank" rel="noopener noreferrer nofollow">`x*y`</a></em>',
+    );
+
+    const mixed = renderToStaticMarkup(
+      createElement(SafeMarkdown, {
+        content: '**`a**b` [c**d](https://example.com/e**f)**',
+      }),
+    );
+    expect(mixed).toContain(
+      '<strong><code>a**b</code> <a href="https://example.com/e**f" target="_blank" rel="noopener noreferrer nofollow">c**d</a></strong>',
+    );
+  });
+
   it('preserves ordered list starting numbers while omitting start on 1-based lists', () => {
     const oneBased = renderToStaticMarkup(
       createElement(SafeMarkdown, { content: '1. 첫째\n2. 둘째' }),

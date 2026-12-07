@@ -136,19 +136,18 @@ function matchLinkSpan(
 }
 
 /**
- * Collects closed inline code spans while skipping `[label](url)` spans that
- * the link branch consumes as plain text, so backticks inside link labels or
- * URLs never pair with later backticks to hide emphasis delimiters.
+ * Collects atomic inline spans (closed `` `...` `` code spans and `[label](url)`
+ * links) in linear time so emphasis delimiter search never terminates inside a
+ * code span or link, and backticks inside link spans never pair with later ones.
  */
-function collectClosedCodeSpans(source: string): Array<[number, number]> {
+function collectProtectedSpans(source: string): Array<[number, number]> {
   const spans: Array<[number, number]> = [];
-  if (!source.includes('`')) return spans;
+  if (!source.includes('`') && !source.includes('[')) return spans;
   const linkCursors = createLinkCursors();
   let i = 0;
   while (i < source.length) {
     if (source[i] === '`') {
       const close = source.indexOf('`', i + 1);
-      if (close === -1) break;
       if (close > i + 1) {
         spans.push([i, close]);
         i = close + 1;
@@ -160,6 +159,7 @@ function collectClosedCodeSpans(source: string): Array<[number, number]> {
     if (source[i] === '[') {
       const link = matchLinkSpan(source, i, linkCursors);
       if (link) {
+        spans.push([i, link.end - 1]);
         i = link.end;
         continue;
       }
@@ -176,7 +176,7 @@ export function parseInline(source: string, depth = 0): MarkdownInline[] {
 
   // Monotonically advancing delimiter cursors prevent quadratic rescanning on
   // adversarial inputs such as repeated unclosed `[` or `*` sequences.
-  const codeSpans = collectClosedCodeSpans(source);
+  const protectedSpans = collectProtectedSpans(source);
   const linkCursors = createLinkCursors();
   const boldSpanCursor = { index: 0 };
   const starSpanCursor = { index: 0 };
@@ -187,15 +187,15 @@ export function parseInline(source: string, depth = 0): MarkdownInline[] {
   const advance = (cached: number, token: string, from: number): number =>
     advanceToken(source, cached, token, from);
 
-  const advanceOutsideCode = (
+  const advanceOutsideProtected = (
     cached: number,
     token: string,
     from: number,
     cursor: { index: number },
   ): number => {
     let pos = advance(cached, token, from);
-    while (pos !== -1 && cursor.index < codeSpans.length) {
-      const [start, end] = codeSpans[cursor.index];
+    while (pos !== -1 && cursor.index < protectedSpans.length) {
+      const [start, end] = protectedSpans[cursor.index];
       if (end < pos) {
         cursor.index += 1;
         continue;
@@ -237,9 +237,9 @@ export function parseInline(source: string, depth = 0): MarkdownInline[] {
       }
     }
 
-    // 3. Bold: **...** (skips delimiters inside closed inline code spans)
+    // 3. Bold: **...** (skips delimiters inside inline code spans and links)
     if (depth < 4 && source.startsWith('**', i)) {
-      nextBold = advanceOutsideCode(nextBold, '**', i + 2, boldSpanCursor);
+      nextBold = advanceOutsideProtected(nextBold, '**', i + 2, boldSpanCursor);
       if (nextBold > i + 2) {
         nodes.push({
           type: 'strong',
@@ -250,9 +250,9 @@ export function parseInline(source: string, depth = 0): MarkdownInline[] {
       }
     }
 
-    // 4. Italic: *...* (skips delimiters inside closed inline code spans)
+    // 4. Italic: *...* (skips delimiters inside inline code spans and links)
     if (depth < 4 && source[i] === '*' && !source.startsWith('**', i)) {
-      nextStar = advanceOutsideCode(nextStar, '*', i + 1, starSpanCursor);
+      nextStar = advanceOutsideProtected(nextStar, '*', i + 1, starSpanCursor);
       if (nextStar > i + 1) {
         nodes.push({
           type: 'em',
