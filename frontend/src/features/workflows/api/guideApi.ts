@@ -1,39 +1,24 @@
 import { authenticatedFetch } from '../../auth/api';
-import { ApiError } from '../../../shared/api/client';
 import { readData } from '../../../shared/api/types';
 import type { VersionGuide } from './types';
 
 /**
- * Contract-based client for the version application guide API (#92 / #93).
- * Backend #92 is still in progress; endpoints and response fields follow the
- * existing `/api/workflows/{workflowId}/versions/{versionId}/...` convention
- * and will be aligned with backend OpenAPI once #92 merges.
+ * Client for `WorkflowGuideController` (`/api/workflows/{workflowId}/versions/{versionId}/guide`).
  */
 function guidePath(workflowId: string, versionId: string): string {
   return `/api/workflows/${encodeURIComponent(workflowId)}/versions/${encodeURIComponent(versionId)}/guide`;
 }
 
 /**
- * Fetches the owner's guide for one version. Returns `null` when no guide has
- * been created yet (`{ data: null }` or `404 GUIDE_NOT_FOUND`).
+ * Fetches the owner's guide for one version regardless of publication status.
+ * Returns `null` when no guide has been created yet (`200 { data: null }`).
  */
 export async function getVersionGuide(
   workflowId: string,
   versionId: string,
 ): Promise<VersionGuide | null> {
-  try {
-    const response = await authenticatedFetch(guidePath(workflowId, versionId));
-    return await readData<VersionGuide | null>(response);
-  } catch (error) {
-    if (
-      error instanceof ApiError &&
-      error.status === 404 &&
-      error.code === 'GUIDE_NOT_FOUND'
-    ) {
-      return null;
-    }
-    throw error;
-  }
+  const response = await authenticatedFetch(guidePath(workflowId, versionId));
+  return readData<VersionGuide | null>(response);
 }
 
 /**
@@ -49,7 +34,7 @@ export async function generateVersionGuide(
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ consentAccepted: true }),
+      body: JSON.stringify({ consent: true }),
     },
   );
   return readData<VersionGuide>(response);
@@ -59,12 +44,32 @@ export async function generateVersionGuide(
 export async function saveVersionGuide(
   workflowId: string,
   versionId: string,
-  contentMarkdown: string,
+  content: string,
 ): Promise<VersionGuide> {
   const response = await authenticatedFetch(guidePath(workflowId, versionId), {
-    method: 'PUT',
+    method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ contentMarkdown }),
+    body: JSON.stringify({ content }),
   });
+  return readData<VersionGuide>(response);
+}
+
+/**
+ * Copies the guide from an earlier version of the same workflow into a version
+ * that does not yet have a guide. Does not consume the target's AI generation.
+ */
+export async function copyVersionGuide(
+  workflowId: string,
+  versionId: string,
+  sourceVersionId: string,
+): Promise<VersionGuide> {
+  const response = await authenticatedFetch(
+    `${guidePath(workflowId, versionId)}/copy`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sourceVersionId }),
+    },
+  );
   return readData<VersionGuide>(response);
 }

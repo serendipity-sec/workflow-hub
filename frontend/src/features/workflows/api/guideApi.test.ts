@@ -8,6 +8,7 @@ vi.mock('../../auth/api', () => ({
 }));
 
 import {
+  copyVersionGuide,
   generateVersionGuide,
   getVersionGuide,
   saveVersionGuide,
@@ -21,21 +22,19 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 const SAMPLE_GUIDE = {
-  workflowId: 'wf-1',
-  versionId: 'v-1',
-  contentMarkdown: '# 적용 안내\n\n1. 가져오기',
-  aiGenerated: true,
-  editedByAuthor: false,
+  content: '# 적용 안내\n\n1. 가져오기',
   model: 'gpt-6-luna',
-  createdAt: '2026-12-06T00:00:00Z',
+  generatedAt: '2026-12-06T00:00:00Z',
   updatedAt: '2026-12-06T00:00:00Z',
+  authorEdited: false,
+  generationUsed: true,
 };
 
 afterEach(() => {
   authenticatedFetch.mockReset();
 });
 
-describe('guideApi (contract-based mock tests)', () => {
+describe('guideApi (aligned with WorkflowGuideController #97)', () => {
   it('returns the guide when GET /guide responds with data', async () => {
     authenticatedFetch.mockResolvedValueOnce(
       jsonResponse({ data: SAMPLE_GUIDE }),
@@ -47,17 +46,12 @@ describe('guideApi (contract-based mock tests)', () => {
     );
   });
 
-  it('returns null when GET /guide responds with data: null or 404 GUIDE_NOT_FOUND', async () => {
+  it('returns null when GET /guide responds with data: null', async () => {
     authenticatedFetch.mockResolvedValueOnce(jsonResponse({ data: null }));
-    expect(await getVersionGuide('wf-1', 'v-1')).toBeNull();
-
-    authenticatedFetch.mockRejectedValueOnce(
-      new ApiError(404, 'GUIDE_NOT_FOUND'),
-    );
     expect(await getVersionGuide('wf-1', 'v-1')).toBeNull();
   });
 
-  it('propagates 404 WORKFLOW_VERSION_NOT_FOUND instead of treating it as empty guide', async () => {
+  it('propagates 404 WORKFLOW_VERSION_NOT_FOUND from GET /guide', async () => {
     authenticatedFetch.mockRejectedValueOnce(
       new ApiError(404, 'WORKFLOW_VERSION_NOT_FOUND'),
     );
@@ -67,9 +61,9 @@ describe('guideApi (contract-based mock tests)', () => {
     });
   });
 
-  it('sends consentAccepted=true when generating a guide', async () => {
+  it('sends consent=true on POST /guide/generate', async () => {
     authenticatedFetch.mockResolvedValueOnce(
-      jsonResponse({ data: SAMPLE_GUIDE }, 201),
+      jsonResponse({ data: SAMPLE_GUIDE }),
     );
     const result = await generateVersionGuide('wf-1', 'v-1');
     expect(result).toEqual(SAMPLE_GUIDE);
@@ -78,16 +72,16 @@ describe('guideApi (contract-based mock tests)', () => {
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ consentAccepted: true }),
+        body: JSON.stringify({ consent: true }),
       },
     );
   });
 
-  it('sends contentMarkdown on PUT /guide when saving author edits', async () => {
+  it('sends content on PATCH /guide when saving author edits', async () => {
     const edited = {
       ...SAMPLE_GUIDE,
-      contentMarkdown: '# 수정된 안내',
-      editedByAuthor: true,
+      content: '# 수정된 안내',
+      authorEdited: true,
     };
     authenticatedFetch.mockResolvedValueOnce(jsonResponse({ data: edited }));
     const result = await saveVersionGuide('wf-1', 'v-1', '# 수정된 안내');
@@ -95,9 +89,27 @@ describe('guideApi (contract-based mock tests)', () => {
     expect(authenticatedFetch).toHaveBeenCalledWith(
       '/api/workflows/wf-1/versions/v-1/guide',
       {
-        method: 'PUT',
+        method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contentMarkdown: '# 수정된 안내' }),
+        body: JSON.stringify({ content: '# 수정된 안내' }),
+      },
+    );
+  });
+
+  it('sends sourceVersionId on POST /guide/copy', async () => {
+    const copied = {
+      ...SAMPLE_GUIDE,
+      generationUsed: false,
+    };
+    authenticatedFetch.mockResolvedValueOnce(jsonResponse({ data: copied }));
+    const result = await copyVersionGuide('wf-1', 'v-2', 'v-1');
+    expect(result).toEqual(copied);
+    expect(authenticatedFetch).toHaveBeenCalledWith(
+      '/api/workflows/wf-1/versions/v-2/guide/copy',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sourceVersionId: 'v-1' }),
       },
     );
   });
@@ -110,13 +122,21 @@ describe('guideApi (contract-based mock tests)', () => {
     );
   });
 
-  it('propagates server errors from generateVersionGuide and saveVersionGuide', async () => {
+  it('propagates server errors from generate, copy, and save', async () => {
     authenticatedFetch.mockRejectedValueOnce(
       new ApiError(409, 'GUIDE_ALREADY_GENERATED'),
     );
     await expect(generateVersionGuide('wf-1', 'v-1')).rejects.toMatchObject({
       status: 409,
       code: 'GUIDE_ALREADY_GENERATED',
+    });
+
+    authenticatedFetch.mockRejectedValueOnce(
+      new ApiError(409, 'GUIDE_COPY_UNAVAILABLE'),
+    );
+    await expect(copyVersionGuide('wf-1', 'v-2', 'v-1')).rejects.toMatchObject({
+      status: 409,
+      code: 'GUIDE_COPY_UNAVAILABLE',
     });
 
     authenticatedFetch.mockRejectedValueOnce(
