@@ -80,10 +80,16 @@ AST 10,000개, 입력 필드 65,536자, 합류 8회, 함수 인자 전달 작업
 
 `nullcontext`의 반환 대상은 [Python 공식 문서](https://docs.python.org/3/library/contextlib.html#contextlib.nullcontext), MySQL의 SQL/바인딩 인자 구분은 [Connector/Python 공식 소스](https://github.com/mysql/mysql-connector-python/blob/trunk/mysql-connector-python/lib/mysql/connector/cursor.py)를 대조했다. 합성 문자열은 분석기에만 전달하며 해당 라이브러리 호출이나 원본 코드를 실행하지 않았다.
 
-- Node 24 `worker verify`: 1,295/1,295, 실패·skip 0. Windows 정션 권한 때문에 실패한 샌드박스 실행과 구분하여, 권한이 허용된 환경에서 전수 통과를 확인했다.
+`0504790` 재리뷰의 Minor 1건은 `env . /dev/stdin`을 셸 내장 소싱으로 오인하는 문제였다. 소싱 판정에서만 선행 토큰을 환경변수 대입으로 제한하고 실행 토큰이 리터럴 `source`/`.`인지 확인한다. `env`·`sudo` 및 외부 `source` 파일은 제외하되 공통 실행 파일 탐색은 바꾸지 않는다. 직접·대입 접두 소싱과 `env bash`·`sudo bash`·중첩 `bash -c` 양성을 함께 검사했다. 수정 전 실패·수정 후 통과했으며 이 두 파일의 Codex `/review`는 추가 문제를 발견하지 않았다.
+
+Docker 대조와 겹친 최초 전수 실행에서는 기존 50ms lease 테스트가 제출 요청에 도달하기 전에 만료되어 한 번 실패했다. 해당 테스트·runner 소스는 변경하지 않았으며, 동일한 기한·단언의 단독 대조와 Docker 종료 후 전수 재실행은 통과했다. 최초 실패 기록을 최종 통과 기록과 구분해 보존한다.
+
+마지막 이미지에서 이전 이미지와 다른 분석기 산출물은 `dist/workflow/shell-supply-chain.js` 하나뿐이다. 공개 입력 56개와 실제 도구·격리 대조는 새 이미지로 재실행했다. 변경하지 않은 native 프로필 47개 단언과 저장 재생 157개·CLI 4개의 근거는 `0504790` 검증을 유지한다.
+
+- Node 24 `worker verify`: 1,296/1,296, 실패·skip 0. Windows 정션 권한 때문에 실패한 샌드박스 실행과 구분하여, 권한이 허용된 환경에서 전수 통과를 확인했다.
 - 루트 `check`, `test:tooling` 6/6, PR 제목 검사; 정적 코퍼스 27/27, legacy/current 12/12 통과.
 - 실제 Docker 도구: 사례 8개·분석 파일 9개, 격리 9개·실패 경로 4개·종료 후 컨테이너 잔류 없음. native 프로필 47개 단언 통과.
 - 같은 공개 입력 56개: 원본 40개·위험 대조 14개·진단 대조 2개, 도구 실패 0. 고정 세부 대조 20/20과 고정 목적지 대조 23/23 통과. 초기 수정본 대비 비개인정보 고위험 후보의 추가·누락 0. 명령 중복 서비스 카드는 28→14로 유지하고 원시 관찰 28개는 보존했다.
 - 저장 결과 inspection·coverage 재생 157/157, CLI 4/4, 원본 바이트 불변 통과.
 
-평가 이미지 digest는 `sha256:12d37cf6460dac7232e894d8b5c5da5019f24c20284454cdeaddce0b0ade41ea`다. 원본 공개 입력과 상세 측정 산출물은 저장소 밖에 유지한다. 팀 API·실제 AWS 배포는 이번 검증 범위가 아니다.
+평가 이미지 digest는 `sha256:e9948f3b2874b3c1cb00b3a718451bd279d9081f1acf19db9e26226cc39bf4af`다. 원본 공개 입력과 상세 측정 산출물은 저장소 밖에 유지한다. 팀 API·실제 AWS 배포는 이번 검증 범위가 아니다.

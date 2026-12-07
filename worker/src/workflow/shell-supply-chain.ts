@@ -624,7 +624,13 @@ const sourcesStdin = (command: Command): boolean => {
   return (
     start !== undefined &&
     !command.stdinRedirected &&
-    ["source", "."].includes(executable(command)) &&
+    // Only leading assignments may precede a shell builtin. env/sudo execute
+    // external programs; a path ending in source is not the builtin either.
+    command.words
+      .slice(0, start)
+      .every((word) => /^[A-Za-z_][A-Za-z0-9_]*=/.test(word)) &&
+    command.literals[start] === true &&
+    ["source", "."].includes(command.words[start]!) &&
     command.literals[start + 1] === true &&
     command.words[start + 1] === "/dev/stdin"
   );
