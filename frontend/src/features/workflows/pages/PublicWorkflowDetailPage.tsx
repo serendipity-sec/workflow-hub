@@ -243,6 +243,16 @@ function ScanCard({
           <dt>최신성</dt>
           <dd>{freshnessLabel(summary.freshnessAtPublication)}</dd>
         </div>
+        <div>
+          <dt>공개 판정</dt>
+          <dd>
+            {policyLabel(summary.policy.decision)}
+            <span className="muted">
+              {' '}
+              (정책 버전 {summary.policy.policyVersion})
+            </span>
+          </dd>
+        </div>
       </dl>
       <p className="muted public-notice">{notice}</p>
     </Card>
@@ -251,7 +261,7 @@ function ScanCard({
 
 /** Values for checking the file and the scan setup, folded away by default. */
 function TechnicalDetails({ version }: { version: PublicVersionDetail }) {
-  const { policy, versions } = version.scanSummary;
+  const { versions } = version.scanSummary;
   return (
     <details className="tech-details">
       <summary>기술 정보 (파일 해시, 검사 도구 버전)</summary>
@@ -267,13 +277,6 @@ function TechnicalDetails({ version }: { version: PublicVersionDetail }) {
               sha256={version.sha256}
               sizeBytes={version.sizeBytes}
             />
-          </dd>
-        </div>
-        <div>
-          <dt>공개 판정</dt>
-          <dd>
-            {policyLabel(policy.decision)}
-            <span className="muted"> (정책 버전 {policy.policyVersion})</span>
           </dd>
         </div>
         <div>

@@ -137,6 +137,10 @@ summary:focus-visible {
 .footer :focus-visible {
   outline-color: var(--highlight);
 }
+/* The page's dark red is unreadable on black. */
+.topbar [role='alert'] {
+  color: #ff8a80;
+}
 .topbar .muted,
 .footer .muted {
   color: rgba(255, 255, 255, 0.65);

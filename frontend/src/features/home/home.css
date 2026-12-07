@@ -270,7 +270,8 @@
   .hero-pulse {
     animation: hero-flow 3.6s linear infinite;
   }
-  .is-hidden .rise {
+  /* Never hide what has keyboard focus. */
+  .is-hidden .rise:not(:focus-within) {
     opacity: 0;
   }
   .is-visible .rise {

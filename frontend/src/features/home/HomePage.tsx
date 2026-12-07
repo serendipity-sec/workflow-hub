@@ -1,3 +1,4 @@
+import type { FocusEvent } from 'react';
 import { ButtonLink } from '../../shared/ui/Button';
 import { Icon } from '../../shared/ui/Icon';
 import type { IconName } from '../../shared/ui/Icon';
@@ -6,6 +7,7 @@ import { Panel } from './Panel';
 import { PublicPreview } from './PublicPreview';
 import { riseOrder } from './riseOrder';
 import { useReveal } from './useReveal';
+import { useTopbarHeight } from './useTopbarHeight';
 import './home.css';
 
 type About = {
@@ -57,15 +59,29 @@ const STEPS: { title: string; body: string }[] = [
   },
 ];
 
+/**
+ * A panel may be lying over the stuck hero, and the browser does not scroll to
+ * what it already counts as on screen. Bring it back for keyboard focus only:
+ * scrolling on a mouse press would move the button away from the click.
+ */
+function showFocusedHero(event: FocusEvent<HTMLElement>) {
+  if (event.target.matches(':focus-visible')) window.scrollTo({ top: 0 });
+}
+
 export function HomePage() {
+  const home = useTopbarHeight<HTMLDivElement>();
   // The hero stays stuck behind the panels, so a marker at the top of the page
   // is what tells whether it is back in view.
   const [mark, reveal] = useReveal<HTMLDivElement>();
 
   return (
-    <div className="home">
+    <div ref={home} className="home">
       <div ref={mark} className="hero-mark" />
-      <section className={`hero ${reveal}`} aria-labelledby="hero-heading">
+      <section
+        className={`hero ${reveal}`}
+        aria-labelledby="hero-heading"
+        onFocus={showFocusedHero}
+      >
         <HeroGraph variant="hero" />
         <div className="hero-copy">
           <h1 id="hero-heading" className="rise">

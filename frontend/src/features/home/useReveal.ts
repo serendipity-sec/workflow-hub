@@ -5,11 +5,14 @@ import { useEffect, useRef, useState } from 'react';
  * once its top passes the lower fifth of the viewport and resets only after it
  * has left the screen completely, so nothing vanishes while still in view.
  *
- * The class is empty without IntersectionObserver, which leaves content shown.
+ * It starts hidden, so content never shows and then blinks out to animate in.
+ * Without IntersectionObserver the class is empty and content is simply shown.
  */
 export function useReveal<T extends Element>() {
   const ref = useRef<T>(null);
-  const [state, setState] = useState<'' | 'is-hidden' | 'is-visible'>('');
+  const [state, setState] = useState<'' | 'is-hidden' | 'is-visible'>(() =>
+    typeof IntersectionObserver === 'undefined' ? '' : 'is-hidden',
+  );
 
   useEffect(() => {
     const element = ref.current;
