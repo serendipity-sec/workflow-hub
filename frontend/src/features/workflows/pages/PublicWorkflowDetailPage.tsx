@@ -8,15 +8,19 @@ import { Card } from '../../../shared/ui/Card';
 import { Icon } from '../../../shared/ui/Icon';
 import { PageHeader } from '../../../shared/ui/PageHeader';
 import { ErrorState, LoadingState } from '../../../shared/ui/PageStates';
+import { Tag } from '../../../shared/ui/Tag';
 import { useAuth } from '../../auth/authContext';
 import { downloadPublicVersion, getPublicWorkflow } from '../api/publicApi';
 import type {
   PublicScanSummary,
   PublicVersionDetail,
   PublicWorkflowDetail,
+  PublicWorkflowGuide,
 } from '../api/types';
 import { FileIdentity } from '../components/FileIdentity';
+import { SafeMarkdown } from '../components/SafeMarkdown';
 import { describeWorkflowError } from '../lib/errorMessages';
+import { guideProvenanceTags, guidePublicWarning } from '../lib/guide';
 import {
   coverageLabel,
   freshnessLabel,
@@ -121,6 +125,7 @@ function PublicDetailContent({ detail }: { detail: PublicWorkflowDetail }) {
         <div className="stack">
           <VersionCard detail={detail} />
           <ScanCard summary={version.scanSummary} notice={version.notice} />
+          {version.guide && <GuideCard guide={version.guide} />}
         </div>
         <div className="stack">
           <DownloadCard workflowId={detail.workflowId} version={version} />
@@ -272,6 +277,40 @@ function ScanCard({
         </div>
       </dl>
       <p className="muted public-notice">{notice}</p>
+    </Card>
+  );
+}
+
+/**
+ * Visitor-only application guide section. Never displays generate or edit
+ * buttons; always shows provenance tags and the AI/scan-priority warning.
+ */
+export function GuideCard({ guide }: { guide: PublicWorkflowGuide }) {
+  return (
+    <Card aria-labelledby="public-guide-heading" className="guide-card">
+      <div className="card-heading">
+        <h2 id="public-guide-heading">적용 안내</h2>
+        <div className="guide-meta">
+          {guideProvenanceTags(guide).map((label) => (
+            <Tag key={label} tone="outline">
+              {label}
+            </Tag>
+          ))}
+        </div>
+      </div>
+      <details className="guide-disclosure" open>
+        <summary className="guide-disclosure-summary">
+          <span>적용 안내 본문 펼치기 / 접기</span>
+          <span className="guide-disclosure-chevron" aria-hidden="true" />
+        </summary>
+        <div className="guide-disclosure-body">
+          <p className="public-caution" role="note">
+            {guidePublicWarning(guide)}
+          </p>
+          <p className="muted">최종 수정 {formatDateTime(guide.updatedAt)}</p>
+          <SafeMarkdown content={guide.contentMarkdown} />
+        </div>
+      </details>
     </Card>
   );
 }

@@ -677,3 +677,206 @@
 .public-notice {
   margin: 12px 0 0;
 }
+
+/* ---------- Application guide ---------- */
+.guide-panel {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  justify-items: stretch;
+}
+.guide-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+}
+.guide-empty,
+.guide-consent,
+.guide-viewer,
+.guide-editor {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.guide-copy-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.guide-copy-row label {
+  display: grid;
+  gap: 4px;
+  font-size: 0.88rem;
+}
+.guide-copy-row select {
+  font: inherit;
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--ink);
+}
+.guide-consent-list {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+}
+.guide-consent-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-weight: 600;
+}
+.guide-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.guide-editor-tabs {
+  display: flex;
+  gap: 6px;
+}
+.guide-editor textarea {
+  width: 100%;
+  min-width: 0;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--ink);
+  resize: vertical;
+}
+.guide-editor textarea:focus {
+  border-color: var(--accent-text);
+  background: var(--surface);
+}
+.guide-preview-box {
+  width: 100%;
+  min-width: 0;
+  min-height: 140px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+.guide-card {
+  display: grid;
+  gap: 12px;
+}
+.guide-disclosure {
+  min-width: 0;
+}
+.guide-disclosure-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--ink-2);
+  cursor: pointer;
+  list-style: none;
+}
+.guide-disclosure-summary::-webkit-details-marker {
+  display: none;
+}
+.guide-disclosure-summary:hover {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+.guide-disclosure-chevron {
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+  flex-shrink: 0;
+}
+.guide-disclosure[open] > .guide-disclosure-summary .guide-disclosure-chevron {
+  transform: rotate(45deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .guide-disclosure-chevron {
+    transition: none;
+  }
+}
+.guide-disclosure-body {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+  min-width: 0;
+}
+.guide-markdown {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.guide-markdown h3,
+.guide-markdown h4,
+.guide-markdown h5,
+.guide-markdown h6 {
+  margin: 6px 0 0;
+}
+.guide-markdown p,
+.guide-markdown ul,
+.guide-markdown ol,
+.guide-markdown blockquote {
+  margin: 0;
+  min-width: 0;
+}
+.guide-markdown ul,
+.guide-markdown ol {
+  padding-left: 20px;
+  display: grid;
+  gap: 4px;
+}
+.guide-markdown blockquote {
+  padding: 8px 12px;
+  border-left: 3px solid var(--accent-line);
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+.guide-markdown code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.88em;
+}
+.guide-code {
+  margin: 0;
+  min-width: 0;
+  max-width: 100%;
+  padding: 12px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  overflow-x: auto;
+}
+.guide-code code {
+  padding: 0;
+  background: transparent;
+}
+.guide-panel .guide-markdown blockquote,
+.guide-panel .guide-markdown code,
+.guide-panel .guide-code {
+  background: var(--surface);
+}
