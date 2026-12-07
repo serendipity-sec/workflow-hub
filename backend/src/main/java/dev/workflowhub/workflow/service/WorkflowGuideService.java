@@ -38,7 +38,7 @@ public class WorkflowGuideService {
   public Guide generate(String owner, String workflowId, String versionId, boolean consent) {
     Version version = readVersion(owner, workflowId, versionId);
     if (!tryLockGuide(version.id())) {
-      throw error(HttpStatus.CONFLICT, "GUIDE_BUSY", "Guide operation is in progress");
+      throw busy();
     }
     version = readVersion(owner, workflowId, versionId);
     if (!consent)
@@ -153,26 +153,60 @@ public class WorkflowGuideService {
     return find(version.id());
   }
 
+  /** 소유권과 진행 중 작업을 짧은 트랜잭션에서 확인한다. 실제 잠금은 각 작업 트랜잭션이 다시 잡는다. */
   @Transactional
-  public Guide update(String owner, String workflowId, String versionId, String content) {
+  public void ensureNotBusy(String owner, String workflowId, String versionId) {
+    Version version = readVersion(owner, workflowId, versionId);
+    if (!tryLockGuide(version.id())) throw busy();
+  }
+
+  /**
+   * 비밀값 검사 전에 수정 기준이 되는 안내의 updated_at을 돌려준다. 검사는 트랜잭션 밖에서 오래 걸릴 수 있으므로 저장 시 이 값으로 그사이 바뀐 안내를 덮어쓰지
+   * 않는다.
+   */
+  @Transactional
+  public OffsetDateTime reserveUpdate(String owner, String workflowId, String versionId) {
+    Version version = readVersion(owner, workflowId, versionId);
+    if (!tryLockGuide(version.id())) throw busy();
+    return jdbc.sql(
+            "SELECT updated_at FROM workflow_hub.workflow_version_guides WHERE version_id = :id")
+        .param("id", version.id())
+        .query(OffsetDateTime.class)
+        .optional()
+        .orElseThrow(() -> error(HttpStatus.NOT_FOUND, "GUIDE_NOT_FOUND", "Guide not found"));
+  }
+
+  @Transactional
+  public Guide update(
+      String owner,
+      String workflowId,
+      String versionId,
+      String content,
+      OffsetDateTime expectedUpdatedAt) {
     Version initial = readVersion(owner, workflowId, versionId);
     // 생성 중에 기다렸다가 새 AI 본문을 이전 본문 기준의 수정으로 덮어쓰지 않도록 대기하지 않고 거절한다.
-    if (!tryLockGuide(initial.id())) {
-      throw error(HttpStatus.CONFLICT, "GUIDE_BUSY", "Guide operation is in progress");
-    }
+    if (!tryLockGuide(initial.id())) throw busy();
     Version version = lockVersion(owner, workflowId, versionId);
     if (content == null || content.isBlank())
       throw error(HttpStatus.UNPROCESSABLE_ENTITY, "INVALID_GUIDE", "Guide content is required");
-    int changed =
+    OffsetDateTime current =
         jdbc.sql(
-                """
+                "SELECT updated_at FROM workflow_hub.workflow_version_guides WHERE version_id = :id")
+            .param("id", version.id())
+            .query(OffsetDateTime.class)
+            .optional()
+            .orElseThrow(() -> error(HttpStatus.NOT_FOUND, "GUIDE_NOT_FOUND", "Guide not found"));
+    if (!current.isEqual(expectedUpdatedAt))
+      throw error(
+          HttpStatus.CONFLICT, "GUIDE_CHANGED", "Guide changed while the edit was being checked");
+    jdbc.sql(
+            """
         UPDATE workflow_hub.workflow_version_guides SET content = :content, updated_at = now(), author_edited = true
         WHERE version_id = :id
         """)
-            .param("content", content)
-            .param("id", version.id())
-            .update();
-    if (changed == 0) throw error(HttpStatus.NOT_FOUND, "GUIDE_NOT_FOUND", "Guide not found");
+        .param("content", content)
+        .param("id", version.id())
+        .update();
     return get(version.id());
   }
 
@@ -180,7 +214,7 @@ public class WorkflowGuideService {
   public Guide copy(String owner, String workflowId, String versionId, String sourceVersionId) {
     Version initial = readVersion(owner, workflowId, versionId);
     if (!tryLockGuide(initial.id())) {
-      throw error(HttpStatus.CONFLICT, "GUIDE_BUSY", "Guide operation is in progress");
+      throw busy();
     }
     Version target = lockVersion(owner, workflowId, versionId);
     UUID source = parse(sourceVersionId);
@@ -310,6 +344,10 @@ public class WorkflowGuideService {
     } catch (RuntimeException e) {
       throw WorkflowQueryException.versionNotFound();
     }
+  }
+
+  private static GuideException busy() {
+    return error(HttpStatus.CONFLICT, "GUIDE_BUSY", "Guide operation is in progress");
   }
 
   private static GuideException error(HttpStatus status, String code, String message) {

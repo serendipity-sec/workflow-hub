@@ -18,7 +18,7 @@ class GuideGenerationAdmissionTest {
     assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, e.status());
     assertEquals("INVALID_GUIDE", e.code());
     verifyNoInteractions(scanner);
-    verify(guides, never()).update(anyString(), anyString(), anyString(), anyString());
+    verify(guides, never()).update(anyString(), anyString(), anyString(), anyString(), any());
   }
 
   @Test

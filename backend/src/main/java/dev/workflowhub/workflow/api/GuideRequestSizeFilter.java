@@ -29,6 +29,9 @@ public class GuideRequestSizeFilter extends OncePerRequestFilter {
   private static final PathPattern PATH =
       PathPatternParser.defaultInstance.parse(
           "/api/workflows/{workflowId}/versions/{versionId}/guide");
+  private static final PathPattern ACTION =
+      PathPatternParser.defaultInstance.parse(
+          "/api/workflows/{workflowId}/versions/{versionId}/guide/{action:generate|copy}");
   private final ApiErrorWriter errors;
 
   public GuideRequestSizeFilter(ApiErrorWriter errors) {
@@ -37,10 +40,13 @@ public class GuideRequestSizeFilter extends OncePerRequestFilter {
 
   @Override
   protected boolean shouldNotFilter(HttpServletRequest request) {
-    return !"PATCH".equals(request.getMethod())
-        || !PATH.matches(
-            PathContainer.parsePath(
-                request.getRequestURI().substring(request.getContextPath().length())));
+    PathContainer path =
+        PathContainer.parsePath(
+            request.getRequestURI().substring(request.getContextPath().length()));
+    String method = request.getMethod();
+    boolean edit = "PATCH".equals(method) && PATH.matches(path);
+    boolean action = "POST".equals(method) && ACTION.matches(path);
+    return !(edit || action);
   }
 
   @Override

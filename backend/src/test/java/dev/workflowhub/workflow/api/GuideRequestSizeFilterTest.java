@@ -101,6 +101,24 @@ class GuideRequestSizeFilterTest {
     assertThat(reached).isTrue();
   }
 
+  @Test
+  void limitsGenerateAndCopyPostsButNotOtherMethods() throws Exception {
+    for (String action : new String[] {"/generate", "/copy"}) {
+      MockHttpServletRequest request = request(new byte[GuideRequestSizeFilter.MAX_BYTES + 1], -1);
+      request.setMethod("POST");
+      request.setRequestURI(PATH + action);
+      AtomicBoolean reached = new AtomicBoolean();
+      filter.doFilter(
+          request, new MockHttpServletResponse(), (ignored, response) -> reached.set(true));
+      assertThat(reached).isFalse();
+    }
+    MockHttpServletRequest read = request(new byte[GuideRequestSizeFilter.MAX_BYTES + 1], -1);
+    read.setMethod("GET");
+    AtomicBoolean reached = new AtomicBoolean();
+    filter.doFilter(read, new MockHttpServletResponse(), (ignored, response) -> reached.set(true));
+    assertThat(reached).isTrue();
+  }
+
   private static MockHttpServletRequest request(byte[] content, long length) {
     MockHttpServletRequest request =
         new MockHttpServletRequest() {

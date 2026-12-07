@@ -528,6 +528,7 @@ class WorkflowGuideTests {
         }
       }
     }
+    verify(scanner, never()).containsSecrets(anyString());
     assertThat(
             jdbc.sql(
                     "SELECT content FROM workflow_hub.workflow_version_guides WHERE version_id = :id")
@@ -535,6 +536,48 @@ class WorkflowGuideTests {
                 .query(String.class)
                 .single())
         .isEqualTo("original");
+  }
+
+  @Test
+  void editRejectsGuideChangedDuringSecretScan() throws Exception {
+    UUID workflow = UUID.randomUUID();
+    UUID version = seed(workflow);
+    jdbc.sql(
+            """
+        INSERT INTO workflow_hub.workflow_version_guides(version_id, content, model, generated_at)
+        VALUES (:id, 'copied', 'gpt-6-luna', now())
+        """)
+        .param("id", version)
+        .update();
+    // 검사가 도는 동안 생성이 새 본문을 커밋한 상황을 만든다.
+    when(scanner.containsSecrets("stale edit"))
+        .thenAnswer(
+            invocation -> {
+              jdbc.sql(
+                      """
+                  UPDATE workflow_hub.workflow_version_guides
+                  SET content = 'generated', updated_at = updated_at + interval '1 second',
+                      author_edited = false, generation_used = true
+                  WHERE version_id = :id
+                  """)
+                  .param("id", version)
+                  .update();
+              return false;
+            });
+    mvc.perform(
+            patch(GUIDE, workflow, version)
+                .with(jwt().jwt(j -> j.subject("owner")))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"content\":\"stale edit\"}"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("GUIDE_CHANGED"));
+    assertThat(
+            jdbc.sql(
+                    "SELECT content FROM workflow_hub.workflow_version_guides WHERE version_id = :id")
+                .param("id", version)
+                .query(String.class)
+                .single())
+        .isEqualTo("generated");
   }
 
   private UUID seed(UUID workflow) {

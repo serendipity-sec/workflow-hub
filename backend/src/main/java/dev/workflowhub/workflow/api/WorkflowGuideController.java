@@ -58,6 +58,7 @@ public class WorkflowGuideController {
   @ApiResponse(
       responseCode = "409",
       description = "검사 미완료, 이미 생성됨, 안내 작업 진행 중(GUIDE_BUSY) 또는 입력 변경")
+  @ApiResponse(responseCode = "413", description = "요청 본문이 허용 크기(1 MiB)를 초과함")
   @ApiResponse(responseCode = "422", description = "동의 필요")
   @ApiResponse(
       responseCode = "503",
@@ -82,7 +83,9 @@ public class WorkflowGuideController {
   @ApiResponse(responseCode = "400", description = "잘못된 JSON 요청")
   @ApiResponse(responseCode = "401", description = "인증 필요")
   @ApiResponse(responseCode = "404", description = "버전 또는 안내 없음")
-  @ApiResponse(responseCode = "409", description = "안내 작업이 진행 중(GUIDE_BUSY)")
+  @ApiResponse(
+      responseCode = "409",
+      description = "안내 작업이 진행 중(GUIDE_BUSY) 또는 비밀값 검사 중 안내가 바뀜(GUIDE_CHANGED)")
   @ApiResponse(responseCode = "413", description = "요청 본문이 허용 크기를 초과함")
   @ApiResponse(responseCode = "422", description = "내용 오류 또는 비밀값 탐지")
   @ApiResponse(responseCode = "503", description = "비밀값 검사 불가 또는 동시 처리 한도 초과")
@@ -104,6 +107,7 @@ public class WorkflowGuideController {
       responseCode = "404",
       description = "소유한 버전을 찾을 수 없음(대상 버전 또는 잘못된 sourceVersionId 포함)")
   @ApiResponse(responseCode = "409", description = "복사할 수 없거나 안내 작업이 진행 중(GUIDE_BUSY)")
+  @ApiResponse(responseCode = "413", description = "요청 본문이 허용 크기(1 MiB)를 초과함")
   public Response copy(
       @AuthenticationPrincipal @Parameter(hidden = true) Jwt jwt,
       @PathVariable String workflowId,
