@@ -656,10 +656,12 @@ function VersionRows({
                             <GuidePanel
                               workflowId={workflowId}
                               version={version}
-                              otherVersions={state.items.filter(
+                              earlierVersions={state.items.filter(
                                 (item) =>
                                   item.versionId !== version.versionId &&
-                                  !isDeleted(item),
+                                  !isDeleted(item) &&
+                                  Date.parse(item.createdAt) <
+                                    Date.parse(version.createdAt),
                               )}
                               disabled={!idle}
                               onBusyChange={(active) =>

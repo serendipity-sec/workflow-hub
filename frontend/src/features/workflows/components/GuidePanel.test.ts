@@ -12,25 +12,21 @@ import type { GuidePanelApi, GuidePanelState } from './guidePanelActions';
 const VERSION = { versionId: 'v-2', versionLabel: 'v2' };
 
 const GENERATED_GUIDE: VersionGuide = {
-  workflowId: 'wf-1',
-  versionId: 'v-2',
-  contentMarkdown: '# AI 생성 안내\n\n1. 워크플로를 가져옵니다.',
-  aiGenerated: true,
-  editedByAuthor: false,
+  content: '# AI 생성 안내\n\n1. 워크플로를 가져옵니다.',
   model: 'gpt-6-luna',
-  createdAt: '2026-12-06T00:00:00Z',
+  generatedAt: '2026-12-06T00:00:00Z',
   updatedAt: '2026-12-06T00:00:00Z',
+  authorEdited: false,
+  generationUsed: true,
 };
 
-const SOURCE_GUIDE: VersionGuide = {
-  workflowId: 'wf-1',
-  versionId: 'v-1',
-  contentMarkdown: '# 이전 버전 안내\n\n- 자격 증명을 연결합니다.',
-  aiGenerated: true,
-  editedByAuthor: true,
+const COPIED_GUIDE: VersionGuide = {
+  content: '# 이전 버전 안내\n\n- 자격 증명을 연결합니다.',
   model: 'gpt-6-luna',
-  createdAt: '2026-12-05T00:00:00Z',
-  updatedAt: '2026-12-05T01:00:00Z',
+  generatedAt: '2026-12-05T00:00:00Z',
+  updatedAt: '2026-12-06T00:30:00Z',
+  authorEdited: true,
+  generationUsed: false,
 };
 
 function makeHarness(initial?: Partial<GuidePanelState>) {
@@ -41,9 +37,9 @@ function makeHarness(initial?: Partial<GuidePanelState>) {
     state = updater(state);
   };
   const api: GuidePanelApi = {
-    getVersionGuide: vi.fn(),
     generateVersionGuide: vi.fn(),
     saveVersionGuide: vi.fn(),
+    copyVersionGuide: vi.fn(),
   };
   const refreshGuide = vi.fn(async () => true);
   const onSaved = vi.fn(async () => {});
@@ -111,7 +107,7 @@ describe('GuidePanel interactions (consent, copy, save)', () => {
     expect(h.api.generateVersionGuide).toHaveBeenCalledWith('wf-1', 'v-2');
     expect(h.getState().mode).toBe('edit');
     expect(h.getState().savedGuide).toEqual(GENERATED_GUIDE);
-    expect(h.getState().draft).toBe(GENERATED_GUIDE.contentMarkdown);
+    expect(h.getState().draft).toBe(GENERATED_GUIDE.content);
   });
 
   it('refreshes the existing guide and returns to view mode on GUIDE_ALREADY_GENERATED', async () => {
@@ -137,23 +133,42 @@ describe('GuidePanel interactions (consent, copy, save)', () => {
     expect(h.getState().actionError).toMatch(/이미 AI 적용 안내/);
   });
 
-  it('copies another version guide into draft only without auto-saving', async () => {
+  it('copies an earlier version guide via POST /copy into edit mode without calling save', async () => {
     const h = makeHarness({ mode: 'view', savedGuide: undefined, draft: '' });
-    vi.mocked(h.api.getVersionGuide).mockResolvedValueOnce(SOURCE_GUIDE);
+    vi.mocked(h.api.copyVersionGuide).mockResolvedValueOnce(COPIED_GUIDE);
 
     const result = await executeGuideCopy({
       workflowId: 'wf-1',
+      version: VERSION,
       sourceVersionId: 'v-1',
       updateState: h.updateState,
+      onStale: h.onStale,
       api: h.api,
     });
 
     expect(result.ran).toBe(true);
-    expect(h.api.getVersionGuide).toHaveBeenCalledWith('wf-1', 'v-1');
+    expect(h.api.copyVersionGuide).toHaveBeenCalledWith('wf-1', 'v-2', 'v-1');
     expect(h.api.saveVersionGuide).not.toHaveBeenCalled();
     expect(h.getState().mode).toBe('edit');
-    expect(h.getState().draft).toBe(SOURCE_GUIDE.contentMarkdown);
-    expect(h.getState().savedGuide).toBeUndefined();
+    expect(h.getState().draft).toBe(COPIED_GUIDE.content);
+    expect(h.getState().savedGuide).toEqual(COPIED_GUIDE);
+  });
+
+  it('delegates stale version errors during copy to onStale', async () => {
+    const staleErr = new ApiError(404, 'WORKFLOW_VERSION_NOT_FOUND');
+    const h = makeHarness({ mode: 'view' });
+    vi.mocked(h.api.copyVersionGuide).mockRejectedValueOnce(staleErr);
+
+    await executeGuideCopy({
+      workflowId: 'wf-1',
+      version: VERSION,
+      sourceVersionId: 'v-1',
+      updateState: h.updateState,
+      onStale: h.onStale,
+      api: h.api,
+    });
+
+    expect(h.onStale).toHaveBeenCalledWith(staleErr);
   });
 
   it('keeps edit mode and preserves draft when saving fails with a server error', async () => {
@@ -173,6 +188,7 @@ describe('GuidePanel interactions (consent, copy, save)', () => {
       workflowId: 'wf-1',
       version: VERSION,
       updateState: h.updateState,
+      refreshGuide: h.refreshGuide,
       onSaved: h.onSaved,
       onStale: h.onStale,
       api: h.api,
@@ -186,12 +202,42 @@ describe('GuidePanel interactions (consent, copy, save)', () => {
     expect(h.onSaved).not.toHaveBeenCalled();
   });
 
+  it('refreshes server guide while preserving draft and edit mode on GUIDE_CHANGED', async () => {
+    const editedDraft = '# 충돌 전 내 수정 초안';
+    const h = makeHarness({
+      mode: 'edit',
+      draft: editedDraft,
+      savedGuide: GENERATED_GUIDE,
+    });
+    vi.mocked(h.api.saveVersionGuide).mockRejectedValueOnce(
+      new ApiError(409, 'GUIDE_CHANGED'),
+    );
+
+    const result = await executeGuideSave({
+      state: h.getState(),
+      workflowId: 'wf-1',
+      version: VERSION,
+      updateState: h.updateState,
+      refreshGuide: h.refreshGuide,
+      onSaved: h.onSaved,
+      onStale: h.onStale,
+      api: h.api,
+    });
+
+    expect(result.focusTarget).toBe('panel');
+    expect(h.refreshGuide).toHaveBeenCalledTimes(1);
+    expect(h.getState().mode).toBe('edit');
+    expect(h.getState().draft).toBe(editedDraft);
+    expect(h.getState().savedGuide).toBeUndefined();
+    expect(h.getState().actionError).toMatch(/변경되어/);
+  });
+
   it('saves valid draft, returns to view mode, and notifies parent', async () => {
     const editedDraft = '# 최종 수정 안내';
     const updatedGuide: VersionGuide = {
       ...GENERATED_GUIDE,
-      contentMarkdown: editedDraft,
-      editedByAuthor: true,
+      content: editedDraft,
+      authorEdited: true,
     };
     const h = makeHarness({
       mode: 'edit',
@@ -205,6 +251,7 @@ describe('GuidePanel interactions (consent, copy, save)', () => {
       workflowId: 'wf-1',
       version: VERSION,
       updateState: h.updateState,
+      refreshGuide: h.refreshGuide,
       onSaved: h.onSaved,
       onStale: h.onStale,
       api: h.api,
@@ -220,6 +267,37 @@ describe('GuidePanel interactions (consent, copy, save)', () => {
     expect(h.onSaved).toHaveBeenCalledWith('v2의 적용 안내를 저장했습니다.');
   });
 
+  it('preserves draft and refreshes guide instead of calling onStale on 404 GUIDE_NOT_FOUND', async () => {
+    const editedDraft = '# 삭제된 안내의 로컬 초안';
+    const h = makeHarness({
+      mode: 'edit',
+      draft: editedDraft,
+      savedGuide: GENERATED_GUIDE,
+    });
+    vi.mocked(h.api.saveVersionGuide).mockRejectedValueOnce(
+      new ApiError(404, 'GUIDE_NOT_FOUND'),
+    );
+
+    const result = await executeGuideSave({
+      state: h.getState(),
+      workflowId: 'wf-1',
+      version: VERSION,
+      updateState: h.updateState,
+      refreshGuide: h.refreshGuide,
+      onSaved: h.onSaved,
+      onStale: h.onStale,
+      api: h.api,
+    });
+
+    expect(result.focusTarget).toBe('panel');
+    expect(h.onStale).not.toHaveBeenCalled();
+    expect(h.refreshGuide).toHaveBeenCalledTimes(1);
+    expect(h.getState().mode).toBe('edit');
+    expect(h.getState().draft).toBe(editedDraft);
+    expect(h.getState().savedGuide).toBeUndefined();
+    expect(h.getState().actionError).toMatch(/적용 안내를 찾을 수 없습니다/);
+  });
+
   it('delegates stale version errors during save to onStale with the original error', async () => {
     const staleErr = new ApiError(404, 'WORKFLOW_VERSION_NOT_FOUND');
     const h = makeHarness({ mode: 'edit', draft: '# 안내' });
@@ -230,6 +308,7 @@ describe('GuidePanel interactions (consent, copy, save)', () => {
       workflowId: 'wf-1',
       version: VERSION,
       updateState: h.updateState,
+      refreshGuide: h.refreshGuide,
       onSaved: h.onSaved,
       onStale: h.onStale,
       api: h.api,

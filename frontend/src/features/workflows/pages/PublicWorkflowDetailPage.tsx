@@ -307,8 +307,7 @@ export function GuideCard({ guide }: { guide: PublicWorkflowGuide }) {
           <p className="public-caution" role="note">
             {guidePublicWarning(guide)}
           </p>
-          <p className="muted">최종 수정 {formatDateTime(guide.updatedAt)}</p>
-          <SafeMarkdown content={guide.contentMarkdown} />
+          <SafeMarkdown content={guide.content} />
         </div>
       </details>
     </Card>

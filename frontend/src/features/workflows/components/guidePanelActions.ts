@@ -1,7 +1,7 @@
 import { ApiError } from '../../../shared/api/client';
 import {
+  copyVersionGuide,
   generateVersionGuide,
-  getVersionGuide,
   saveVersionGuide,
 } from '../api/guideApi';
 import type { VersionGuide, VersionMetadata } from '../api/types';
@@ -23,15 +23,15 @@ export type GuidePanelState = {
 };
 
 export type GuidePanelApi = {
-  getVersionGuide: typeof getVersionGuide;
   generateVersionGuide: typeof generateVersionGuide;
   saveVersionGuide: typeof saveVersionGuide;
+  copyVersionGuide: typeof copyVersionGuide;
 };
 
 const defaultApi: GuidePanelApi = {
-  getVersionGuide,
   generateVersionGuide,
   saveVersionGuide,
+  copyVersionGuide,
 };
 
 export function initialGuidePanelState(): GuidePanelState {
@@ -89,7 +89,7 @@ export async function executeGuideGenerate({
     updateState((current) => ({
       ...current,
       savedGuide: created,
-      draft: created.contentMarkdown,
+      draft: created.content,
       editorTab: 'write',
       mode: 'edit',
       actionError: '',
@@ -127,18 +127,23 @@ export async function executeGuideGenerate({
 }
 
 /**
- * Copies Markdown from another version into `draft` and enters edit mode.
- * Never persists or calls `saveVersionGuide` automatically.
+ * Copies the guide from an earlier version into this version via
+ * `POST .../guide/copy` (without consuming AI generation) and opens edit mode
+ * without automatically calling `PATCH .../guide`.
  */
 export async function executeGuideCopy({
   workflowId,
+  version,
   sourceVersionId,
   updateState,
+  onStale,
   api = defaultApi,
 }: {
   workflowId: string;
+  version: Pick<VersionMetadata, 'versionId' | 'versionLabel'>;
   sourceVersionId: string;
   updateState: StateUpdater;
+  onStale: (error: unknown) => Promise<void>;
   api?: GuidePanelApi;
 }): Promise<{ ran: boolean; focusTarget: GuideFocusTarget }> {
   if (!sourceVersionId) {
@@ -150,25 +155,27 @@ export async function executeGuideCopy({
     statusNotice: '',
   }));
   try {
-    const source = await api.getVersionGuide(workflowId, sourceVersionId);
-    if (!source) {
-      updateState((current) => ({
-        ...current,
-        actionError: '선택한 버전에 저장된 적용 안내가 없습니다.',
-      }));
-      return { ran: true, focusTarget: 'panel' };
-    }
+    const copied = await api.copyVersionGuide(
+      workflowId,
+      version.versionId,
+      sourceVersionId,
+    );
     updateState((current) => ({
       ...current,
-      draft: source.contentMarkdown,
+      savedGuide: copied,
+      draft: copied.content,
       editorTab: 'write',
       mode: 'edit',
       actionError: '',
       statusNotice:
-        '선택한 버전의 적용 안내를 불러왔습니다. 필요한 부분을 수정한 뒤 저장해 주세요.',
+        '이전 버전의 적용 안내를 이 버전으로 복사했습니다. 필요한 부분을 수정한 뒤 저장해 주세요.',
     }));
     return { ran: true, focusTarget: 'none' };
   } catch (error) {
+    if (isStaleError(error)) {
+      await onStale(error);
+      return { ran: true, focusTarget: 'none' };
+    }
     updateState((current) => ({
       ...current,
       actionError: describeGuideError(error),
@@ -179,14 +186,15 @@ export async function executeGuideCopy({
 }
 
 /**
- * Validates and saves the current `draft`. Preserves `draft` and edit mode
- * when saving fails so the owner does not lose edits.
+ * Validates and saves the current `draft` via `PATCH .../guide`. Preserves
+ * `draft` and edit mode when saving fails so the owner does not lose edits.
  */
 export async function executeGuideSave({
   state,
   workflowId,
   version,
   updateState,
+  refreshGuide,
   onSaved,
   onStale,
   api = defaultApi,
@@ -195,6 +203,7 @@ export async function executeGuideSave({
   workflowId: string;
   version: Pick<VersionMetadata, 'versionId' | 'versionLabel'>;
   updateState: StateUpdater;
+  refreshGuide: () => Promise<unknown>;
   onSaved: (notice: string) => Promise<void>;
   onStale: (error: unknown) => Promise<void>;
   api?: GuidePanelApi;
@@ -232,9 +241,24 @@ export async function executeGuideSave({
     await onSaved(`${version.versionLabel}의 적용 안내를 저장했습니다.`);
     return { ran: true, focusTarget: 'none' };
   } catch (error) {
-    if (isStaleError(error)) {
+    const isGuideNotFound =
+      error instanceof ApiError && error.code === 'GUIDE_NOT_FOUND';
+    if (isStaleError(error) && !isGuideNotFound) {
       await onStale(error);
       return { ran: true, focusTarget: 'none' };
+    }
+    if (
+      error instanceof ApiError &&
+      (error.code === 'GUIDE_CHANGED' || error.code === 'GUIDE_NOT_FOUND')
+    ) {
+      updateState((current) => ({
+        ...current,
+        savedGuide: undefined,
+        actionError: describeGuideError(error),
+        statusNotice: '',
+      }));
+      await refreshGuide();
+      return { ran: true, focusTarget: 'panel' };
     }
     updateState((current) => ({
       ...current,

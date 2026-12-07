@@ -10,10 +10,12 @@ import type { VersionMetadata } from '../api/types';
 import { canRetryLoad } from '../lib/errorMessages';
 import {
   GUIDE_CONSENT_ITEMS,
+  GUIDE_OVERWRITE_WARNING,
   describeGuideError,
   guideGenerationBlockReason,
   guideProvenanceTags,
   guidePublicWarning,
+  isOwnerGuideAiGenerated,
 } from '../lib/guide';
 import {
   executeGuideCopy,
@@ -27,12 +29,12 @@ import '../workflows.css';
 
 /**
  * Owner panel for generating (once per version via AI after consent), copying
- * from another version, and editing a version's Markdown application guide.
+ * from an earlier version, and editing a version's Markdown application guide.
  */
 export function GuidePanel({
   workflowId,
   version,
-  otherVersions,
+  earlierVersions,
   disabled,
   onBusyChange,
   onSaved,
@@ -41,8 +43,8 @@ export function GuidePanel({
 }: {
   workflowId: string;
   version: VersionMetadata;
-  /** Non-deleted sibling versions the owner may copy an existing guide from. */
-  otherVersions: VersionMetadata[];
+  /** Non-deleted versions created strictly earlier (`s.created_at < t.created_at`). */
+  earlierVersions: VersionMetadata[];
   disabled: boolean;
   onBusyChange: (busy: boolean) => void;
   onSaved: (notice: string) => Promise<void>;
@@ -62,7 +64,7 @@ export function GuidePanel({
 
   const [flow, setFlow] = useState<GuidePanelState>(initialGuidePanelState);
   const [copySourceId, setCopySourceId] = useState(
-    otherVersions[0]?.versionId ?? '',
+    earlierVersions[0]?.versionId ?? '',
   );
   const [busyAction, setBusyAction] = useState<
     'generate' | 'save' | 'copy' | null
@@ -91,11 +93,11 @@ export function GuidePanel({
     };
   }, []);
 
-  const selectedCopySourceId = otherVersions.some(
+  const selectedCopySourceId = earlierVersions.some(
     (item) => item.versionId === copySourceId,
   )
     ? copySourceId
-    : (otherVersions[0]?.versionId ?? '');
+    : (earlierVersions[0]?.versionId ?? '');
 
   const {
     mode,
@@ -195,8 +197,10 @@ export function GuidePanel({
     try {
       const result = await executeGuideCopy({
         workflowId,
+        version,
         sourceVersionId: selectedCopySourceId,
         updateState: updateFlow,
+        onStale,
       });
       applyFocus(result.focusTarget);
     } finally {
@@ -214,6 +218,7 @@ export function GuidePanel({
         workflowId,
         version,
         updateState: updateFlow,
+        refreshGuide: guideReq.refresh,
         onSaved,
         onStale,
       });
@@ -282,7 +287,7 @@ export function GuidePanel({
             <div className="guide-empty">
               <p className="muted">
                 아직 이 버전의 적용 안내가 없습니다. 보안 검사가 완료된 버전에서
-                AI로 1회 생성하거나 다른 버전 안내를 복사해 작성할 수 있습니다.
+                AI로 1회 생성하거나 이전 버전 안내를 복사해 작성할 수 있습니다.
               </p>
               <div className="confirm-actions">
                 <Button
@@ -309,16 +314,16 @@ export function GuidePanel({
                   {blockReason}
                 </p>
               )}
-              {otherVersions.length > 0 && (
+              {earlierVersions.length > 0 && (
                 <div className="guide-copy-row">
                   <label>
-                    <span className="muted">다른 버전 안내 복사</span>
+                    <span className="muted">이전 버전 안내 복사</span>
                     <select
                       value={selectedCopySourceId}
                       disabled={locked}
                       onChange={(event) => setCopySourceId(event.target.value)}
                     >
-                      {otherVersions.map((item) => (
+                      {earlierVersions.map((item) => (
                         <option key={item.versionId} value={item.versionId}>
                           {item.versionLabel}
                         </option>
@@ -331,14 +336,14 @@ export function GuidePanel({
                     disabled={locked || !selectedCopySourceId}
                     onClick={() => void handleCopyFromVersion()}
                   >
-                    {busyAction === 'copy' ? '불러오는 중…' : '복사해 편집'}
+                    {busyAction === 'copy' ? '복사하는 중…' : '복사해 편집'}
                   </Button>
                 </div>
               )}
             </div>
           )}
 
-          {mode === 'consent' && guide === null && (
+          {mode === 'consent' && (guide === null || !guide.generationUsed) && (
             <div
               className="guide-consent"
               role="group"
@@ -352,6 +357,11 @@ export function GuidePanel({
                   <li key={item}>{item}</li>
                 ))}
               </ul>
+              {guide !== null && (
+                <p className="confirm-warning" role="note">
+                  {GUIDE_OVERWRITE_WARNING}
+                </p>
+              )}
               {blockReason && (
                 <p className="confirm-warning" role="alert">
                   {blockReason}
@@ -404,7 +414,10 @@ export function GuidePanel({
           {mode === 'view' && guide !== null && (
             <div className="guide-viewer">
               <div className="guide-meta">
-                {guideProvenanceTags(guide).map((label) => (
+                {guideProvenanceTags({
+                  aiGenerated: isOwnerGuideAiGenerated(guide),
+                  authorEdited: guide.authorEdited,
+                }).map((label) => (
                   <Tag key={label} tone="outline">
                     {label}
                   </Tag>
@@ -414,19 +427,47 @@ export function GuidePanel({
                 </span>
               </div>
               <p className="public-caution" role="note">
-                {guidePublicWarning(guide)}
+                {guidePublicWarning({
+                  aiGenerated: isOwnerGuideAiGenerated(guide),
+                })}
               </p>
-              <SafeMarkdown content={guide.contentMarkdown} />
+              <SafeMarkdown content={guide.content} />
               <div className="confirm-actions">
                 <Button
                   variant="secondary"
                   size="sm"
                   disabled={locked}
-                  onClick={() => openEditor(guide.contentMarkdown)}
+                  onClick={() => openEditor(guide.content)}
                 >
                   적용 안내 편집
                 </Button>
+                {!guide.generationUsed && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={locked || blockReason !== null}
+                    aria-describedby={blockReason ? blockReasonId : undefined}
+                    onClick={openConsent}
+                  >
+                    AI로 새로 생성
+                  </Button>
+                )}
+                {!guide.generationUsed && canRefreshScan && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={locked}
+                    onClick={scanReq.retry}
+                  >
+                    검사 상태 다시 확인
+                  </Button>
+                )}
               </div>
+              {!guide.generationUsed && blockReason && (
+                <p id={blockReasonId} className="field-hint" role="note">
+                  {blockReason}
+                </p>
+              )}
             </div>
           )}
 

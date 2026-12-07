@@ -6,11 +6,13 @@ import { GuideCard } from '../pages/PublicWorkflowDetailPage';
 import {
   GUIDE_AUTHOR_WARNING,
   GUIDE_CONSENT_ITEMS,
+  GUIDE_OVERWRITE_WARNING,
   GUIDE_PUBLIC_WARNING,
   describeGuideError,
   guideGenerationBlockReason,
   guideProvenanceTags,
   guidePublicWarning,
+  isOwnerGuideAiGenerated,
   validateGuideContent,
 } from './guide';
 
@@ -83,26 +85,31 @@ describe('guideGenerationBlockReason', () => {
 });
 
 describe('guide notices and provenance', () => {
-  it('includes external AI transfer, error possibility, and scan-first notices', () => {
+  it('includes external AI transfer, error possibility, scan-first, and overwrite notices', () => {
     const joined = GUIDE_CONSENT_ITEMS.join(' ');
     expect(joined).toMatch(/외부 AI/);
     expect(joined).toMatch(/오류 가능성|틀리거나/);
     expect(joined).toMatch(/검사 결과.*우선/);
+    expect(GUIDE_OVERWRITE_WARNING).toMatch(/덮어쓰/);
     expect(GUIDE_PUBLIC_WARNING).toMatch(/AI가 생성/);
     expect(GUIDE_PUBLIC_WARNING).toMatch(/틀리거나/);
     expect(GUIDE_PUBLIC_WARNING).toMatch(/검사 결과.*우선/);
   });
 
-  it('formats provenance tags for AI-generated and author-edited states', () => {
+  it('formats provenance tags and detects owner AI origin from generatedAt', () => {
     expect(
-      guideProvenanceTags({ aiGenerated: true, editedByAuthor: false }),
+      guideProvenanceTags({ aiGenerated: true, authorEdited: false }),
     ).toEqual(['AI 생성', '작성자 미수정']);
     expect(
-      guideProvenanceTags({ aiGenerated: true, editedByAuthor: true }),
+      guideProvenanceTags({ aiGenerated: true, authorEdited: true }),
     ).toEqual(['AI 생성', '작성자 수정됨']);
     expect(
-      guideProvenanceTags({ aiGenerated: false, editedByAuthor: true }),
+      guideProvenanceTags({ aiGenerated: false, authorEdited: true }),
     ).toEqual(['작성자 작성', '작성자 수정됨']);
+    expect(
+      isOwnerGuideAiGenerated({ generatedAt: '2026-12-06T00:00:00Z' }),
+    ).toBe(true);
+    expect(isOwnerGuideAiGenerated({ generatedAt: null })).toBe(false);
     expect(guidePublicWarning({ aiGenerated: true })).toBe(
       GUIDE_PUBLIC_WARNING,
     );
@@ -117,12 +124,10 @@ describe('Public GuideCard (visitor view)', () => {
     const html = renderToStaticMarkup(
       createElement(GuideCard, {
         guide: {
-          contentMarkdown:
+          content:
             '# 적용 안내\n\n<script>alert(1)</script>\n\n[문서](https://docs.n8n.io/)',
           aiGenerated: true,
-          editedByAuthor: true,
-          createdAt: '2026-12-06T00:00:00Z',
-          updatedAt: '2026-12-06T01:00:00Z',
+          authorEdited: true,
         },
       }),
     );
@@ -139,11 +144,9 @@ describe('Public GuideCard (visitor view)', () => {
     const html = renderToStaticMarkup(
       createElement(GuideCard, {
         guide: {
-          contentMarkdown: '직접 작성한 안내입니다.',
+          content: '직접 작성한 안내입니다.',
           aiGenerated: false,
-          editedByAuthor: true,
-          createdAt: '2026-12-06T00:00:00Z',
-          updatedAt: '2026-12-06T01:00:00Z',
+          authorEdited: true,
         },
       }),
     );
@@ -154,18 +157,22 @@ describe('Public GuideCard (visitor view)', () => {
 });
 
 describe('validateGuideContent', () => {
-  it('rejects empty or whitespace-only markdown and allows non-empty text', () => {
+  it('rejects empty, whitespace-only, or NUL-containing content and allows valid Markdown', () => {
     expect(validateGuideContent('')).toMatch(/입력/);
     expect(validateGuideContent('   \n\t ')).toMatch(/입력/);
+    expect(validateGuideContent('# 안내\0숨김')).toMatch(/제어 문자/);
     expect(validateGuideContent('# 안내')).toBeNull();
   });
 });
 
 describe('describeGuideError', () => {
-  it('maps guide-specific server error codes to clear Korean messages', () => {
+  it('maps backend #97 guide error codes to clear Korean messages', () => {
     expect(
-      describeGuideError(new ApiError(409, 'GUIDE_SCAN_NOT_COMPLETED')),
+      describeGuideError(new ApiError(409, 'COMPLETED_SCAN_REQUIRED')),
     ).toMatch(/보안 검사가 완료된 버전/);
+    expect(
+      describeGuideError(new ApiError(403, 'VERSION_DOWNLOAD_DISABLED')),
+    ).toMatch(/다운로드/);
     expect(
       describeGuideError(new ApiError(409, 'GUIDE_ALREADY_GENERATED')),
     ).toMatch(/이미 AI 적용 안내/);
@@ -173,14 +180,32 @@ describe('describeGuideError', () => {
       describeGuideError(new ApiError(422, 'GUIDE_SECRET_DETECTED')),
     ).toMatch(/비밀값/);
     expect(
-      describeGuideError(new ApiError(503, 'GUIDE_LLM_UNAVAILABLE')),
+      describeGuideError(new ApiError(503, 'GUIDE_SECRET_SCAN_UNAVAILABLE')),
+    ).toMatch(/비밀값 검사기/);
+    expect(
+      describeGuideError(new ApiError(503, 'GUIDE_GENERATION_UNAVAILABLE')),
     ).toMatch(/생성 횟수는 소모되지 않았/);
+    expect(describeGuideError(new ApiError(409, 'GUIDE_BUSY'))).toMatch(
+      /진행 중/,
+    );
+    expect(describeGuideError(new ApiError(409, 'GUIDE_CHANGED'))).toMatch(
+      /변경되어/,
+    );
     expect(
-      describeGuideError(new ApiError(403, 'GUIDE_DOWNLOAD_DISABLED')),
-    ).toMatch(/다운로드/);
+      describeGuideError(new ApiError(409, 'GUIDE_COPY_UNAVAILABLE')),
+    ).toMatch(/복사할 수 없습니다/);
     expect(
-      describeGuideError(new ApiError(422, 'GUIDE_CONTENT_TOO_LONG')),
-    ).toMatch(/최대 길이/);
+      describeGuideError(new ApiError(413, 'GUIDE_REQUEST_TOO_LARGE')),
+    ).toMatch(/1 MiB/);
+    expect(describeGuideError(new ApiError(422, 'INVALID_GUIDE'))).toMatch(
+      /비어 있거나/,
+    );
+    expect(
+      describeGuideError(new ApiError(409, 'GUIDE_INPUT_HASH_MISMATCH')),
+    ).toMatch(/일치하지 않아/);
+    expect(
+      describeGuideError(new ApiError(409, 'GUIDE_INPUT_CHANGED')),
+    ).toMatch(/생성 횟수는 소모되지 않았/);
   });
 
   it('falls back to general workflow error messages for unknown codes', () => {
