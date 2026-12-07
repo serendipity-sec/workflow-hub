@@ -146,8 +146,10 @@ def inspect_python(tree, index, field, finding, diagnostic):
     def key(node):
         return binding_key(node.id, node)
 
-    # Facts: external input, possible API/function aliases, DB receiver, literal SQL.
-    empty = (False, frozenset(), False, False)
+    # Facts: general input influence, aliases, DB receiver, literal SQL, and
+    # input attributable to SQL text. Unknown unpacking keeps general influence
+    # without treating a mixed container's parameter as its SQL-text element.
+    empty = (False, frozenset(), False, False, False)
     facts = {}
     values = {}
     functions = {}
@@ -180,7 +182,7 @@ def inspect_python(tree, index, field, finding, diagnostic):
         if len(arbitrary) > 32:
             gap("python_alias_value_limit")
             aliases = (aliases & retained_aliases) | frozenset(sorted(arbitrary)[:32])
-        return (left[0] or right[0], aliases, left[2] or right[2], left[3] and right[3])
+        return (left[0] or right[0], aliases, left[2] or right[2], left[3] and right[3], left[4] or right[4])
 
     def union(items):
         out = None
@@ -190,7 +192,7 @@ def inspect_python(tree, index, field, finding, diagnostic):
 
     def put(binding, fact):
         if binding in non_static:
-            fact = (*fact[:3], False)
+            fact = (*fact[:3], False, fact[4])
         prior = facts.get(binding)
         joined = fact if prior is None else merge(prior, fact)
         facts[binding] = joined
@@ -200,7 +202,7 @@ def inspect_python(tree, index, field, finding, diagnostic):
         binding = key(item)
         fact = facts.get(binding, empty)
         if binding in non_static:
-            fact = (*fact[:3], False)
+            fact = (*fact[:3], False, fact[4])
         # A class may read a module name on paths where its local is unbound.
         # Do not try to prove a particular class path or execution order.
         if scopes[binding[0]]["kind"] == "class":
@@ -218,9 +220,9 @@ def inspect_python(tree, index, field, finding, diagnostic):
             else:
                 if assignment and isinstance(left, (ast.Tuple, ast.List, ast.Starred)):
                     # Unknown positions cannot attribute a parameter to SQL text.
-                    # Keep the source observation and a dynamic SQL candidate.
+                    # Keep general source influence and a dynamic SQL candidate.
                     gap("python_call_effect_unresolved")
-                    right = None
+                    right = (right,)  # Internal marker, not an uploaded AST node.
                 # Subscript/attribute targets do not bind the Names they read.
                 pending_names = [left]
                 while pending_names:
@@ -233,9 +235,9 @@ def inspect_python(tree, index, field, finding, diagnostic):
                         pending_names.append(part.value)
 
     for name in ("eval", "exec", "compile", "print", "open", "__import__"):
-        put((0, name), (False, frozenset({"builtins." + name}), False, False))
+        put((0, name), (False, frozenset({"builtins." + name}), False, False, False))
     for name in inputs:
-        put((0, name), (True, frozenset(), False, False))
+        put((0, name), (True, frozenset(), False, False, True))
         non_static.add((0, name))
 
     for item in nodes:
@@ -247,7 +249,7 @@ def inspect_python(tree, index, field, finding, diagnostic):
             functions[reference] = item
             returns[reference] = [item.body] if isinstance(item, ast.Lambda) else []
             if not isinstance(item, ast.Lambda):
-                put(binding_key(item.name, item), (False, frozenset({reference}), False, False))
+                put(binding_key(item.name, item), (False, frozenset({reference}), False, False, False))
             for arg in [*item.args.posonlyargs, *item.args.args, *item.args.kwonlyargs, item.args.vararg, item.args.kwarg]:
                 if arg:
                     non_static.add(binding_key(arg.arg, arg))
@@ -272,7 +274,7 @@ def inspect_python(tree, index, field, finding, diagnostic):
                     continue
                 else:
                     alias = item.module + "." + entry.name
-                put(binding, (False, frozenset({alias}), False, False))
+                put(binding, (False, frozenset({alias}), False, False, False))
         elif isinstance(item, (ast.Assign, ast.AnnAssign, ast.NamedExpr)) and item.value is not None:
             for target in item.targets if isinstance(item, ast.Assign) else [item.target]:
                 assignments.extend(pairs(target, item.value, assignment=True))
@@ -319,6 +321,8 @@ def inspect_python(tree, index, field, finding, diagnostic):
         assigned.add(binding)
 
     def value(item):
+        if isinstance(item, tuple):
+            return (*value(item[0])[:3], False, False)
         if isinstance(item, ast.Name):
             return read(item)
         return values.get(id(item), empty)
@@ -335,24 +339,25 @@ def inspect_python(tree, index, field, finding, diagnostic):
         # ast.walk is breadth first; reversing it visits every child first.
         for item in reversed(nodes):
             children = union(value(part) for part in ast.iter_child_nodes(item))
-            fact = (children[0], frozenset(), False, False)
+            fact = (children[0], frozenset(), False, False, children[4])
             if isinstance(item, ast.Name):
                 fact = read(item)
             elif isinstance(item, ast.Constant):
-                fact = (False, frozenset(), False, isinstance(item.value, str))
+                fact = (False, frozenset(), False, isinstance(item.value, str), False)
             elif isinstance(item, ast.Attribute):
                 base = value(item.value)
-                fact = (base[0], frozenset(a + "." + item.attr for a in base[1] if not a.startswith("@") and len(a) + len(item.attr) < 512), False, False)
+                fact = (base[0], frozenset(a + "." + item.attr for a in base[1] if not a.startswith("@") and len(a) + len(item.attr) < 512), False, False, base[4])
             elif isinstance(item, ast.Lambda):
-                fact = (False, frozenset({"@function:" + str(node_scopes[id(item.args)])}), False, False)
+                fact = (False, frozenset({"@function:" + str(node_scopes[id(item.args)])}), False, False, False)
             elif isinstance(item, (ast.IfExp, ast.NamedExpr)):
                 fact = union(value(part) for part in ([item.body, item.orelse] if isinstance(item, ast.IfExp) else [item.value]))
             elif isinstance(item, (ast.Starred, ast.Await)):
-                fact = (*value(item.value)[:3], False)
+                base = value(item.value)
+                fact = (*base[:3], False, base[4])
             elif isinstance(item, ast.BinOp) and isinstance(item.op, ast.Add):
-                fact = (children[0], frozenset(), False, value(item.left)[3] and value(item.right)[3])
+                fact = (children[0], frozenset(), False, value(item.left)[3] and value(item.right)[3], children[4])
             elif isinstance(item, (ast.Tuple, ast.List, ast.Set, ast.Dict)):
-                fact = (children[0], children[1], children[2], False)
+                fact = (children[0], children[1], children[2], False, children[4])
             elif isinstance(item, ast.Call):
                 callee = value(item.func)
                 arguments = union(value(arg) for arg in [*item.args, *(kw.value for kw in item.keywords)])
@@ -360,9 +365,11 @@ def inspect_python(tree, index, field, finding, diagnostic):
                 possible_returns = union(return_facts.get(ref, empty) for ref in callee[1])
                 # Unknown calls cannot prove a sanitizer, constant or loss of a
                 # known input/API passed to them. This is a possible-flow fact.
-                fact = (arguments[0] or possible_returns[0], possible_returns[1], bool(is_db or possible_returns[2]), False)
-                if callee[1] == frozenset({"contextlib.nullcontext"}) and item.args:
-                    fact = (*value(item.args[0])[:3], False)
+                fact = (arguments[0] or possible_returns[0], possible_returns[1], bool(is_db or possible_returns[2]), False, arguments[4] or possible_returns[4])
+                enter = item.args[0] if item.args else next((kw.value for kw in item.keywords if kw.arg == "enter_result"), None)
+                if callee[1] == frozenset({"contextlib.nullcontext"}) and enter is not None:
+                    entered = value(enter)
+                    fact = (*entered[:3], False, entered[4])
                 elif not is_db and (not callee[1] or any(not known_call(alias) for alias in callee[1])) and not (isinstance(item.func, ast.Attribute) and value(item.func.value)[2] and item.func.attr in ("execute", "executemany", "executescript", "commit", "rollback", "close")):
                     opaque_effect = True
             values[id(item)] = fact
@@ -377,31 +384,56 @@ def inspect_python(tree, index, field, finding, diagnostic):
                 function = functions.get(reference)
                 if function is None:
                     continue
-                binding_work += len(item.args) + len(item.keywords) + len(function.args.args) + len(function.args.kwonlyargs) + len(function.args.defaults) + 1
+                args = [*function.args.posonlyargs, *function.args.args]
+                binding_work += len(item.args) + len(item.keywords) + len(args) + len(function.args.kwonlyargs) + len(function.args.defaults) + len(function.args.kw_defaults) + 1
                 if binding_work > 8192:
                     gap("python_call_argument_limit")
                     return changed
+                keyword_targets = {arg.arg: arg for arg in [*function.args.args, *function.args.kwonlyargs]}
                 # Join possible arguments once per lexical function. Deliberately
                 # no call-specific constants, capture instances or effect replay.
-                args = [*function.args.posonlyargs, *function.args.args]
-                for arg, expr in zip(args, item.args):
+                positional = []
+                pending_args = list(reversed(item.args))
+                while pending_args:
+                    binding_work += 1
+                    if binding_work > 8192:
+                        gap("python_call_argument_limit")
+                        return changed
+                    expr = pending_args.pop()
+                    if isinstance(expr, ast.Starred) and isinstance(expr.value, (ast.Tuple, ast.List)):
+                        pending_args.extend(reversed(expr.value.elts))
+                    else:
+                        positional.append(expr)
+                first_unknown = next((i for i, arg in enumerate(positional) if isinstance(arg, ast.Starred)), len(positional))
+                for arg, expr in zip(args, positional[:first_unknown]):
                     changed |= put(binding_key(arg.arg, arg), value(expr))
                 for keyword in item.keywords:
-                    for arg in [*function.args.args, *function.args.kwonlyargs]:
-                        if keyword.arg == arg.arg:
-                            changed |= put(binding_key(arg.arg, arg), value(keyword.value))
+                    arg = keyword_targets.get(keyword.arg)
+                    if arg is not None:
+                        changed |= put(binding_key(arg.arg, arg), value(keyword.value))
                 if function.args.vararg:
                     arg = function.args.vararg
-                    changed |= put(binding_key(arg.arg, arg), union(value(expr) for expr in item.args[len(args):]))
+                    changed |= put(binding_key(arg.arg, arg), union(value(expr) for expr in positional[len(args):]))
                 if function.args.kwarg:
                     arg = function.args.kwarg
-                    names = {arg.arg for arg in [*function.args.args, *function.args.kwonlyargs]}
-                    changed |= put(binding_key(arg.arg, arg), union(value(kw.value) for kw in item.keywords if kw.arg not in names))
-                uncertain = [value(arg.value) for arg in item.args if isinstance(arg, ast.Starred)] + [value(kw.value) for kw in item.keywords if kw.arg is None]
-                if uncertain:
+                    changed |= put(binding_key(arg.arg, arg), union(value(kw.value) for kw in item.keywords if kw.arg not in keyword_targets))
+                uncertain_positional = [value(arg) for arg in positional[first_unknown:]]
+                uncertain_keywords = [value(kw.value) for kw in item.keywords if kw.arg is None]
+                if uncertain_positional or uncertain_keywords:
                     gap("python_call_effect_unresolved")
-                    for arg in [*args, *function.args.kwonlyargs]:
-                        changed |= put(binding_key(arg.arg, arg), union(uncertain))
+                if uncertain_positional:
+                    possible = union(uncertain_positional)
+                    for arg in args[first_unknown:]:
+                        changed |= put(binding_key(arg.arg, arg), possible)
+                    if function.args.vararg:
+                        arg = function.args.vararg
+                        changed |= put(binding_key(arg.arg, arg), possible)
+                if uncertain_keywords:
+                    possible = union(uncertain_keywords)
+                    filled = {arg.arg for arg in args[:first_unknown]} | {kw.arg for kw in item.keywords if kw.arg is not None}
+                    for name, arg in keyword_targets.items():
+                        if name not in filled:
+                            changed |= put(binding_key(arg.arg, arg), possible)
                 for arg, expr in [*zip(args[-len(function.args.defaults):], function.args.defaults), *zip(function.args.kwonlyargs, function.args.kw_defaults)]:
                     if expr is not None:
                         changed |= put(binding_key(arg.arg, arg), value(expr))
@@ -421,7 +453,7 @@ def inspect_python(tree, index, field, finding, diagnostic):
             writes[binding] = writes.get(binding, True) and value(expr)[3]
         for binding, static in writes.items():
             prior = facts[binding]
-            fact = (*prior[:3], static and binding not in non_static and not prior[0])
+            fact = (*prior[:3], static and binding not in non_static and not prior[0], prior[4])
             changed |= prior != fact
             facts[binding] = fact
         if not changed:
@@ -461,12 +493,12 @@ def inspect_python(tree, index, field, finding, diagnostic):
                     sql = arg
                     break
             if sql is None:
-                sql = next((kw.value for kw in item.keywords if kw.arg in ("sql", "query")), None)
+                sql = next((kw.value for kw in item.keywords if kw.arg in ("sql", "query", "operation")), None)
             if unresolved_unpacking:
                 gap("python_call_effect_unresolved")
                 finding(index, "python_dynamic_sql_call", line=item.lineno)
             elif sql is not None and not value(sql)[3]:
-                finding(index, "python_external_input_sql_call" if value(sql)[0] else "python_dynamic_sql_call", line=item.lineno)
+                finding(index, "python_external_input_sql_call" if value(sql)[4] else "python_dynamic_sql_call", line=item.lineno)
             elif sql is None and any(kw.arg is None for kw in item.keywords):
                 finding(index, "python_dynamic_sql_call", line=item.lineno)
         for call in calls:

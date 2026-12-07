@@ -74,10 +74,16 @@ AST 10,000개, 입력 필드 65,536자, 합류 8회, 함수 인자 전달 작업
 
 ## 축소 후 검증 결과
 
-- Node 24 `worker verify`: 1,286/1,286, 실패·skip 0. Windows 정션 권한 때문에 실패한 샌드박스 실행과 구분하여, 권한이 허용된 환경에서 전수 통과를 확인했다.
+`6ad1764`의 CodeRabbit 후속 리뷰는 Minor 8건을 남겼다. 7개 동작 결함을 수정 전 실패로 재현하고, 나머지 생성기 소비 사례에는 `python_deferred_flow_unresolved`를 직접 요구하는 검사를 추가했다. 상대 import의 불확실성, 리터럴 인자 펼침과 미확인 `*rest`의 출처, `nullcontext(enter_result=...)`, SQL의 `operation=` 키워드, 키워드 이름 조회 비용, 상속 stdin과 내부 파이프 구분을 보완했다. 분해한 원소 위치를 모를 때도 일반 입력 영향은 유지하며, SQL 문자열에 귀속할 수 있는 출처와는 구분한다. 호출별 실행 모델은 추가하지 않는다.
+
+이 후속 변경의 Codex `/review`는 4건을 추가로 지적했다. 키워드 전수 쌍 비교는 이름 조회표로 바꾸고 불명확한 인자 합집합은 한 번 계산해 재사용한다. 400개 인자의 합성 대조에서 합류 연산이 324,812회에서 4,812회로 줄었으며 후보·진단은 같았다. 이미 채워진 SQL 인자는 뒤의 위치 인자 펼침으로 오염시키지 않고, 로컬 here-document는 다운로드 파이프를 덮어쓰는 입력으로 기록한다. 세 동작 회귀는 수정 전 실패·수정 후 통과를 확인했다. 100개 키워드의 알려진 입력 후보와 1,000개 인자를 반복하는 예산 소진 대조도 함께 검사한다.
+
+`nullcontext`의 반환 대상은 [Python 공식 문서](https://docs.python.org/3/library/contextlib.html#contextlib.nullcontext), MySQL의 SQL/바인딩 인자 구분은 [Connector/Python 공식 소스](https://github.com/mysql/mysql-connector-python/blob/trunk/mysql-connector-python/lib/mysql/connector/cursor.py)를 대조했다. 합성 문자열은 분석기에만 전달하며 해당 라이브러리 호출이나 원본 코드를 실행하지 않았다.
+
+- Node 24 `worker verify`: 1,295/1,295, 실패·skip 0. Windows 정션 권한 때문에 실패한 샌드박스 실행과 구분하여, 권한이 허용된 환경에서 전수 통과를 확인했다.
 - 루트 `check`, `test:tooling` 6/6, PR 제목 검사; 정적 코퍼스 27/27, legacy/current 12/12 통과.
 - 실제 Docker 도구: 사례 8개·분석 파일 9개, 격리 9개·실패 경로 4개·종료 후 컨테이너 잔류 없음. native 프로필 47개 단언 통과.
 - 같은 공개 입력 56개: 원본 40개·위험 대조 14개·진단 대조 2개, 도구 실패 0. 고정 세부 대조 20/20과 고정 목적지 대조 23/23 통과. 초기 수정본 대비 비개인정보 고위험 후보의 추가·누락 0. 명령 중복 서비스 카드는 28→14로 유지하고 원시 관찰 28개는 보존했다.
 - 저장 결과 inspection·coverage 재생 157/157, CLI 4/4, 원본 바이트 불변 통과.
 
-평가 이미지 digest는 `sha256:454a05b158821e40a1a51d7d2706bdafbd047af720a0ee118be3989a7a4a4bb8`다. 원본 공개 입력과 상세 측정 산출물은 저장소 밖에 유지한다. 팀 API·실제 AWS 배포는 이번 검증 범위가 아니다.
+평가 이미지 digest는 `sha256:12d37cf6460dac7232e894d8b5c5da5019f24c20284454cdeaddce0b0ade41ea`다. 원본 공개 입력과 상세 측정 산출물은 저장소 밖에 유지한다. 팀 API·실제 AWS 배포는 이번 검증 범위가 아니다.

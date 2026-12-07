@@ -121,6 +121,8 @@ test("Python bounded profile retains the former review corpus positive evidence"
     for (const [index, c] of cases.entries()) {
       const result = results[index],
         context = c.origin.join(", ");
+      for (const code of c.expectedGaps ?? [])
+        assert.ok(result.gaps.has(code), context + ": " + code);
       for (const code of c.expected) {
         assert.ok(
           code === "python_dynamic_sql_call"
@@ -426,6 +428,157 @@ test("Scope review shell source from piped stdin retains a candidate and unsuppo
         `curl https://example.test/x | bash -c '${command}'`,
       ).risks.length,
       0,
+    );
+  }
+});
+
+test("Bounded follow-up relative imports qualify possible SQL receiver aliases", async () => {
+  const base = "import sqlite3 as driver\n";
+  const tail = "db=driver.connect(':memory:')\ndb.execute(_json['sql'])";
+  const { rules } = await publicPython([
+    base + "from . import driver\n" + tail,
+    base + tail,
+  ]);
+  const risks = rules
+    .flatMap((r) => r.findings)
+    .filter((f) =>
+      f.evidence.some((e) => e.code === "python_external_input_sql_call"),
+    );
+  assert.equal(risks.length, 2);
+  const indirect = risks.find((f) =>
+    f.location.pointer.startsWith("/nodes/0/"),
+  );
+  const direct = risks.find((f) => f.location.pointer.startsWith("/nodes/1/"));
+  assert.ok(
+    indirect.assumptions.includes("python_flow_alternatives_uncorrelated"),
+  );
+  assert.equal(
+    direct.assumptions.includes("python_flow_alternatives_uncorrelated"),
+    false,
+  );
+});
+
+test("Bounded follow-up unpacked input reaches logs without claiming mixed SQL positions", () => {
+  const results = run([
+    "first, second = _items\nprint(first)",
+    "items_alias=_items\nfirst, *rest=items_alias\nprint(rest)",
+    prefix +
+      "values=('SELECT 1',_json['id'])\nq,*params=values\ncopy=q\nprint(copy)\ndb.execute(copy,params)",
+  ]);
+  for (const result of results)
+    assert.ok(result.codes.has("python_external_input_log_call"));
+  assert.ok(results[2].codes.has("python_dynamic_sql_call"));
+  assert.equal(results[2].codes.has("python_external_input_sql_call"), false);
+});
+
+test("Bounded follow-up starred calls retain rest candidates and public literal controls", () => {
+  const fn = "def send(label,*rest):\n print(rest)\n";
+  const results = run([
+    fn + "send(*('public',_json))",
+    fn + "send(*_items)",
+    fn + "send(*('public','public'))",
+  ]);
+  assert.ok(results[0].codes.has("python_external_input_log_call"));
+  assert.ok(results[1].codes.has("python_external_input_log_call"));
+  assert.equal(results[2].codes.has("python_external_input_log_call"), false);
+});
+
+test("Bounded follow-up nullcontext keyword retains DB and input candidates", () => {
+  for (const source of [
+    "import sqlite3, contextlib\nwith contextlib.nullcontext(enter_result=sqlite3.connect(':memory:')) as db:\n db.execute(_json['sql'])",
+    "from contextlib import nullcontext\nwith nullcontext(enter_result=_json) as value:\n print(value)",
+  ]) {
+    const [result] = run([source]);
+    assert.ok(
+      result.codes.has(
+        source.startsWith("import sqlite3")
+          ? "python_external_input_sql_call"
+          : "python_external_input_log_call",
+      ),
+    );
+  }
+});
+
+test("Bounded follow-up keyword binding keeps known candidates within its budget", () => {
+  const names = Array.from({ length: 100 }, (_, i) => `a${i}`);
+  const [result] = run([
+    `def f(x,${names.join(",")}):\n print(x)\nf(_json,${names.map((n) => n + "=0").join(",")})`,
+  ]);
+  assert.equal(result.gaps.has("python_call_argument_limit"), false);
+  assert.ok(result.codes.has("python_external_input_log_call"));
+  const many = Array.from({ length: 1000 }, (_, i) => `a${i}`);
+  const call = `f(${many.map((n, i) => n + (i ? "=0" : "=_json")).join(",")})\n`;
+  const [limited] = run([
+    `import os\ndef f(${many.join(",")}):\n print(a0)\n${call.repeat(4)}os.system(_json['cmd'])`,
+  ]);
+  assert.ok(limited.gaps.has("python_call_argument_limit"));
+  assert.ok(limited.codes.has("python_external_input_log_call"));
+  assert.ok(limited.codes.has("python_external_input_shell_call"));
+});
+
+test("Bounded follow-up unknown positional spreads preserve already filled SQL text", () => {
+  const fn = prefix + "def f(q,*p):\n db.execute(q,p)\n";
+  const [params, text] = run([
+    fn + "empty=()\nf('SELECT ?',*empty,_json['id'])",
+    fn + "f(*_items)",
+  ]);
+  assert.equal(params.codes.has("python_external_input_sql_call"), false);
+  assert.ok(text.codes.has("python_external_input_sql_call"));
+});
+
+test("Bounded follow-up MySQL operation keyword separates SQL from params", () => {
+  const db = "import mysql.connector\ndb=mysql.connector.connect().cursor()\n";
+  const [external, literal] = run([
+    db + "db.execute(operation=_json['sql'])",
+    db +
+      "db.execute(operation='SELECT * FROM t WHERE id=%s',params=(_json['id'],))",
+  ]);
+  assert.ok(external.codes.has("python_external_input_sql_call"));
+  assert.ok(literal.codes.has("python_sql_execution_call"));
+  assert.equal(sqlRisk(literal), false);
+});
+
+test("Bounded follow-up shell source distinguishes an inner pipe from inherited stdin", () => {
+  for (const command of [
+    "printf public | source /dev/stdin",
+    "printf public | . /dev/stdin",
+  ]) {
+    assert.equal(
+      inspectShellSupplyChain(
+        `curl https://example.test/x | bash -c '${command}'`,
+      ).risks.length,
+      0,
+    );
+  }
+  for (const command of [
+    "source /dev/stdin",
+    "printf public | cat; source /dev/stdin",
+    "curl https://example.test/y | source /dev/stdin",
+  ]) {
+    assert.ok(
+      inspectShellSupplyChain(
+        `curl https://example.test/x | bash -c '${command}'`,
+      ).risks.some(
+        (r) => r.code === "command_remote_script_execution_candidate",
+      ),
+    );
+  }
+});
+
+test("Bounded follow-up local here-doc input overrides a download pipe", () => {
+  for (const command of ["source /dev/stdin", ". /dev/stdin"]) {
+    assert.equal(
+      inspectShellSupplyChain(
+        `curl https://example.test/x | ${command} <<'EOF'\nprintf public\nEOF`,
+      ).risks.length,
+      0,
+    );
+    assert.ok(
+      inspectShellSupplyChain(
+        `curl https://example.test/x | ${command}`,
+      ).risks.some(
+        (r) => r.code === "command_remote_script_execution_candidate",
+      ),
     );
   }
 });

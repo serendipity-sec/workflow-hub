@@ -446,6 +446,7 @@
       "origin": ["pr91-python-binding-review.test.mjs:14:0"],
       "profile": "code",
       "source": "from collections import deque\ndeque(print(_json) for _ in [0])",
+      "expectedGaps": ["python_deferred_flow_unresolved"],
       "expected": []
     },
     {

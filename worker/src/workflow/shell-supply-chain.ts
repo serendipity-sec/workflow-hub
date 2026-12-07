@@ -339,10 +339,12 @@ function shellCommands(source: string, depth = 0): Parsed {
           ...shellCommands(source.slice(bodyStart, lineStart), depth + 1),
           ownsPositions: true,
         };
+        result.nested.push(stdinScript);
+      }
+      if (!descriptor) {
         stdinDownloaded = false;
         stdinPositions = [];
         stdinRedirected = true;
-        result.nested.push(stdinScript);
       }
       flush("\n");
       i = end;
@@ -617,9 +619,20 @@ const interpreterInvocation = (
 const interpreterInputMode = (
   command: Command,
 ): ShellInvocation["mode"] | undefined => interpreterInvocation(command)?.mode;
+const sourcesStdin = (command: Command): boolean => {
+  const start = executableIndex(command);
+  return (
+    start !== undefined &&
+    !command.stdinRedirected &&
+    ["source", "."].includes(executable(command)) &&
+    command.literals[start + 1] === true &&
+    command.words[start + 1] === "/dev/stdin"
+  );
+};
 const executesStdin = (command: Command): boolean => {
   if (command.stdinRedirected) return false;
-  if (interpreterInputMode(command) === "stdin") return true;
+  if (interpreterInputMode(command) === "stdin" || sourcesStdin(command))
+    return true;
   const invocation = shellInvocation(command);
   const at = invocation?.scriptIndex;
   if (
@@ -630,16 +643,11 @@ const executesStdin = (command: Command): boolean => {
     return false;
   // A literal shell command can explicitly source its inherited pipe. This
   // preserves the candidate, while shellCommands marks sourcing unsupported.
-  return shellCommands(command.words[at]!).commands.some((part) => {
-    const start = executableIndex(part);
-    return (
-      start !== undefined &&
-      !part.stdinRedirected &&
-      ["source", "."].includes(executable(part)) &&
-      part.literals[start + 1] === true &&
-      part.words[start + 1] === "/dev/stdin"
-    );
-  });
+  return shellCommands(command.words[at]!).commands.some(
+    (part, index, parts) =>
+      !["|", "|&"].includes(parts[index - 1]?.after ?? "") &&
+      sourcesStdin(part),
+  );
 };
 
 type PositionalBinding = { text?: string; downloaded: boolean };
