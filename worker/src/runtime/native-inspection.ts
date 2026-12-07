@@ -171,6 +171,8 @@ const diagnosticCode = z.enum([
   "python_wildcard_import_unresolved",
   "python_relative_import_binding_unresolved",
   "python_call_argument_limit",
+  "python_call_effect_unresolved",
+  "python_alias_value_limit",
   "python_alias_analysis_limit",
   "python_dynamic_import_unresolved",
   "python_parse_unavailable",

@@ -327,6 +327,7 @@ registerExtended(
    native_tool_unavailable nlp_field_analysis_failed nlp_field_role_unresolved
    python_analysis_failed python_dynamic_import_unresolved python_wildcard_import_unresolved
    python_relative_import_binding_unresolved python_call_argument_limit
+   python_call_effect_unresolved python_alias_value_limit
    tool_invalid_report tool_unavailable disabled_node_not_executed`,
   {
     kind: "analyzer_extension",

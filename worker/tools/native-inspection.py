@@ -407,6 +407,7 @@ def run(mode, fields):
                 tainted = {(0, name) for name in ({"_query", "query"} if field.get("inputProfile") == "model_tool" else {"_json", "_input", "_items", "_item", "items"})}
                 non_static = set(tainted)
                 functions = {}
+                helper_refs = {}
                 for item in nodes:
                     if isinstance(item, ast.Import):
                         for entry in item.names:
@@ -434,6 +435,9 @@ def run(mode, fields):
                         non_static.add(binding_key(item.name, item))
                         if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
                             functions.setdefault(binding_key(item.name, item), []).append(item)
+                            reference = "@helper:" + str(id(item))
+                            helper_refs[reference] = item
+                            aliases[binding_key(item.name, item)] = reference
                             for arg in [*item.args.posonlyargs, *item.args.args, *item.args.kwonlyargs]:
                                 non_static.add(binding_key(arg.arg, arg))
                             if item.args.vararg:
@@ -476,7 +480,36 @@ def run(mode, fields):
                     elif isinstance(item, ast.MatchMapping) and item.rest:
                         intrinsic_rebindings.add(binding_key(item.rest, item))
 
+                evaluated = {}
+                evaluation_owner = None
+                function_instances = {}
+                helper_defaults = {}
+                helper_cells = {}
+                active_cells = []
+                visible_cells = {}
+                contexts_used = 0
+                active_generators = set()
+                parents = {id(child): parent for parent in nodes for child in ast.iter_child_nodes(parent)}
+                def alias_options(alias):
+                    return alias.split("\x1f") if alias else []
+
+                def join_aliases(*values):
+                    entries = sorted({entry for value in values for entry in alias_options(value)}, key=lambda entry: (entry not in helper_refs and not entry.startswith("@deferred:"), len(entry), entry))
+                    selected, size = [], 0
+                    for entry in entries:
+                        if len(selected) >= 32 or len(entry) > 512 or size + len(entry) > 4096:
+                            diagnostic("python_alias_value_limit", index)
+                            continue
+                        selected.append(entry)
+                        size += len(entry)
+                    return "\x1f".join(sorted(selected))
+
                 def name_of(item):
+                    cached = evaluated.get(id(item))
+                    if cached is not None:
+                        return cached[1]
+                    if isinstance(item, ast.Attribute) and id(item.value) in evaluated:
+                        return join_aliases(*(base + "." + item.attr for base in alias_options(evaluated[id(item.value)][1])))
                     # Iterative resolution prevents RecursionError on deep chains
                     # (`a.a.a...`) from dropping downstream sink findings.
                     attributes = []
@@ -488,10 +521,24 @@ def run(mode, fields):
                     base = aliases.get(key(item), "")
                     if not base:
                         return ""
-                    return ".".join([base, *reversed(attributes)])
+                    return join_aliases(*(p + ("." + ".".join(reversed(attributes)) if attributes else "") for p in alias_options(base)))
 
                 def external(item):
-                    return any(isinstance(part, ast.Name) and key(part) in tainted for part in ast.walk(item))
+                    cached = evaluated.get(id(item))
+                    if cached is not None:
+                        return cached[0]
+                    pending = [item]
+                    while pending:
+                        part = pending.pop()
+                        fact = evaluated.get(id(part))
+                        if fact is not None:
+                            if fact[0]:
+                                return True
+                            continue
+                        elif isinstance(part, ast.Name) and key(part) in tainted:
+                            return True
+                        pending.extend(ast.iter_child_nodes(part))
+                    return False
 
                 db_connect_calls = {
                     "sqlite3.connect",
@@ -511,8 +558,10 @@ def run(mode, fields):
                 static_strings = set()
 
                 def is_connect_expr(expr):
+                    if id(expr) in evaluated:
+                        return evaluated[id(expr)][2]
                     return (isinstance(expr, ast.Name) and key(expr) in db_connections) or isinstance(expr, ast.Call) and (
-                        name_of(expr.func) in db_connect_calls
+                        bool(set(alias_options(name_of(expr.func))) & db_connect_calls)
                         or (
                             isinstance(expr.func, ast.Attribute)
                             and expr.func.attr == "connect"
@@ -522,6 +571,8 @@ def run(mode, fields):
                     )
 
                 def is_cursor_expr(expr):
+                    if id(expr) in evaluated:
+                        return evaluated[id(expr)][3]
                     return (
                         isinstance(expr, ast.Name) and key(expr) in db_cursors
                     ) or (
@@ -538,6 +589,8 @@ def run(mode, fields):
                     )
 
                 def is_static_sql_expr(expr):
+                    if id(expr) in evaluated:
+                        return evaluated[id(expr)][4]
                     if isinstance(expr, ast.Constant) and isinstance(expr.value, str):
                         return True
                     if isinstance(expr, ast.Name):
@@ -563,6 +616,72 @@ def run(mode, fields):
                             yield from assignment_pairs(left, right)
                     else:
                         yield target, value
+
+                # AST field order for calls is semantic: positional unpacking
+                # is evaluated before keyword values, even when written later.
+                # Precompute postorder once; invocation bodies reuse it.
+                assignment_markers = {}
+                marked_assignments = set()
+                marker_unpacks = {}
+                def leaves(target, value):
+                    for left, right in assignment_pairs(target, value):
+                        if isinstance(left, (ast.Tuple, ast.List)):
+                            for child in left.elts:
+                                yield from leaves(child, right)
+                        else:
+                            yield left, right
+                for statement in nodes:
+                    if isinstance(statement, ast.Assign):
+                        marked_assignments.add(id(statement))
+                        for target in statement.targets:
+                            for left, right in leaves(target, statement.value):
+                                marker = ast.copy_location(ast.Assign(targets=[left], value=right), statement)
+                                node_scopes[id(marker)] = node_scopes[id(statement)]
+                                assignment_markers.setdefault(id(left), []).append(marker)
+                                if isinstance(target, (ast.Tuple, ast.List)):
+                                    marker_unpacks[id(marker)] = statement.value
+                deferred_expressions = {}
+                deferred_owners = {}
+                for expression in nodes:
+                    if isinstance(expression, ast.GeneratorExp):
+                        token = "@deferred-expression:" + str(id(expression))
+                        deferred_expressions[token] = expression
+                        parts = [expression.elt]
+                        for position, generator in enumerate(expression.generators):
+                            parts.extend([generator.target, *generator.ifs])
+                            if position:
+                                parts.append(generator.iter)
+                        for part in parts:
+                            for member in ast.walk(part):
+                                if isinstance(member, (ast.expr, ast.stmt, ast.comprehension)):
+                                    deferred_owners[id(member)] = id(expression)
+                        for generator in expression.generators:
+                            deferred_owners[id(generator)] = id(expression)
+                ordered_nodes = []
+                pending_order = [(tree, False)]
+                while pending_order:
+                    item, ready = pending_order.pop()
+                    if ready:
+                        if id(item) not in marked_assignments:
+                            ordered_nodes.append(item)
+                        ordered_nodes.extend(assignment_markers.get(id(item), []))
+                        continue
+                    children = list(ast.iter_child_nodes(item))
+                    if isinstance(item, (ast.Assign, ast.AnnAssign, ast.NamedExpr)) and item.value is not None:
+                        targets = item.targets if isinstance(item, ast.Assign) else [item.target]
+                        children = [item.value, *targets]
+                        if isinstance(item, ast.AnnAssign):
+                            children.append(item.annotation)
+                    elif isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        children = [*item.decorator_list, item.args, *item.body]
+                        if item.returns is not None:
+                            children.append(item.returns)
+                    elif isinstance(item, (ast.For, ast.AsyncFor)):
+                        children = [item.iter, item.target, *item.body, *item.orelse]
+                    elif isinstance(item, ast.Dict):
+                        children = [part for pair in zip(item.keys, item.values) for part in pair if part is not None]
+                    pending_order.append((item, True))
+                    pending_order.extend((child, False) for child in reversed(children))
 
                 call_argument_work = 0
                 def bind_arguments(call, function):
@@ -712,6 +831,18 @@ def run(mode, fields):
                         if not isinstance(item, ast.Call):
                             continue
                         call = name_of(item.func)
+                        options = alias_options(call)
+                        if len(options) > 1:
+                            prior = evaluated.get(id(item.func))
+                            fact = prior or expression_fact(item.func)
+                            for option in options:
+                                evaluated[id(item.func)] = (fact[0], option, *fact[2:])
+                                inspect_calls([item], capability_scopes)
+                            if prior is None:
+                                evaluated.pop(id(item.func), None)
+                            else:
+                                evaluated[id(item.func)] = prior
+                            continue
                         arguments = list(item.args) + [entry.value for entry in item.keywords]
                         influenced = any(external(argument) for argument in arguments)
                         if (
@@ -801,6 +932,9 @@ def run(mode, fields):
                     # AST branches. They have no binding transfer or call work.
                     if isinstance(item, (ast.stmt, ast.expr, ast.comprehension)):
                         bodies.setdefault(owners[node_scopes.get(id(item), 0)], []).append(item)
+                ordered_bodies = {}
+                for item in ordered_nodes:
+                    ordered_bodies.setdefault(owners[node_scopes.get(id(item), 0)], []).append(item)
                 free_bindings = {}
                 for owner, body in bodies.items():
                     if owner is not None:
@@ -819,93 +953,420 @@ def run(mode, fields):
                             free_bindings.setdefault(parent, set()).add(binding)
                     if closure_work > 8192:
                         break
-                called_scopes = {function_scopes[id(function)] for item in nodes if isinstance(item, ast.Call) and isinstance(item.func, ast.Name) for function in functions.get(key(item.func), [])}
-                inspect_calls(nodes, called_scopes)
                 baseline = (dict(aliases), set(tainted), set(db_connections), set(db_cursors), set(static_strings), set(non_static))
-                seen_contexts = set()
+                summaries = {}
+                active_functions = set()
+                covered_scopes = set()
+                incomplete_scopes = set()
+                effect_stack = []
+                possible_writes = {
+                    owner: {key(item) for item in body if isinstance(item, ast.Name) and isinstance(item.ctx, (ast.Store, ast.Del)) and owners[key(item)[0]] != owner}
+                    for owner, body in bodies.items() if owner is not None
+                }
+                for owner, body in bodies.items():
+                    if owner is None:
+                        continue
+                    for item in body:
+                        if isinstance(item, (ast.Import, ast.ImportFrom)):
+                            writes = [binding_key(entry.asname or entry.name.split(".")[0], item) for entry in item.names if entry.name != "*"]
+                        elif isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                            writes = [binding_key(item.name, item)]
+                        else:
+                            writes = []
+                        possible_writes[owner].update(binding for binding in writes if owners[binding[0]] != owner)
+                for owner in sorted(possible_writes, reverse=True):
+                    parent = owners[scopes[owner]["parent"]]
+                    if parent is not None:
+                        possible_writes.setdefault(parent, set()).update(binding for binding in possible_writes[owner] if owners[binding[0]] != parent)
+                structured = {
+                    owner: any(isinstance(item, (ast.If, ast.For, ast.AsyncFor, ast.While, ast.Try, getattr(ast, "TryStar", ast.Try), ast.With, ast.AsyncWith, ast.Match, ast.comprehension, ast.IfExp, ast.BoolOp)) for item in body)
+                    for owner, body in bodies.items()
+                }
 
-                def visit_calls(selected, depth=0):
-                    nonlocal aliases, tainted, db_connections, db_cursors, static_strings, non_static
+                def binding_fact(binding):
+                    return (binding in tainted, aliases.get(binding, ""), binding in db_connections, binding in db_cursors, binding in static_strings, binding in non_static)
+
+                def expression_fact(expr):
                     nonlocal call_argument_work
-                    if depth >= 32:
-                        diagnostic("python_call_argument_limit", index)
-                        return
-                    for call in selected:
-                        if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Name):
-                            continue
-                        for function in functions.get(key(call.func), []):
-                            if call_argument_work > 8192:
-                                diagnostic("python_call_argument_limit", index)
-                                return
-                            facts = {}
-                            for formal, actual in bind_arguments(call, function):
-                                target = binding_key(formal.arg, formal)
-                                fact = (external(actual), name_of(actual), is_connect_expr(actual), is_cursor_expr(actual), is_static_sql_expr(actual))
-                                prior = facts.get(target)
-                                facts[target] = fact if prior is None else (prior[0] or fact[0], prior[1] or fact[1], prior[2] or fact[2], prior[3] or fact[3], prior[4] and fact[4])
-                            free = free_bindings.get(function_scopes[id(function)], set())
-                            call_argument_work += len(free)
-                            if call_argument_work > 8192:
-                                diagnostic("python_call_argument_limit", index)
-                                return
-                            captured = {binding: (binding in tainted, aliases.get(binding, ""), binding in db_connections, binding in db_cursors, binding in static_strings, binding in non_static) for binding in free}
-                            signature = (id(function), tuple(sorted(facts.items())), tuple(sorted(captured.items())))
-                            if signature in seen_contexts:
-                                continue
-                            if len(seen_contexts) >= 128:
-                                diagnostic("python_call_argument_limit", index)
-                                return
-                            seen_contexts.add(signature)
-                            inspect_context(function, facts, captured, depth)
+                    # Repeated argument/assignment walks share the invocation
+                    # budget even when their resulting facts are cached.
+                    cached = evaluated.get(id(expr))
+                    if cached is not None:
+                        return cached
+                    if evaluation_owner is not None:
+                        call_argument_work += 1 + sum(1 for _ in ast.iter_child_nodes(expr))
+                    static = is_static_sql_expr(expr)
+                    alias = "@deferred-expression:" + str(id(expr)) if isinstance(expr, ast.GeneratorExp) else name_of(expr)
+                    return (external(expr), alias, is_connect_expr(expr), is_cursor_expr(expr), static, not static)
 
-                def inspect_context(function, facts, captured, depth):
-                    nonlocal aliases, tainted, db_connections, db_cursors, static_strings, non_static
+                def put_fact(binding, fact, weak=False):
+                    influenced, alias, connection, cursor_type, static, dynamic = fact
+                    if weak:
+                        prior = binding_fact(binding)
+                        influenced = influenced or prior[0]
+                        alias = join_aliases(alias, prior[1])
+                        connection = connection or prior[2]
+                        cursor_type = cursor_type or prior[3]
+                        static = static and prior[4]
+                        dynamic = dynamic or prior[5]
+                    if alias:
+                        aliases[binding] = alias
+                    else:
+                        aliases.pop(binding, None)
+                    for collection, present in [(tainted, influenced), (db_connections, connection), (db_cursors, cursor_type), (static_strings, static and not influenced and not dynamic), (non_static, dynamic or influenced)]:
+                        if present:
+                            collection.add(binding)
+                        else:
+                            collection.discard(binding)
+
+
+                    fact = binding_fact(binding)
+                    if binding in visible_cells:
+                        visible_cells[binding][binding] = fact
+                    if active_cells and owners[binding[0]] == active_cells[-1][0]:
+                        active_cells[-1][1][binding] = fact
+
+                def record_write(binding, certain):
+                    if effect_stack:
+                        # A later unconditional write replaces an earlier possible
+                        # write; a conditional one cannot establish must-write.
+                        effect_stack[-1][binding] = certain or effect_stack[-1].get(binding, False)
+
+                def unresolved_effect(function, weak=True):
+                    owner = function_scopes[id(function)]
+                    incomplete_scopes.add(owner)
+                    writes = set()
+                    pending, visited, queued, work = [function], set(), {id(function)}, 0
+                    while pending and work <= 8192:
+                        current = pending.pop()
+                        if id(current) in visited:
+                            continue
+                        visited.add(id(current))
+                        current_owner = function_scopes[id(current)]
+                        writes.update(possible_writes.get(current_owner, set()))
+                        for item in bodies.get(current_owner, []):
+                            work += 1
+                            if work > 8192:
+                                break
+                            if isinstance(item, ast.Name):
+                                binding = key(item)
+                                targets = list(functions.get(binding, []))
+                                for reference in alias_options(aliases.get(binding, baseline[0].get(binding, ""))):
+                                    if reference in helper_refs:
+                                        targets.append(helper_refs[reference])
+                                for target in targets:
+                                    work += 1
+                                    if work > 8192:
+                                        break
+                                    if id(target) not in queued:
+                                        queued.add(id(target))
+                                        pending.append(target)
+                    if pending or work > 8192:
+                        writes.update(binding for values in possible_writes.values() for binding in values)
+                    writes = {binding for binding in writes if owners[binding[0]] != owner}
+                    if writes:
+                        diagnostic("python_call_effect_unresolved", index)
+                    for binding in writes:
+                        fact = binding_fact(binding)
+                        put_fact(binding, (fact[0] or binding in baseline[1], join_aliases(fact[1], baseline[0].get(binding, "")), fact[2] or binding in baseline[2], fact[3] or binding in baseline[3], False, True), weak)
+                        record_write(binding, False)
+
+                def apply_effects(effects, conditional=False):
+                    for binding, (fact, certain) in effects.items():
+                        put_fact(binding, fact, conditional or not certain)
+                        record_write(binding, certain and not conditional)
+
+                def consume_deferred(expr):
+                    nonlocal call_argument_work
+                    for reference in alias_options(expression_fact(expr)[1]):
+                        if reference in deferred_expressions:
+                            generator = deferred_expressions[reference]
+                            diagnostic("python_call_effect_unresolved", index)
+                            if reference in active_generators or call_argument_work > 8192:
+                                continue
+                            active_generators.add(reference)
+                            selected = [part for part in ordered_nodes if deferred_owners.get(id(part)) == id(generator)]
+                            for part in selected:
+                                evaluated.pop(id(part), None)
+                            settle(selected, True)
+                            for part in selected:
+                                call_argument_work += 1
+                                if call_argument_work > 8192:
+                                    diagnostic("python_call_argument_limit", index)
+                                    break
+                                if isinstance(part, ast.Call):
+                                    visit_call(part, 1, True)
+                                    inspect_calls([part])
+                                elif isinstance(part, ast.NamedExpr) and isinstance(part.target, ast.Name):
+                                    put_fact(key(part.target), expression_fact(part.value), True)
+                                    record_write(key(part.target), False)
+                            active_generators.remove(reference)
+                        elif reference.startswith("@deferred:"):
+                            function = helper_refs.get(reference[len("@deferred:"):])
+                            if function is not None:
+                                unresolved_effect(function)
+
+                def visit_call(call, depth, conditional):
+                    options = alias_options(name_of(call.func))
+                    deferred = []
+                    for reference in options:
+                        function = helper_refs.get(reference)
+                        if function is not None:
+                            if visit_function(call, function, reference, depth, conditional or len(options) > 1):
+                                deferred.append("@deferred:" + reference)
+                    return join_aliases(*deferred)
+
+                def visit_function(call, function, reference, depth, conditional):
+                    nonlocal call_argument_work, contexts_used
+                    owner = function_scopes[id(function)]
+                    body = bodies.get(owner, [])
+                    # Calling these objects does not execute their bodies. Their
+                    # unvisited bodies retain baseline capability observations.
+                    deferred = isinstance(function, ast.AsyncFunctionDef) or any(isinstance(item, (ast.Yield, ast.YieldFrom)) for item in body)
+                    if deferred:
+                        diagnostic("python_call_effect_unresolved", index)
+                        return True
+                    if depth >= 32 or call_argument_work > 8192:
+                        diagnostic("python_call_argument_limit", index)
+                        unresolved_effect(function)
+                        return
+                    facts = {}
+                    defaults = helper_defaults.get(reference, {})
+                    default_ids = {id(value) for value in [*function.args.defaults, *(value for value in function.args.kw_defaults if value is not None)]}
+                    for formal, actual in bind_arguments(call, function):
+                        target = binding_key(formal.arg, formal)
+                        fact = defaults.get(id(actual), (False, "", False, False, False, True)) if id(actual) in default_ids else expression_fact(actual)
+                        prior = facts.get(target)
+                        facts[target] = fact if prior is None else (prior[0] or fact[0], join_aliases(prior[1], fact[1]), prior[2] or fact[2], prior[3] or fact[3], prior[4] and fact[4], prior[5] or fact[5])
+                    # Descendant callees may read bindings that this wrapper
+                    # never references. Cache the live caller environment so a
+                    # changed global/closure/API cannot reuse a stale summary.
+                    free = {binding for collection in (aliases, tainted, db_connections, db_cursors, static_strings, non_static) for binding in collection if owners[binding[0]] != owner}
+                    call_argument_work += len(free)
+                    if call_argument_work > 8192:
+                        unresolved_effect(function)
+                        return
+                    captured = {binding: binding_fact(binding) for binding in free}
+                    cells = helper_cells.get(reference, {})
+                    captured.update((binding, cell.get(binding, (False, "", False, False, False, True))) for binding, cell in cells.items())
+                    signature = (reference, tuple(sorted(facts.items())), tuple(sorted(captured.items())))
+                    if id(function) in active_functions:
+                        unresolved_effect(function)
+                        return
+                    if signature in summaries:
+                        apply_effects(summaries[signature], conditional)
+                        for binding in summaries[signature]:
+                            if binding in cells:
+                                cells[binding][binding] = binding_fact(binding)
+                        return
+                    if contexts_used >= 128:
+                        diagnostic("python_call_argument_limit", index)
+                        unresolved_effect(function)
+                        return
+                    contexts_used += 1
+                    active_functions.add(id(function))
+                    effects = inspect_context(function, facts, cells, depth + 1)
+                    active_functions.remove(id(function))
+                    if not any(isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) for item in body):
+                        summaries[signature] = effects
+                    apply_effects(effects, conditional)
+                    for binding in effects:
+                        if binding in cells:
+                            cells[binding][binding] = binding_fact(binding)
+
+                def inspect_events(owner, depth):
+                    nonlocal call_argument_work
+                    body = [item for item in bodies.get(owner, []) if id(item) not in deferred_owners]
+                    conservative = structured.get(owner, False)
+                    if conservative:
+                        settle(body, owner is not None)
+                        for binding in possible_writes.get(owner, set()):
+                            record_write(binding, False)
+                    # Deletion and opaque target-binding protocols cannot
+                    # retain a caller's old constant-string proof.
+                    for item in body:
+                        if isinstance(item, (ast.Delete, ast.With, ast.AsyncWith, ast.For, ast.AsyncFor, ast.Match)):
+                            if isinstance(item, ast.Delete):
+                                targets = item.targets
+                            elif isinstance(item, (ast.With, ast.AsyncWith)):
+                                targets = [entry.optional_vars for entry in item.items if entry.optional_vars is not None]
+                            elif isinstance(item, (ast.For, ast.AsyncFor)):
+                                targets = [item.target]
+                            else:
+                                targets = [case.pattern for case in item.cases]
+                            for target in targets:
+                                for part in ast.walk(target):
+                                    binding = key(part) if isinstance(part, ast.Name) and isinstance(part.ctx, (ast.Store, ast.Del)) else binding_key(part.name, part) if isinstance(part, (ast.MatchAs, ast.MatchStar)) and part.name else binding_key(part.rest, part) if isinstance(part, ast.MatchMapping) and part.rest else None
+                                    if binding is not None:
+                                        static_strings.discard(binding)
+                                        non_static.add(binding)
+                                        record_write(binding, False)
+                                        if owners[binding[0]] != owner:
+                                            diagnostic("python_call_effect_unresolved", index)
+                    event_types = (ast.expr, ast.Assign, ast.AnnAssign, ast.AugAssign, ast.Import, ast.ImportFrom, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Return, ast.Raise)
+                    events = [item for item in ordered_bodies.get(owner, []) if isinstance(item, event_types) and id(item) not in deferred_owners]
+                    for item in events:
+                        if owner is not None:
+                            call_argument_work += 1
+                        if call_argument_work > 8192:
+                            diagnostic("python_call_argument_limit", index)
+                            incomplete_scopes.add(owner)
+                            return
+                        if isinstance(item, ast.Call):
+                            deferred = visit_call(item, depth, conservative)
+                            for consumer in alias_options(name_of(item.func)):
+                                if consumer in ("asyncio.run", "builtins.list", "builtins.tuple", "builtins.set", "builtins.next", "builtins.sum", "builtins.any", "builtins.all", "builtins.sorted"):
+                                    for argument in [*item.args, *(entry.value for entry in item.keywords)]:
+                                        consume_deferred(argument)
+                                elif consumer.startswith("@deferred:") and consumer.rsplit(".", 1)[-1] in ("__next__", "send", "throw", "close", "asend", "athrow", "aclose"):
+                                    function = helper_refs.get(consumer[len("@deferred:"):].rsplit(".", 1)[0])
+                                    if function is not None:
+                                        unresolved_effect(function)
+                            inspect_calls([item])
+                            fact = expression_fact(item)
+                            evaluated[id(item)] = (fact[0], deferred, *fact[2:]) if deferred else fact
+                            parent = parents.get(id(item))
+                            if deferred and (isinstance(parent, ast.Await) or isinstance(parent, (ast.For, ast.AsyncFor)) and parent.iter is item):
+                                for reference in alias_options(deferred):
+                                    unresolved_effect(helper_refs[reference[len("@deferred:"):]])
+                        elif isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                            reference = "@helper:" + str(id(item)) if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) else ""
+                            if reference:
+                                defaults = {id(default): expression_fact(default) for default in [*item.args.defaults, *(entry for entry in item.args.kw_defaults if entry is not None)]}
+                                captures = {}
+                                child_owner = function_scopes[id(item)]
+                                for binding in free_bindings.get(child_owner, set()):
+                                    if binding[0] == 0:
+                                        continue
+                                    cell = next((bank for scope, bank in reversed(active_cells) if owners[binding[0]] == scope), visible_cells.get(binding))
+                                    if cell is not None:
+                                        captures[binding] = cell
+                                if defaults or captures:
+                                    signature = (id(item), tuple(sorted(defaults.items())), len(function_instances) if captures else None)
+                                    if signature not in function_instances and len(function_instances) < 128:
+                                        instance = reference + "@" + str(len(function_instances))
+                                        function_instances[signature] = instance
+                                        helper_refs[instance] = item
+                                        helper_defaults[instance] = defaults
+                                        helper_cells[instance] = captures
+                                    reference = function_instances.get(signature, reference)
+                                    if reference not in helper_defaults:
+                                        diagnostic("python_call_argument_limit", index)
+                            binding = binding_key(item.name, item)
+                            put_fact(binding, (False, reference, False, False, False, True), conservative)
+                            record_write(binding, not conservative)
+                        elif isinstance(item, (ast.Return, ast.Raise)):
+                            if not conservative:
+                                break
+                        elif isinstance(item, (ast.Assign, ast.AnnAssign, ast.NamedExpr)) and item.value is not None:
+                            targets = item.targets if isinstance(item, ast.Assign) else [item.target]
+                            if id(item) in marker_unpacks:
+                                consume_deferred(marker_unpacks[id(item)])
+                            elif any(isinstance(target, (ast.Tuple, ast.List)) for target in targets):
+                                consume_deferred(item.value)
+                            # All RHS facts precede all target writes (including
+                            # tuple swaps and chained assignments).
+                            assigned = [(target, expression_fact(value)) for outer in targets for target, value in assignment_pairs(outer, item.value)]
+                            for target, fact in assigned:
+                                for binding in ast.walk(target):
+                                    if isinstance(binding, ast.Name) and isinstance(binding.ctx, ast.Store):
+                                        put_fact(key(binding), fact, conservative)
+                                        record_write(key(binding), not conservative)
+                        elif isinstance(item, ast.AugAssign):
+                            if isinstance(item.target, ast.Name):
+                                left = expression_fact(item.target)
+                                right = expression_fact(item.value)
+                                static = isinstance(item.op, ast.Add) and left[4] and right[4]
+                                put_fact(key(item.target), (left[0] or right[0], "", False, False, static, not static), conservative)
+                                record_write(key(item.target), not conservative)
+                            else:
+                                transfer([item], True)
+                                diagnostic("python_call_effect_unresolved", index)
+                        elif isinstance(item, (ast.Import, ast.ImportFrom)):
+                            for entry in item.names:
+                                if entry.name == "*":
+                                    info = scopes[node_scopes.get(id(item), 0)]
+                                    for name in info["locals"] | info["globals"]:
+                                        binding = binding_key(name, item)
+                                        static_strings.discard(binding)
+                                        non_static.add(binding)
+                                        record_write(binding, False)
+                                    continue
+                                binding = binding_key(entry.asname or entry.name.split(".")[0], item)
+                                alias = entry.name if isinstance(item, ast.Import) and entry.asname else entry.name.split(".")[0] if isinstance(item, ast.Import) else item.module + "." + entry.name if item.module and item.level == 0 else aliases.get(binding, "")
+                                put_fact(binding, (False, alias, False, False, False, True), conservative)
+                                record_write(binding, not conservative)
+                        elif isinstance(item, ast.expr):
+                            evaluated[id(item)] = expression_fact(item)
+                        if isinstance(item, ast.expr):
+                            parent = parents.get(id(item))
+                            if isinstance(parent, (ast.Await, ast.Starred)) or isinstance(parent, (ast.For, ast.AsyncFor)) and parent.iter is item:
+                                consume_deferred(item)
+                            if isinstance(parent, ast.withitem) and parent.context_expr is item:
+                                statement = parents.get(id(parent))
+                                if isinstance(statement, (ast.With, ast.AsyncWith)):
+                                    transfer([statement], True)
+                                    if parent.optional_vars is not None:
+                                        for binding in ast.walk(parent.optional_vars):
+                                            if isinstance(binding, ast.Name) and isinstance(binding.ctx, ast.Store):
+                                                record_write(key(binding), False)
+                    if owner is not None and call_argument_work <= 8192:
+                        covered_scopes.add(owner)
+
+                def inspect_context(function, facts, cells, depth):
+                    nonlocal aliases, tainted, db_connections, db_cursors, static_strings, non_static, evaluated, evaluation_owner, visible_cells
+                    saved_visible = visible_cells
+                    visible_cells = {**visible_cells, **cells}
+                    bank = {}
+                    active_cells.append((function_scopes[id(function)], bank))
+                    saved_evaluated = evaluated
+                    saved_owner = evaluation_owner
+                    evaluation_owner = function_scopes[id(function)]
+                    evaluated = {}
                     saved = (aliases, tainted, db_connections, db_cursors, static_strings, non_static)
                     owner = function_scopes[id(function)]
                     local = lambda binding: owners[binding[0]] == owner
-                    aliases = {binding: value for binding, value in baseline[0].items() if not local(binding)}
-                    aliases.update((binding, value) for binding, value in lexical_aliases.items() if local(binding))
-                    tainted = {binding for binding in baseline[1] if not local(binding)}
-                    db_connections = {binding for binding in baseline[2] if not local(binding)}
-                    db_cursors = {binding for binding in baseline[3] if not local(binding)}
-                    static_strings = {binding for binding in baseline[4] if not local(binding)}
-                    non_static = {binding for binding in baseline[5] if not local(binding)}
-                    non_static.update(binding for binding in lexical_non_static if local(binding))
-                    for binding, (influenced, alias, connection, cursor_type, static, dynamic) in captured.items():
-                        if alias:
-                            aliases[binding] = alias
-                        else:
-                            aliases.pop(binding, None)
-                        for collection, present in [(tainted, influenced), (db_connections, connection), (db_cursors, cursor_type), (static_strings, static), (non_static, dynamic)]:
-                            if present:
-                                collection.add(binding)
-                            else:
-                                collection.discard(binding)
-                    for target, (influenced, alias, connection, cursor_type, static) in facts.items():
-                        if influenced:
-                            tainted.add(target)
-                        if alias:
-                            aliases[target] = alias
-                        if connection:
-                            db_connections.add(target)
-                        if cursor_type:
-                            db_cursors.add(target)
-                        if static and not influenced and target not in intrinsic_rebindings:
-                            static_strings.add(target)
-                            non_static.discard(target)
-                        else:
-                            static_strings.discard(target)
-                            non_static.add(target)
-                    body = bodies.get(owner, [])
-                    settle(body, True)
-                    inspect_calls(body)
-                    visit_calls(body, depth + 1)
-                    aliases, tainted, db_connections, db_cursors, static_strings, non_static = saved
+                    # Caller globals and enclosing bindings stay current; only
+                    # this invocation's local namespace is reset.
+                    aliases = {binding: value for binding, value in saved[0].items() if not local(binding)}
 
-                visit_calls(bodies.get(None, []))
-                if call_argument_work > 8192:
-                    diagnostic("python_call_argument_limit", index)
+                    tainted, db_connections, db_cursors, static_strings, non_static = ({binding for binding in values if not local(binding)} for values in saved[1:])
+                    non_static.update(binding for binding in lexical_non_static if local(binding))
+                    for binding, cell in cells.items():
+                        put_fact(binding, cell.get(binding, (False, "", False, False, False, True)))
+                    for target, fact in facts.items():
+                        put_fact(target, fact)
+                    effect_stack.append({})
+                    inspect_events(owner, depth)
+                    written = effect_stack.pop()
+                    effects = {binding: (binding_fact(binding), certain) for binding, certain in written.items() if not local(binding)}
+                    for binding in {key(item) for item in bodies.get(owner, []) if isinstance(item, ast.Name) and local(key(item))} | set(bank):
+                        bank[binding] = binding_fact(binding)
+                    for binding in written:
+                        if binding in visible_cells:
+                            visible_cells[binding][binding] = binding_fact(binding)
+                    active_cells.pop()
+                    visible_cells = saved_visible
+                    aliases, tainted, db_connections, db_cursors, static_strings, non_static = saved
+                    evaluated = saved_evaluated
+                    evaluation_owner = saved_owner
+                    return effects
+
+                # The module starts with lexical APIs and input sources, rather
+                # than the fixed point of assignments in future helper bodies.
+                aliases = {(0, name): "builtins." + name for name in ("eval", "exec", "compile", "print", "open", "__import__", "list", "tuple", "set", "next", "sum", "any", "all", "sorted")}
+                tainted = {(0, name) for name in ({"_query", "query"} if field.get("inputProfile") == "model_tool" else {"_json", "_input", "_items", "_item", "items"})}
+                db_connections, db_cursors, static_strings = set(), set(), set()
+                non_static = set(lexical_non_static)
+                inspect_events(None, 0)
                 aliases, tainted, db_connections, db_cursors, static_strings, non_static = baseline
+                evaluated = {}
+                # A syntactic call is not evidence that its context was visited.
+                # Keep baseline candidates if a function had no complete context,
+                # or one of its contexts hit an analysis limit.
+                for owner, body in bodies.items():
+                    if (owner is not None and owner not in covered_scopes) or owner in incomplete_scopes:
+                        inspect_calls(body)
             except (SyntaxError, ValueError, RecursionError, MemoryError):
                 diagnostic("python_parse_unavailable", index)
             except Exception:

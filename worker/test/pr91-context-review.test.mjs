@@ -280,6 +280,17 @@ test("PR91 context review Python helper API evidence keeps call-specific inputs"
     ),
     false,
   );
+  assert.ok(
+    result.findings.some(
+      (f) => f.fieldIndex === 3 && f.code === "python_sql_execution_call",
+    ),
+  );
+  assert.equal(
+    result.findings.some(
+      (f) => f.fieldIndex === 3 && f.code === "python_dynamic_sql_call",
+    ),
+    false,
+  );
   for (const index of [4, 5])
     assert.ok(
       result.findings.some(
