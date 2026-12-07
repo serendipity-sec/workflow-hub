@@ -100,7 +100,10 @@ function shellCommands(source: string, depth = 0): Parsed {
       if (redirect) {
         if (
           redirect === "stdin" &&
-          !(literal && ["/dev/stdin", "/dev/fd/0"].includes(word))
+          !(
+            literal &&
+            ["/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"].includes(word)
+          )
         ) {
           stdinDownloaded = wordDownloaded;
           stdinPositions = wordPositions;
@@ -109,7 +112,10 @@ function shellCommands(source: string, depth = 0): Parsed {
         }
         if (
           redirect === "stdout" &&
-          !(literal && ["/dev/stdout", "/dev/fd/1"].includes(word))
+          !(
+            literal &&
+            ["/dev/stdout", "/dev/fd/1", "/proc/self/fd/1"].includes(word)
+          )
         )
           stdoutRedirected = literal;
         redirect = undefined;
@@ -495,7 +501,9 @@ const downloadOutput = (
           ? "unknown"
           : file === "-"
             ? "stdout"
-            : "file";
+            : ["/dev/stdout", "/dev/fd/1", "/proc/self/fd/1"].includes(file)
+              ? "unknown"
+              : "file";
       continue;
     }
     if (
@@ -611,10 +619,34 @@ const executesStdin = (command: Command): boolean =>
   interpreterInputMode(command) === "stdin" && !command.stdinRedirected;
 
 type PositionalBinding = { text?: string; downloaded: boolean };
+type ExpansionBudget = { remaining: number; complete: boolean };
+const spendExpansion = (budget: ExpansionBudget, work: number): boolean => {
+  if (work > budget.remaining) {
+    budget.complete = false;
+    return false;
+  }
+  budget.remaining -= work;
+  return true;
+};
 const expandPositions = (
   command: Command,
   inherited: PositionalBinding[],
-): Command => {
+  budget: ExpansionBudget,
+): Command | undefined => {
+  let expanded = 0;
+  for (let i = 0; i < command.words.length; i++) {
+    expanded +=
+      command.quotedVectors[i] && inherited.length ? inherited.length - 1 : 1;
+    if (expanded > 512) {
+      budget.complete = false;
+      return;
+    }
+  }
+  for (const positions of [...command.positions, command.stdinPositions])
+    for (const position of positions)
+      if (!spendExpansion(budget, position === -1 ? inherited.length : 1))
+        return;
+  if (!spendExpansion(budget, command.words.length + expanded)) return;
   const words: string[] = [],
     literals: boolean[] = [],
     downloads: boolean[] = [];
@@ -664,29 +696,58 @@ const scriptReadsDownloads = (
   parsed: Parsed,
   bindings: PositionalBinding[],
   depth: number,
+  budget: ExpansionBudget,
 ): boolean => {
-  if (depth >= 8) return bindings.some((binding) => binding.downloaded);
+  if (depth >= 8) {
+    budget.complete = false;
+    return bindings.some((binding) => binding.downloaded);
+  }
   const pending = [parsed];
   let work = 0;
   while (pending.length && work++ < 512) {
+    if (!spendExpansion(budget, 1)) break;
     const group = pending.pop()!;
     if (
       group.commands.some((nested) =>
-        downloadedExecutableInput(nested, bindings, depth + 1),
+        downloadedExecutableInput(nested, bindings, depth + 1, budget),
       )
     )
       return true;
     pending.push(...group.nested.filter((nested) => !nested.ownsPositions));
   }
-  return pending.length > 0;
+  if (pending.length) budget.complete = false;
+  return false;
 };
 
 const downloadedExecutableInput = (
   original: Command,
   inherited: PositionalBinding[] = [],
   depth = 0,
+  budget: ExpansionBudget = { remaining: 16384, complete: true },
 ): boolean => {
-  const command = expandPositions(original, inherited);
+  // Lexically known executable inputs survive exhaustion of the separate
+  // symbolic argument-transfer budget. No expanded argv is allocated here.
+  const originalAt = executableIndex(original);
+  if (originalAt !== undefined && original.downloads[originalAt]) return true;
+  if (isInterpreter(original)) {
+    if (executable(original) === "eval" && original.downloads.some(Boolean))
+      return true;
+    const direct = interpreterInvocation(original);
+    if (direct?.mode === "stdin" && original.stdinDownloaded) return true;
+    if (
+      (direct?.mode === "command" || direct?.mode === "file") &&
+      original.downloads[direct.scriptIndex ?? -1]
+    )
+      return true;
+    if (
+      !inherited.length &&
+      direct?.mode === "unknown" &&
+      original.downloads.some(Boolean)
+    )
+      return true;
+  }
+  const command = expandPositions(original, inherited, budget);
+  if (!command) return false;
   const downloads = command.downloads;
   const executableAt = executableIndex(command);
   if (executableAt !== undefined && downloads[executableAt]) return true;
@@ -706,7 +767,7 @@ const downloadedExecutableInput = (
         downloaded: downloads[start + i]!,
       })),
     ];
-    return scriptReadsDownloads(command.stdinScript, bindings, depth);
+    return scriptReadsDownloads(command.stdinScript, bindings, depth, budget);
   }
   if (invocation.mode === "unknown") return downloads.some(Boolean);
   if (downloads[invocation.scriptIndex ?? -1]) return true;
@@ -725,7 +786,8 @@ const downloadedExecutableInput = (
     text: command.literals[start + i] ? word : undefined,
     downloaded: downloads[start + i]!,
   }));
-  return scriptReadsDownloads(shellCommands(script), bindings, depth);
+  if (!spendExpansion(budget, script.length)) return false;
+  return scriptReadsDownloads(shellCommands(script), bindings, depth, budget);
 };
 const effectiveWords = (command: Command): string[] => {
   const index = executableIndex(command);
@@ -836,6 +898,7 @@ export function inspectShellSupplyChain(source: string): {
   let remoteExecution = false,
     unpinnedBuild = false;
   let complete = true;
+  const expansionBudget: ExpansionBudget = { remaining: 16384, complete: true };
   while (pending.length) {
     const group = pending.pop()!;
     complete &&= group.complete;
@@ -847,7 +910,7 @@ export function inspectShellSupplyChain(source: string): {
           command.after === "|" &&
           commands[index + 1] !== undefined &&
           executesStdin(commands[index + 1]!)) ||
-        downloadedExecutableInput(command),
+        downloadedExecutableInput(command, [], 0, expansionBudget),
     );
     // A checksum of an unrelated file or an unchecked signature is no proof
     // about the cloned build tree. Retain the candidate unless the narrow,
@@ -856,7 +919,7 @@ export function inspectShellSupplyChain(source: string): {
       commands.some(remoteClone) && commands.some(build) && !pinnedBuild(group);
   }
   return {
-    complete,
+    complete: complete && expansionBudget.complete,
     risks: [
       ...(remoteExecution
         ? [

@@ -327,6 +327,7 @@ def run(mode, fields):
                 # invalidate an unrelated module-level constant of that name.
                 scopes = {0: {"parent": None, "kind": "module", "locals": set(), "globals": set(), "nonlocals": set()}}
                 node_scopes = {}
+                function_scopes = {}
                 default_scopes = {}
                 pending = [(tree, 0)]
                 while pending:
@@ -371,6 +372,8 @@ def run(mode, fields):
                         if not isinstance(current, ast.Lambda):
                             info["locals"].add(current.name)
                         child = len(scopes)
+                        if isinstance(current, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                            function_scopes[id(current)] = child
                         scopes[child] = {"parent": scope, "kind": "class" if isinstance(current, ast.ClassDef) else "function", "locals": set(), "globals": set(), "nonlocals": set()}
                         for field_name, value in ast.iter_fields(current):
                             children = value if isinstance(value, list) else [value]
@@ -455,6 +458,23 @@ def run(mode, fields):
                         non_static.add(binding_key(item.name, item))
                     elif isinstance(item, ast.MatchMapping) and item.rest:
                         non_static.add(binding_key(item.rest, item))
+
+                lexical_aliases = dict(aliases)
+                lexical_non_static = set(non_static)
+                intrinsic_rebindings = set()
+                for item in nodes:
+                    if isinstance(item, (ast.For, ast.AsyncFor, ast.comprehension)):
+                        intrinsic_rebindings.update(key(part) for part in ast.walk(item.target) if isinstance(part, ast.Name))
+                    elif isinstance(item, (ast.Import, ast.ImportFrom)):
+                        intrinsic_rebindings.update(binding_key(entry.asname or entry.name.split(".")[0], item) for entry in item.names if entry.name != "*")
+                    elif isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                        intrinsic_rebindings.add(binding_key(item.name, item))
+                    elif isinstance(item, ast.ExceptHandler) and item.name:
+                        intrinsic_rebindings.add(binding_key(item.name, item))
+                    elif isinstance(item, (ast.MatchAs, ast.MatchStar)) and item.name:
+                        intrinsic_rebindings.add(binding_key(item.name, item))
+                    elif isinstance(item, ast.MatchMapping) and item.rest:
+                        intrinsic_rebindings.add(binding_key(item.rest, item))
 
                 def name_of(item):
                     # Iterative resolution prevents RecursionError on deep chains
@@ -544,67 +564,61 @@ def run(mode, fields):
                     else:
                         yield target, value
 
-                # Bounded union dataflow: reassignment/control flow is conservative.
                 call_argument_work = 0
-                for _ in range(8):
+                def bind_arguments(call, function):
+                    nonlocal call_argument_work
+                    call_argument_work += 1
+                    if call_argument_work > 8192:
+                        diagnostic("python_call_argument_limit", index)
+                        return []
+                    positional = [*function.args.posonlyargs, *function.args.args]
+                    named = {arg.arg: arg for arg in [*positional, *function.args.kwonlyargs]}
+                    arguments = []
+                    unknown_arguments = []
+                    position_uncertain = False
+                    pending_arguments = list(reversed(call.args))
+                    while pending_arguments and call_argument_work <= 8192:
+                        call_argument_work += 1
+                        argument = pending_arguments.pop()
+                        if isinstance(argument, ast.Starred):
+                            if isinstance(argument.value, (ast.Tuple, ast.List)):
+                                pending_arguments.extend(reversed(argument.value.elts))
+                            else:
+                                unknown_arguments.append(argument.value)
+                                position_uncertain = True
+                        else:
+                            (unknown_arguments if position_uncertain else arguments).append(argument)
+                    bound = [(formal, actual) for formal, actual in zip(positional, arguments)]
+                    bound.extend((named[entry.arg], entry.value) for entry in call.keywords if entry.arg in named)
+                    unknown_arguments.extend(entry.value for entry in call.keywords if entry.arg is None)
+                    if unknown_arguments:
+                        possible_arguments = ast.Tuple(elts=unknown_arguments, ctx=ast.Load())
+                        bound.extend((formal, possible_arguments) for formal in [*positional, *function.args.kwonlyargs, function.args.vararg, function.args.kwarg] if formal is not None)
+                    else:
+                        supplied = {formal.arg for formal, _ in bound}
+                        defaults = [*zip(positional[len(positional) - len(function.args.defaults):], function.args.defaults), *zip(function.args.kwonlyargs, function.args.kw_defaults)]
+                        bound.extend((formal, default) for formal, default in defaults if default is not None and formal.arg not in supplied)
+                    if function.args.vararg:
+                        bound.extend((function.args.vararg, actual) for actual in arguments[len(positional):])
+                    if function.args.kwarg:
+                        bound.extend((function.args.kwarg, entry.value) for entry in call.keywords if entry.arg is not None and entry.arg not in named)
+                    call_argument_work += len(bound)
+                    if call_argument_work > 8192:
+                        diagnostic("python_call_argument_limit", index)
+                        return []
+                    return bound
+
+                # Ordinary assignment propagation is separate from helper
+                # invocation contexts: parameter facts from two calls never mix.
+                def transfer(selected, budgeted):
+                    nonlocal call_argument_work
+                    if budgeted:
+                        call_argument_work += len(selected)
+                        if call_argument_work > 8192:
+                            diagnostic("python_call_argument_limit", index)
+                            return False
                     changed = False
-                    for item in nodes:
-                        if isinstance(item, ast.Call) and isinstance(item.func, ast.Name):
-                            for function in functions.get(key(item.func), []):
-                                call_argument_work += 1
-                                if call_argument_work > 8192:
-                                    diagnostic("python_call_argument_limit", index)
-                                    break
-                                positional = [*function.args.posonlyargs, *function.args.args]
-                                named = {arg.arg: arg for arg in [*positional, *function.args.kwonlyargs]}
-                                arguments = []
-                                unknown_arguments = []
-                                position_uncertain = False
-                                pending_arguments = list(reversed(item.args))
-                                while pending_arguments and call_argument_work <= 8192:
-                                    call_argument_work += 1
-                                    argument = pending_arguments.pop()
-                                    if isinstance(argument, ast.Starred):
-                                        if isinstance(argument.value, (ast.Tuple, ast.List)):
-                                            pending_arguments.extend(reversed(argument.value.elts))
-                                        else:
-                                            unknown_arguments.append(argument.value)
-                                            position_uncertain = True
-                                    else:
-                                        (unknown_arguments if position_uncertain else arguments).append(argument)
-                                bound = [(formal, actual) for formal, actual in zip(positional, arguments)]
-                                bound.extend((named[entry.arg], entry.value) for entry in item.keywords if entry.arg in named)
-                                unknown_arguments.extend(entry.value for entry in item.keywords if entry.arg is None)
-                                if unknown_arguments:
-                                    possible_arguments = ast.Tuple(elts=unknown_arguments, ctx=ast.Load())
-                                    bound.extend((formal, possible_arguments) for formal in [*positional, *function.args.kwonlyargs, function.args.vararg, function.args.kwarg] if formal is not None)
-                                else:
-                                    supplied = {formal.arg for formal, _ in bound}
-                                    defaults = [*zip(positional[len(positional) - len(function.args.defaults):], function.args.defaults), *zip(function.args.kwonlyargs, function.args.kw_defaults)]
-                                    bound.extend((formal, default) for formal, default in defaults if default is not None and formal.arg not in supplied)
-                                if function.args.vararg:
-                                    bound.extend((function.args.vararg, actual) for actual in arguments[len(positional):])
-                                if function.args.kwarg:
-                                    bound.extend((function.args.kwarg, entry.value) for entry in item.keywords if entry.arg is not None and entry.arg not in named)
-                                for formal, actual in bound:
-                                    call_argument_work += 1
-                                    if call_argument_work > 8192:
-                                        diagnostic("python_call_argument_limit", index)
-                                        break
-                                    target = binding_key(formal.arg, formal)
-                                    if external(actual) and target not in tainted:
-                                        tainted.add(target)
-                                        changed = True
-                                    if is_connect_expr(actual) and target not in db_connections:
-                                        db_connections.add(target)
-                                        changed = True
-                                    if is_cursor_expr(actual) and target not in db_cursors:
-                                        db_cursors.add(target)
-                                        changed = True
-                                    alias = name_of(actual)
-                                    if alias and aliases.get(target) != alias:
-                                        aliases[target] = alias
-                                        changed = True
+                    for item in selected:
                         if isinstance(item, ast.comprehension) and external(item.iter):
                             for binding in ast.walk(item.target):
                                 if isinstance(binding, ast.Name) and key(binding) not in tainted:
@@ -617,11 +631,17 @@ def run(mode, fields):
                                     if name and binding_key(name, capture) not in tainted:
                                         tainted.add(binding_key(name, capture))
                                         changed = True
-                        if isinstance(item, ast.AugAssign) and external(item.value):
+                        if isinstance(item, ast.AugAssign):
                             for binding in ast.walk(item.target):
-                                if isinstance(binding, ast.Name) and key(binding) not in tainted:
-                                    tainted.add(key(binding))
-                                    changed = True
+                                if isinstance(binding, ast.Name):
+                                    target = key(binding)
+                                    if not (isinstance(item.op, ast.Add) and is_static_sql_expr(item.target) and is_static_sql_expr(item.value)) and target not in non_static:
+                                        non_static.add(target)
+                                        static_strings.discard(target)
+                                        changed = True
+                                    if external(item.value) and target not in tainted:
+                                        tainted.add(target)
+                                        changed = True
                         if isinstance(item, (ast.With, ast.AsyncWith)):
                             for witem in item.items:
                                 if not witem.optional_vars:
@@ -678,90 +698,214 @@ def run(mode, fields):
                                             non_static.add(key(binding))
                                             static_strings.discard(key(binding))
                                             changed = True
-                    if not changed:
-                        break
-                else:
-                    diagnostic("python_alias_analysis_limit", index)
+                    return changed
 
-                for item in nodes:
-                    if not isinstance(item, ast.Call):
-                        continue
-                    call = name_of(item.func)
-                    arguments = list(item.args) + [entry.value for entry in item.keywords]
-                    influenced = any(external(argument) for argument in arguments)
-                    if (
-                        isinstance(item.func, ast.Attribute)
-                        and item.func.attr in ("execute", "executemany", "executescript")
-                        and (
-                            (
-                                isinstance(item.func.value, ast.Name)
-                                and key(item.func.value) in (db_connections | db_cursors)
-                            )
-                            or is_cursor_expr(item.func.value)
-                            or is_connect_expr(item.func.value)
-                        )
-                    ):
-                        finding(index, "python_sql_execution_call", line=item.lineno)
-                        # Literal unpacking preserves argument order. Binding
-                        # values after the first actual argument are not SQL.
-                        pending_args = list(reversed(item.args))
-                        sql_arg, sql_unknown = None, False
-                        argument_work = 0
-                        while pending_args:
-                            argument_work += 1
-                            argument = pending_args.pop()
-                            if argument_work > 512:
-                                sql_unknown = True
-                                break
-                            if isinstance(argument, ast.Starred):
-                                if isinstance(argument.value, (ast.Tuple, ast.List)):
-                                    pending_args.extend(reversed(argument.value.elts))
-                                    continue
-                                sql_unknown = True
-                                break
-                            sql_arg = argument
+                def settle(selected, budgeted=False):
+                    for _ in range(8):
+                        if not transfer(selected, budgeted):
                             break
-                        if sql_arg is None and not sql_unknown:
-                            sql_arg = next(
+                    else:
+                        diagnostic("python_alias_analysis_limit", index)
+
+                def inspect_calls(selected, capability_scopes=()):
+                    for item in selected:
+                        if not isinstance(item, ast.Call):
+                            continue
+                        call = name_of(item.func)
+                        arguments = list(item.args) + [entry.value for entry in item.keywords]
+                        influenced = any(external(argument) for argument in arguments)
+                        if (
+                            isinstance(item.func, ast.Attribute)
+                            and item.func.attr in ("execute", "executemany", "executescript")
+                            and (
                                 (
-                                    entry.value
-                                    for entry in item.keywords
-                                    if entry.arg in ("sql", "query")
-                                ),
-                                None,
+                                    isinstance(item.func.value, ast.Name)
+                                    and key(item.func.value) in (db_connections | db_cursors)
+                                )
+                                or is_cursor_expr(item.func.value)
+                                or is_connect_expr(item.func.value)
                             )
-                            sql_unknown = sql_arg is None and any(entry.arg is None for entry in item.keywords)
-                        if sql_unknown:
-                            finding(index, "python_dynamic_sql_call", line=item.lineno)
-                        elif sql_arg is not None and not is_static_sql_expr(sql_arg):
-                            finding(
-                                index,
-                                "python_external_input_sql_call"
-                                if external(sql_arg)
-                                else "python_dynamic_sql_call",
-                                line=item.lineno,
-                            )
-                    elif call in ("os.system", "os.popen", "subprocess.getoutput", "subprocess.getstatusoutput") or (call.startswith("subprocess.") and call.rsplit(".", 1)[1] in ("run", "Popen", "call", "check_call", "check_output")):
-                        shell = call in ("os.system", "os.popen", "subprocess.getoutput", "subprocess.getstatusoutput") or any(entry.arg == "shell" and isinstance(entry.value, ast.Constant) and entry.value.value is True for entry in item.keywords)
-                        finding(index, "python_process_execution_call", line=item.lineno)
+                        ):
+                            finding(index, "python_sql_execution_call", line=item.lineno)
+                            if owners[node_scopes.get(id(item), 0)] in capability_scopes:
+                                continue
+                            # Literal unpacking preserves argument order. Binding
+                            # values after the first actual argument are not SQL.
+                            pending_args = list(reversed(item.args))
+                            sql_arg, sql_unknown = None, False
+                            argument_work = 0
+                            while pending_args:
+                                argument_work += 1
+                                argument = pending_args.pop()
+                                if argument_work > 512:
+                                    sql_unknown = True
+                                    break
+                                if isinstance(argument, ast.Starred):
+                                    if isinstance(argument.value, (ast.Tuple, ast.List)):
+                                        pending_args.extend(reversed(argument.value.elts))
+                                        continue
+                                    sql_unknown = True
+                                    break
+                                sql_arg = argument
+                                break
+                            if sql_arg is None and not sql_unknown:
+                                sql_arg = next(
+                                    (
+                                        entry.value
+                                        for entry in item.keywords
+                                        if entry.arg in ("sql", "query")
+                                    ),
+                                    None,
+                                )
+                                sql_unknown = sql_arg is None and any(entry.arg is None for entry in item.keywords)
+                            if sql_unknown:
+                                finding(index, "python_dynamic_sql_call", line=item.lineno)
+                            elif sql_arg is not None and not is_static_sql_expr(sql_arg):
+                                finding(
+                                    index,
+                                    "python_external_input_sql_call"
+                                    if external(sql_arg)
+                                    else "python_dynamic_sql_call",
+                                    line=item.lineno,
+                                )
+                        elif call in ("os.system", "os.popen", "subprocess.getoutput", "subprocess.getstatusoutput") or (call.startswith("subprocess.") and call.rsplit(".", 1)[1] in ("run", "Popen", "call", "check_call", "check_output")):
+                            shell = call in ("os.system", "os.popen", "subprocess.getoutput", "subprocess.getstatusoutput") or any(entry.arg == "shell" and isinstance(entry.value, ast.Constant) and entry.value.value is True for entry in item.keywords)
+                            finding(index, "python_process_execution_call", line=item.lineno)
+                            if influenced:
+                                finding(index, "python_external_input_shell_call" if shell else "python_external_input_process_argument", line=item.lineno)
+                        elif call in ("builtins.eval", "builtins.exec", "builtins.compile"):
+                            finding(index, "python_dynamic_evaluation_call", line=item.lineno)
+                            if influenced:
+                                finding(index, "python_external_input_evaluation", line=item.lineno)
+                        elif call.startswith(("requests.", "httpx.")) and call.rsplit(".", 1)[1] in ("request", "get", "post", "put", "patch", "delete", "head", "options") or call in ("urllib.request.urlopen", "urllib.request.urlretrieve"):
+                            finding(index, "python_outbound_request_call", line=item.lineno)
+                            if influenced:
+                                finding(index, "python_external_input_request_call", line=item.lineno)
+                        elif call == "builtins.print" or call.startswith("logging.") and call.rsplit(".", 1)[1] in ("debug", "info", "warning", "warn", "error", "critical", "exception", "log"):
+                            finding(index, "python_log_call", line=item.lineno)
+                            if influenced:
+                                finding(index, "python_external_input_log_call", line=item.lineno)
+                        elif call in ("builtins.open", "pathlib.Path.read_text", "pathlib.Path.write_text"):
+                            finding(index, "python_file_access_call", line=item.lineno)
+                        elif call == "builtins.__import__" or call == "importlib.import_module":
+                            diagnostic("python_dynamic_import_unresolved", index)
+
+                settle(nodes)
+                owners = {0: None}
+                for scope, info in scopes.items():
+                    if scope:
+                        owners[scope] = scope if info["kind"] == "function" else owners[info["parent"]]
+                bodies = {}
+                for item in nodes:
+                    # CPython shares operator/context nodes between unrelated
+                    # AST branches. They have no binding transfer or call work.
+                    if isinstance(item, (ast.stmt, ast.expr, ast.comprehension)):
+                        bodies.setdefault(owners[node_scopes.get(id(item), 0)], []).append(item)
+                free_bindings = {}
+                for owner, body in bodies.items():
+                    if owner is not None:
+                        free_bindings[owner] = {key(item) for item in body if isinstance(item, ast.Name) and owners[key(item)[0]] != owner}
+                closure_work = 0
+                for owner in sorted(free_bindings, reverse=True):
+                    parent = owners[scopes[owner]["parent"]]
+                    if parent is None:
+                        continue
+                    for binding in free_bindings[owner]:
+                        closure_work += 1
+                        if closure_work > 8192:
+                            diagnostic("python_call_argument_limit", index)
+                            break
+                        if owners[binding[0]] != parent:
+                            free_bindings.setdefault(parent, set()).add(binding)
+                    if closure_work > 8192:
+                        break
+                called_scopes = {function_scopes[id(function)] for item in nodes if isinstance(item, ast.Call) and isinstance(item.func, ast.Name) for function in functions.get(key(item.func), [])}
+                inspect_calls(nodes, called_scopes)
+                baseline = (dict(aliases), set(tainted), set(db_connections), set(db_cursors), set(static_strings), set(non_static))
+                seen_contexts = set()
+
+                def visit_calls(selected, depth=0):
+                    nonlocal aliases, tainted, db_connections, db_cursors, static_strings, non_static
+                    nonlocal call_argument_work
+                    if depth >= 32:
+                        diagnostic("python_call_argument_limit", index)
+                        return
+                    for call in selected:
+                        if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Name):
+                            continue
+                        for function in functions.get(key(call.func), []):
+                            if call_argument_work > 8192:
+                                diagnostic("python_call_argument_limit", index)
+                                return
+                            facts = {}
+                            for formal, actual in bind_arguments(call, function):
+                                target = binding_key(formal.arg, formal)
+                                fact = (external(actual), name_of(actual), is_connect_expr(actual), is_cursor_expr(actual), is_static_sql_expr(actual))
+                                prior = facts.get(target)
+                                facts[target] = fact if prior is None else (prior[0] or fact[0], prior[1] or fact[1], prior[2] or fact[2], prior[3] or fact[3], prior[4] and fact[4])
+                            free = free_bindings.get(function_scopes[id(function)], set())
+                            call_argument_work += len(free)
+                            if call_argument_work > 8192:
+                                diagnostic("python_call_argument_limit", index)
+                                return
+                            captured = {binding: (binding in tainted, aliases.get(binding, ""), binding in db_connections, binding in db_cursors, binding in static_strings, binding in non_static) for binding in free}
+                            signature = (id(function), tuple(sorted(facts.items())), tuple(sorted(captured.items())))
+                            if signature in seen_contexts:
+                                continue
+                            if len(seen_contexts) >= 128:
+                                diagnostic("python_call_argument_limit", index)
+                                return
+                            seen_contexts.add(signature)
+                            inspect_context(function, facts, captured, depth)
+
+                def inspect_context(function, facts, captured, depth):
+                    nonlocal aliases, tainted, db_connections, db_cursors, static_strings, non_static
+                    saved = (aliases, tainted, db_connections, db_cursors, static_strings, non_static)
+                    owner = function_scopes[id(function)]
+                    local = lambda binding: owners[binding[0]] == owner
+                    aliases = {binding: value for binding, value in baseline[0].items() if not local(binding)}
+                    aliases.update((binding, value) for binding, value in lexical_aliases.items() if local(binding))
+                    tainted = {binding for binding in baseline[1] if not local(binding)}
+                    db_connections = {binding for binding in baseline[2] if not local(binding)}
+                    db_cursors = {binding for binding in baseline[3] if not local(binding)}
+                    static_strings = {binding for binding in baseline[4] if not local(binding)}
+                    non_static = {binding for binding in baseline[5] if not local(binding)}
+                    non_static.update(binding for binding in lexical_non_static if local(binding))
+                    for binding, (influenced, alias, connection, cursor_type, static, dynamic) in captured.items():
+                        if alias:
+                            aliases[binding] = alias
+                        else:
+                            aliases.pop(binding, None)
+                        for collection, present in [(tainted, influenced), (db_connections, connection), (db_cursors, cursor_type), (static_strings, static), (non_static, dynamic)]:
+                            if present:
+                                collection.add(binding)
+                            else:
+                                collection.discard(binding)
+                    for target, (influenced, alias, connection, cursor_type, static) in facts.items():
                         if influenced:
-                            finding(index, "python_external_input_shell_call" if shell else "python_external_input_process_argument", line=item.lineno)
-                    elif call in ("builtins.eval", "builtins.exec", "builtins.compile"):
-                        finding(index, "python_dynamic_evaluation_call", line=item.lineno)
-                        if influenced:
-                            finding(index, "python_external_input_evaluation", line=item.lineno)
-                    elif call.startswith(("requests.", "httpx.")) and call.rsplit(".", 1)[1] in ("request", "get", "post", "put", "patch", "delete", "head", "options") or call in ("urllib.request.urlopen", "urllib.request.urlretrieve"):
-                        finding(index, "python_outbound_request_call", line=item.lineno)
-                        if influenced:
-                            finding(index, "python_external_input_request_call", line=item.lineno)
-                    elif call == "builtins.print" or call.startswith("logging.") and call.rsplit(".", 1)[1] in ("debug", "info", "warning", "warn", "error", "critical", "exception", "log"):
-                        finding(index, "python_log_call", line=item.lineno)
-                        if influenced:
-                            finding(index, "python_external_input_log_call", line=item.lineno)
-                    elif call in ("builtins.open", "pathlib.Path.read_text", "pathlib.Path.write_text"):
-                        finding(index, "python_file_access_call", line=item.lineno)
-                    elif call == "builtins.__import__" or call == "importlib.import_module":
-                        diagnostic("python_dynamic_import_unresolved", index)
+                            tainted.add(target)
+                        if alias:
+                            aliases[target] = alias
+                        if connection:
+                            db_connections.add(target)
+                        if cursor_type:
+                            db_cursors.add(target)
+                        if static and not influenced and target not in intrinsic_rebindings:
+                            static_strings.add(target)
+                            non_static.discard(target)
+                        else:
+                            static_strings.discard(target)
+                            non_static.add(target)
+                    body = bodies.get(owner, [])
+                    settle(body, True)
+                    inspect_calls(body)
+                    visit_calls(body, depth + 1)
+                    aliases, tainted, db_connections, db_cursors, static_strings, non_static = saved
+
+                visit_calls(bodies.get(None, []))
+                if call_argument_work > 8192:
+                    diagnostic("python_call_argument_limit", index)
+                aliases, tainted, db_connections, db_cursors, static_strings, non_static = baseline
             except (SyntaxError, ValueError, RecursionError, MemoryError):
                 diagnostic("python_parse_unavailable", index)
             except Exception:

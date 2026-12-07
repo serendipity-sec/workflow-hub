@@ -1,4 +1,3 @@
-import { parse } from "acorn";
 import { createContext, isObject } from "../workflow/static-context.js";
 import type { Context } from "../workflow/static-context.js";
 import { locationFor } from "../contracts/static-contract.js";
@@ -20,10 +19,7 @@ import {
   type ValueFlow,
 } from "../workflow/value-flow.js";
 import { containsFromAi } from "../workflow/execution-effects.js";
-import {
-  isSelfWorkflowReference,
-  parameterTemplate,
-} from "../workflow/parameter-template.js";
+import { isSelfWorkflowReference } from "../workflow/parameter-template.js";
 import { rebindCall } from "../workflow/item-proofs.js";
 export { isSelfWorkflowReference };
 import type { NormalizedNode } from "../workflow/n8n.js";
@@ -236,103 +232,6 @@ const safeName = (name: string): boolean =>
   name.length > 0 &&
   name.length <= 256 &&
   !["__proto__", "prototype", "constructor"].includes(name);
-
-/** Bounded definition-only dependencies; undefined means any input field. */
-const inputFieldDependencies = (raw: unknown): Set<string> | undefined => {
-  const dependencies = new Set<string>();
-  let remaining = 512;
-  const values: unknown[] = [raw];
-  while (values.length) {
-    const value = values.pop();
-    if (--remaining < 0) return;
-    if (Array.isArray(value)) {
-      values.push(...value.slice(0, 513));
-      if (value.length > 512) return;
-      continue;
-    }
-    if (isObject(value)) {
-      const parts = Object.values(value);
-      if (parts.length > 512) return;
-      values.push(...parts);
-      continue;
-    }
-    if (typeof value !== "string" || !value.startsWith("=")) continue;
-    if (value.length > 8192) return;
-    const template = parameterTemplate(value);
-    if (template.malformed || template.holes.length > 32) return;
-    for (const hole of template.holes) {
-      let program: unknown;
-      try {
-        program = parse(hole.expression.slice(2, -2), {
-          ecmaVersion: "latest",
-        });
-      } catch {
-        return;
-      }
-      if (
-        !isObject(program) ||
-        !Array.isArray(program.body) ||
-        program.body.length !== 1 ||
-        !isObject(program.body[0]) ||
-        program.body[0].type !== "ExpressionStatement"
-      )
-        return;
-      const pending: unknown[] = [program.body[0].expression];
-      while (pending.length) {
-        const part = pending.pop();
-        if (!isObject(part)) continue;
-        if (--remaining < 0) return;
-        if (part.type === "MemberExpression") {
-          let base = part;
-          const names: (string | undefined)[] = [];
-          while (
-            base.type === "MemberExpression" &&
-            isObject(base.property) &&
-            isObject(base.object)
-          ) {
-            if (--remaining < 0) return;
-            names.unshift(
-              base.computed === true
-                ? typeof base.property.value === "string" ||
-                  typeof base.property.value === "number"
-                  ? String(base.property.value)
-                  : undefined
-                : typeof base.property.name === "string"
-                  ? base.property.name
-                  : undefined,
-            );
-            if (base.computed === true) pending.push(base.property);
-            base = base.object;
-          }
-          if (base.type === "Identifier" && base.name === "$json") {
-            if (names[0] === undefined) return;
-            dependencies.add(fieldPointer(names[0]));
-            continue;
-          }
-        }
-        if (
-          part.type === "Identifier" &&
-          ["$json", "$input", "$node", "$"].includes(String(part.name))
-        )
-          return;
-        for (const [name, child] of Object.entries(part)) {
-          if (
-            (part.type === "MemberExpression" &&
-              name === "property" &&
-              part.computed !== true) ||
-            (part.type === "Property" &&
-              name === "key" &&
-              part.computed !== true)
-          )
-            continue;
-          if (Array.isArray(child)) pending.push(...child);
-          else if (isObject(child)) pending.push(child);
-        }
-      }
-    }
-  }
-  return dependencies;
-};
 
 // Compare bounded provenance/shape facts, excluding revision-dependent IDs
 // and transform histories that grow on each symbolic reentry.
@@ -1360,60 +1259,84 @@ export function buildSubworkflowFlows(
                   const caller = input.context.nodeByKey.get(
                     link.caller.nodeKey ?? "",
                   );
-                  if (!caller || !isObject(caller.parameters.workflowInputs))
-                    continue;
-                  const mapper = caller.parameters.workflowInputs;
-                  if (
-                    isWorkflowTool(caller) &&
-                    (!Array.isArray(mapper.schema) || !mapper.schema.length)
-                  )
-                    continue;
-                  if (!isObject(mapper.value)) continue;
-                  const removed = new Set(
-                    Array.isArray(mapper.schema)
-                      ? mapper.schema
-                          .filter(isObject)
-                          .filter(
-                            (entry) =>
-                              entry.removed === true &&
-                              typeof entry.displayName === "string",
-                          )
-                          .map((entry) =>
-                            fieldPointer(String(entry.displayName)),
-                          )
-                      : [],
-                  );
-                  const entries = Object.entries(mapper.value).filter(
-                    ([name]) =>
-                      names.has(fieldPointer(name)) &&
-                      !removed.has(fieldPointer(name)),
-                  );
-                  // Resolve through the caller's real predecessor graph using
-                  // symbolic Trigger fields, rather than assuming $json names
-                  // still denote the same Trigger fields after Set/Code nodes.
+                  if (!caller) continue;
+                  const resolving = new Set<string>();
+                  const symbolicCall = (
+                    node: NormalizedNode,
+                    target: AssessmentInput,
+                    targetLink: SubworkflowLink,
+                    normalize = true,
+                  ): AbstractValue => {
+                    const shadow = structuredClone(targetLink);
+                    const bound = mapCallArguments(
+                      input,
+                      node,
+                      dependencyFlow,
+                      shadow,
+                    );
+                    if (!normalize) return bound.input;
+                    return normalizeTriggerInput(
+                      target,
+                      bound.input,
+                      node,
+                      dependencyFlow,
+                      bound.original,
+                      shadow,
+                      bound.removedFields,
+                      bound.preTriggerPartialCodes,
+                      bound.exactExplicitFields,
+                    );
+                  };
                   const dependencyFlow = buildValueFlow(input.context, {
                     inputBindings: symbolicBindings,
-                  });
-                  for (const [name, raw] of entries.slice(0, 128)) {
-                    const field = fieldPointer(name);
-                    const direct = inputFieldDependencies(raw);
-                    const resolved = dependencyFlow.resolve(caller.key, raw, {
-                      fieldName: name,
-                    });
-                    const limited = resolved.diagnosticCodes.some(
-                      (code) =>
-                        /budget|limit|unsupported|unresolved/.test(code) &&
-                        code !== "subworkflow_self_reentry_unverified",
-                    );
-                    const inferred = resolved.origins
-                      .filter(
-                        (origin) => origin.contextId === dependencyContext,
+                    callContext: input.analysisKey,
+                    resolveSubworkflowOutput: (nodeKey) => {
+                      const node = input.context.nodeByKey.get(nodeKey);
+                      if (
+                        !node ||
+                        node.type !== "n8n-nodes-base.executeWorkflow" ||
+                        ![1, 1.1, 1.2, 1.3, 1.4].includes(node.typeVersion) ||
+                        !isObject(node.parameters.options) ||
+                        node.parameters.options.waitForSubWorkflow !== false ||
+                        resolving.has(nodeKey)
                       )
-                      .map((origin) => origin.fieldPath);
-                    for (const dependency of direct === undefined || limited
-                      ? names
-                      : inferred)
-                      dependencies.get(field)!.add(dependency);
+                        return;
+                      const targetLink = links.find(
+                        (candidate) =>
+                          candidate.parentAnalysisKey === input.analysisKey &&
+                          candidate.caller.nodeKey === nodeKey,
+                      );
+                      const target =
+                        targetLink &&
+                        inputs.find(
+                          (candidate) =>
+                            candidate.analysisKey ===
+                            targetLink.childAnalysisKey,
+                        );
+                      if (!target || !targetLink) return;
+                      resolving.add(nodeKey);
+                      try {
+                        return symbolicCall(node, target, targetLink, false);
+                      } finally {
+                        resolving.delete(nodeKey);
+                      }
+                    },
+                  });
+                  // Reuse actual mapper/Trigger normalization, including calls
+                  // that inherit their caller's input without an explicit map.
+                  const normalized = symbolicCall(caller, input, link);
+                  for (const name of names) {
+                    const resolved = dependencyFlow.selectValue(
+                      caller.key,
+                      normalized,
+                      [name.slice(1).replace(/~1/g, "/").replace(/~0/g, "~")],
+                    );
+                    for (const origin of resolved.origins)
+                      if (
+                        origin.contextId === dependencyContext &&
+                        names.has(origin.fieldPath)
+                      )
+                        dependencies.get(name)!.add(origin.fieldPath);
                   }
                   if (
                     dependencyFlow.diagnostics.some(

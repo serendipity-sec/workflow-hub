@@ -379,10 +379,17 @@ test("PR91 projection review Python direct helpers receive actual argument prove
 
 test("PR91 projection review Python helper argument limits retain public evidence", async () => {
   const parameters = Array.from({ length: 30 }, (_, i) => "p" + i).join(",");
-  const argumentsList = Array.from({ length: 30 }, () => "_json").join(",");
-  const pythonCode =
-    `import os\ndef run(${parameters}):\n os.system(p0['cmd'])\n` +
-    `run(${argumentsList})\n`.repeat(90);
+  const helperBody = Array.from(
+    { length: 20 },
+    (_, i) => ` data${i}=${i ? "data" + (i - 1) : "p0"}`,
+  ).join("\n");
+  const calls = Array.from({ length: 90 }, (_, call) => {
+    const argumentsList = Array.from({ length: 30 }, (_, i) =>
+      i === 0 || call & (1 << (i % 7)) ? "_json" : "None",
+    ).join(",");
+    return `run(${argumentsList})`;
+  }).join("\n");
+  const pythonCode = `import os\ndef run(${parameters}):\n${helperBody}\n os.system(data19['cmd'])\n${calls}\n`;
   const ctx = createContext(
     Buffer.from(
       JSON.stringify(
