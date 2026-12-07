@@ -1,0 +1,1629 @@
+{
+  "purpose": "Synthetic cases retained from the retired PR91 execution-semantics tests. Positive source evidence remains required; advanced execution-order negative guarantees are outside the approved profile.",
+  "cases": [
+    {
+      "origin": ["pr91-context-review.test.mjs:0:0"],
+      "profile": "code",
+      "source": "def visit(callback, value):\n callback(value)\nvisit(print, _json)\nvisit(open, 'report.txt')",
+      "expected": [
+        "python_external_input_log_call",
+        "python_file_access_call",
+        "python_log_call"
+      ]
+    },
+    {
+      "origin": ["pr91-context-review.test.mjs:0:1"],
+      "profile": "code",
+      "source": "import os\ndef visit(callback, value):\n callback(value)\nvisit(print, 'public')\nvisit(os.system, _json['cmd'])",
+      "expected": [
+        "python_external_input_shell_call",
+        "python_log_call",
+        "python_process_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-context-review.test.mjs:0:2"],
+      "profile": "code",
+      "source": "import os\ndef visit(callback, value):\n other=callback\n data=value\n other(data)\nvisit(print, 'public')\nvisit(os.system, _json['cmd'])",
+      "expected": [
+        "python_external_input_shell_call",
+        "python_log_call",
+        "python_process_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-context-review.test.mjs:0:3"],
+      "profile": "code",
+      "source": "import sqlite3\ndef visit(con, value):\n con.execute(value)\nvisit(sqlite3.connect(':memory:'), 'SELECT 1')\nvisit(object(), _json['query'])",
+      "expected": ["python_sql_execution_call"]
+    },
+    {
+      "origin": ["pr91-context-review.test.mjs:0:4"],
+      "profile": "code",
+      "source": "def outer(callback, value):\n def inner():\n  callback(value)\n inner()\nouter(print, _json)\nouter(open, 'report.txt')",
+      "expected": [
+        "python_external_input_log_call",
+        "python_file_access_call",
+        "python_log_call"
+      ]
+    },
+    {
+      "origin": ["pr91-context-review.test.mjs:0:5"],
+      "profile": "code",
+      "source": "import os\ndef inner(callback, value):\n callback(value)\ndef outer(callback, value):\n inner(callback, value)\nouter(print, _json)\nouter(os.system, 'public')",
+      "expected": [
+        "python_external_input_log_call",
+        "python_log_call",
+        "python_process_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-context-review.test.mjs:1:0"],
+      "profile": "code",
+      "source": "import os\ndef run(p0,p1,p2,p3,p4,p5,p6,p7,p8,p9,p10,p11,p12,p13,p14,p15,p16,p17,p18,p19,p20,p21,p22,p23,p24,p25,p26,p27,p28,p29):\n os.system(p0['cmd'])\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\nrun(_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json,_json)\n",
+      "expected": [
+        "python_external_input_shell_call",
+        "python_process_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-context-review.test.mjs:2:0"],
+      "profile": "code",
+      "source": "def outer(_json):\n def middle():\n  def inner():\n   print(_json)\n  inner()\n middle()\nouter(_json)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-context-review.test.mjs:3:0"],
+      "profile": "code",
+      "source": "import sqlite3\ndef run(db, query):\n db.execute(query)\nrun(sqlite3.connect(':memory:'), 'SELECT 1')",
+      "expected": ["python_sql_execution_call"]
+    },
+    {
+      "origin": ["pr91-context-review.test.mjs:3:1"],
+      "profile": "code",
+      "source": "import sqlite3\ndef run(query='SELECT 1'):\n db=sqlite3.connect(':memory:')\n db.execute(query)\nrun()",
+      "expected": ["python_sql_execution_call"]
+    },
+    {
+      "origin": ["pr91-context-review.test.mjs:3:2"],
+      "profile": "code",
+      "source": "import sqlite3\ndef run(db, query):\n query += suffix\n db.execute(query)\nrun(sqlite3.connect(':memory:'), 'SELECT ')",
+      "expected": ["python_dynamic_sql_call", "python_sql_execution_call"]
+    },
+    {
+      "origin": ["pr91-context-review.test.mjs:3:3"],
+      "profile": "code",
+      "source": "import sqlite3\ndef run(db, query):\n query += _json['query']\n db.execute(query)\nrun(sqlite3.connect(':memory:'), 'SELECT ')",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-projection-review.test.mjs:4:0"],
+      "profile": "model_tool",
+      "source": "import sqlite3\ncur=sqlite3.connect(':memory:').cursor()\ncur.execute(*('SELECT ?',(query,)))",
+      "expected": ["python_sql_execution_call"]
+    },
+    {
+      "origin": ["pr91-projection-review.test.mjs:4:1"],
+      "profile": "model_tool",
+      "source": "import sqlite3\ncur=sqlite3.connect(':memory:').cursor()\ncur.execute(*['SELECT ?', (query,)])",
+      "expected": ["python_sql_execution_call"]
+    },
+    {
+      "origin": ["pr91-projection-review.test.mjs:4:2"],
+      "profile": "model_tool",
+      "source": "import sqlite3\ncur=sqlite3.connect(':memory:').cursor()\ncur.execute(*(), *('SELECT ?', (query,)))",
+      "expected": ["python_sql_execution_call"]
+    },
+    {
+      "origin": ["pr91-projection-review.test.mjs:4:3"],
+      "profile": "model_tool",
+      "source": "import sqlite3\ncur=sqlite3.connect(':memory:').cursor()\ncur.execute(*(query, ('fixed',)))",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-projection-review.test.mjs:4:4"],
+      "profile": "model_tool",
+      "source": "import sqlite3\ncur=sqlite3.connect(':memory:').cursor()\ncur.execute(*args)",
+      "expected": ["python_dynamic_sql_call", "python_sql_execution_call"]
+    },
+    {
+      "origin": ["pr91-projection-review.test.mjs:4:5"],
+      "profile": "model_tool",
+      "source": "import sqlite3\ncur=sqlite3.connect(':memory:').cursor()\ncur.execute('SELECT ?', *params)",
+      "expected": ["python_sql_execution_call"]
+    },
+    {
+      "origin": [
+        "pr91-projection-review.test.mjs:5:0",
+        "pr91-projection-review.test.mjs:5:1",
+        "pr91-projection-review.test.mjs:5:2",
+        "pr91-projection-review.test.mjs:5:3",
+        "pr91-projection-review.test.mjs:5:4",
+        "pr91-projection-review.test.mjs:5:5",
+        "pr91-projection-review.test.mjs:5:6",
+        "pr91-projection-review.test.mjs:5:7",
+        "pr91-projection-review.test.mjs:5:8",
+        "pr91-projection-review.test.mjs:5:9",
+        "pr91-projection-review.test.mjs:5:10",
+        "pr91-projection-review.test.mjs:5:11",
+        "pr91-projection-review.test.mjs:5:12",
+        "pr91-projection-review.test.mjs:5:13",
+        "pr91-projection-review.test.mjs:5:14",
+        "pr91-projection-review.test.mjs:5:15",
+        "pr91-projection-review.test.mjs:5:16",
+        "pr91-projection-review.test.mjs:5:17",
+        "pr91-projection-review.test.mjs:5:18",
+        "pr91-projection-review.test.mjs:5:19",
+        "pr91-projection-review.test.mjs:5:20",
+        "pr91-projection-review.test.mjs:5:21",
+        "pr91-projection-review.test.mjs:5:22",
+        "pr91-projection-review.test.mjs:5:23",
+        "pr91-projection-review.test.mjs:5:24",
+        "pr91-projection-review.test.mjs:5:25",
+        "pr91-projection-review.test.mjs:5:26",
+        "pr91-projection-review.test.mjs:5:27",
+        "pr91-projection-review.test.mjs:5:28",
+        "pr91-projection-review.test.mjs:5:29",
+        "pr91-projection-review.test.mjs:5:30",
+        "pr91-projection-review.test.mjs:5:31",
+        "pr91-projection-review.test.mjs:5:32",
+        "pr91-projection-review.test.mjs:5:33",
+        "pr91-projection-review.test.mjs:5:34",
+        "pr91-projection-review.test.mjs:5:35",
+        "pr91-projection-review.test.mjs:5:36",
+        "pr91-projection-review.test.mjs:5:37",
+        "pr91-projection-review.test.mjs:5:38",
+        "pr91-projection-review.test.mjs:5:39",
+        "pr91-projection-review.test.mjs:5:40",
+        "pr91-projection-review.test.mjs:5:41",
+        "pr91-projection-review.test.mjs:5:42",
+        "pr91-projection-review.test.mjs:5:43",
+        "pr91-projection-review.test.mjs:5:44",
+        "pr91-projection-review.test.mjs:5:45",
+        "pr91-projection-review.test.mjs:5:46",
+        "pr91-projection-review.test.mjs:5:47",
+        "pr91-projection-review.test.mjs:5:48",
+        "pr91-projection-review.test.mjs:5:49",
+        "pr91-projection-review.test.mjs:5:50",
+        "pr91-projection-review.test.mjs:5:51",
+        "pr91-projection-review.test.mjs:5:52",
+        "pr91-projection-review.test.mjs:5:53",
+        "pr91-projection-review.test.mjs:5:54",
+        "pr91-projection-review.test.mjs:5:55",
+        "pr91-projection-review.test.mjs:5:56",
+        "pr91-projection-review.test.mjs:5:57",
+        "pr91-projection-review.test.mjs:5:58",
+        "pr91-projection-review.test.mjs:5:59",
+        "pr91-projection-review.test.mjs:5:60",
+        "pr91-projection-review.test.mjs:5:61",
+        "pr91-projection-review.test.mjs:5:62",
+        "pr91-projection-review.test.mjs:5:63",
+        "pr91-projection-review.test.mjs:5:64",
+        "pr91-projection-review.test.mjs:5:65",
+        "pr91-projection-review.test.mjs:5:66",
+        "pr91-projection-review.test.mjs:5:67",
+        "pr91-projection-review.test.mjs:5:68",
+        "pr91-projection-review.test.mjs:5:69",
+        "pr91-projection-review.test.mjs:5:70",
+        "pr91-projection-review.test.mjs:5:71",
+        "pr91-projection-review.test.mjs:5:72",
+        "pr91-projection-review.test.mjs:5:73",
+        "pr91-projection-review.test.mjs:5:74",
+        "pr91-projection-review.test.mjs:5:75",
+        "pr91-projection-review.test.mjs:5:76",
+        "pr91-projection-review.test.mjs:5:77",
+        "pr91-projection-review.test.mjs:5:78",
+        "pr91-projection-review.test.mjs:5:79",
+        "pr91-projection-review.test.mjs:5:80",
+        "pr91-projection-review.test.mjs:5:81",
+        "pr91-projection-review.test.mjs:5:82",
+        "pr91-projection-review.test.mjs:5:83",
+        "pr91-projection-review.test.mjs:5:84",
+        "pr91-projection-review.test.mjs:5:85"
+      ],
+      "profile": "model_tool",
+      "source": "import sqlite3\ncur=sqlite3.connect(':memory:').cursor()\ncur.execute('SELECT 1')\nopen('report.txt')\nprint('public')",
+      "expected": [
+        "python_file_access_call",
+        "python_log_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-projection-review.test.mjs:5:86"],
+      "profile": "model_tool",
+      "source": "import sqlite3\ncur=sqlite3.connect(':memory:').cursor()\ncur.execute(query)",
+      "expected": ["python_external_input_sql_call"]
+    },
+    {
+      "origin": ["pr91-projection-review.test.mjs:6:0"],
+      "profile": "code",
+      "source": "import os\ndef run(_json):\n os.system(_json['cmd'])\nrun(_json)",
+      "expected": [
+        "python_external_input_shell_call",
+        "python_process_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-projection-review.test.mjs:6:1"],
+      "profile": "code",
+      "source": "import os\ndef run(_json):\n os.system(_json['cmd'])\nrun({'cmd':'public'})",
+      "expected": ["python_process_execution_call"]
+    },
+    {
+      "origin": ["pr91-projection-review.test.mjs:6:2"],
+      "profile": "code",
+      "source": "import os\ndef run(data):\n os.system(data['cmd'])\nrun(data=_json)",
+      "expected": [
+        "python_external_input_shell_call",
+        "python_process_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-projection-review.test.mjs:6:3"],
+      "profile": "code",
+      "source": "import sqlite3\ndef run(cur, data):\n cur.execute(data['query'])\ncur=sqlite3.connect(':memory:').cursor()\nrun(cur, _json)",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-projection-review.test.mjs:6:4"],
+      "profile": "code",
+      "source": "import os\ndef run(_json):\n os.system(_json['cmd'])\ndef other(_json):\n return _json\nother(_json)\nrun({'cmd':'public'})",
+      "expected": ["python_process_execution_call"]
+    },
+    {
+      "origin": ["pr91-projection-review.test.mjs:6:5"],
+      "profile": "code",
+      "source": "import os\ndef run(data=_json):\n os.system(data['cmd'])\nrun()",
+      "expected": [
+        "python_external_input_shell_call",
+        "python_process_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-projection-review.test.mjs:6:6"],
+      "profile": "code",
+      "source": "import os\ndef run(first, second):\n os.system(second['cmd'])\nrun(*args, _json)",
+      "expected": [
+        "python_external_input_shell_call",
+        "python_process_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:7:0"],
+      "profile": "code",
+      "source": "saved=_json\nn=0\ndef clear():\n global saved\n saved='public'\n return 1\n0<n<clear()\nprint(saved)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:7:1"],
+      "profile": "code",
+      "source": "saved=_json\nn=0\ndef clear():\n global saved\n saved='public'\n return 1\nclear()\nprint(saved)",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:7:2"],
+      "profile": "code",
+      "source": "saved=_json\nn=0\ndef clear():\n global saved\n saved='public'\n return 1\n0<clear()<n\nprint(saved)",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:8:0"],
+      "profile": "code",
+      "source": "def show(label,/,**extra):\n print(extra)\nshow('public',label=_json)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:8:1"],
+      "profile": "code",
+      "source": "def show(label,/,**extra):\n print(label)\nshow('public',label=_json)",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:8:2"],
+      "profile": "code",
+      "source": "def show(label,/,**extra):\n print(extra)\nshow(_json,label='public')",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:9:0"],
+      "profile": "code",
+      "source": "class A:\n print(_json)\n print=None",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:9:1"],
+      "profile": "code",
+      "source": "def quiet(value):\n pass\nclass A:\n print=quiet\n print(_json)",
+      "expected": []
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:9:2"],
+      "profile": "code",
+      "source": "def quiet(value):\n pass\ndef run():\n print=quiet\n print(_json)\nrun()",
+      "expected": []
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:9:3"],
+      "profile": "code",
+      "source": "from builtins import print as log\nclass A:\n log(_json)\n log=None",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:10:0"],
+      "profile": "code",
+      "source": "def log(value=_json):\n print(value)\nlog(**{})",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:10:1"],
+      "profile": "code",
+      "source": "def log(value=_json):\n print(value)\nlog(**{'value':'public'})",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:10:2"],
+      "profile": "code",
+      "source": "def log(value=_json):\n print(value)\noptions={}\nlog(**options)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:10:3"],
+      "profile": "code",
+      "source": "def log(value=_json):\n print(value)\noptions={}\nlog(value='public',**options)",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:10:4"],
+      "profile": "code",
+      "source": "def log(value=_json):\n print(value)\nlog(**{'value':_json})",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:11:0"],
+      "profile": "code",
+      "source": "read=write=None\ndef make():\n global read,write\n log=None\n def get():\n  log(_json)\n def change():\n  nonlocal log\n  from builtins import print as log\n read=get\n write=change\nmake()\nwrite()\nread()",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:11:1"],
+      "profile": "code",
+      "source": "read=write=None\ndef make():\n global read,write\n log=None\n def get():\n  log(_json)\n def change():\n  nonlocal log\n  from builtins import print as log\n read=get\n write=change\nmake()\nread()",
+      "expected": []
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:11:2"],
+      "profile": "code",
+      "source": "read=write=None\ndef make():\n global read,write\n log=None\n def get():\n  log(_json)\n def change():\n  nonlocal log\n  from builtins import print as log\n read=get\n write=change\nmake()\noldwrite=write\noldread=read\nmake()\noldwrite()\nread()",
+      "expected": []
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:11:3"],
+      "profile": "code",
+      "source": "read=write=None\ndef make():\n global read,write\n log=None\n def get():\n  log(_json)\n def change():\n  nonlocal log\n  from builtins import print as log\n read=get\n write=change\nmake()\noldwrite=write\noldread=read\nmake()\noldwrite()\noldread()",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:12:0"],
+      "profile": "code",
+      "source": "from contextlib import nullcontext\nread=None\ndef make(value, entered):\n global read\n def get():\n  print(value)\n with nullcontext(entered) as value:\n  get()\n read=get\nmake('public',_json)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:12:1"],
+      "profile": "code",
+      "source": "from contextlib import nullcontext\nread=None\ndef make(value, entered):\n global read\n def get():\n  print(value)\n with nullcontext(entered) as value:\n  get()\n read=get\nmake('public','public')",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:12:2"],
+      "profile": "code",
+      "source": "from contextlib import nullcontext\nread=None\ndef make(value, entered):\n global read\n def get():\n  print(value)\n with nullcontext(entered) as value:\n  get()\n read=get\nmake('public','public')\nold=read\nmake('public',_json)\nold()",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:13:0"],
+      "profile": "code",
+      "source": "from contextlib import nullcontext\nread=None\ndef make(value,entered,callback):\n global read\n def get():\n  print(value)\n with nullcontext(entered) as value:\n  callback()\n read=get\ndef quiet():\n pass\nmake('public','public',quiet)\nold=read\nmake('public',_json,old)\n",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:13:1"],
+      "profile": "code",
+      "source": "from contextlib import nullcontext\nread=None\ndef make(value,entered,callback):\n global read\n def get():\n  print(value)\n with nullcontext(entered) as value:\n  callback()\n read=get\ndef quiet():\n pass\nmake('public','public',quiet)\nold=read\nmake('public',_json,old)\nread()",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:14:0"],
+      "profile": "code",
+      "source": "from collections import deque\ndeque(print(_json) for _ in [0])",
+      "expected": []
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:14:1"],
+      "profile": "code",
+      "source": "unknown(print(_json) for _ in [0])",
+      "expected": []
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:14:2"],
+      "profile": "code",
+      "source": "g=(print(_json) for _ in [0])",
+      "expected": []
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:14:3"],
+      "profile": "code",
+      "source": "import sqlite3\nq='SELECT 1'\ndef setq():\n global q\n q=_json['sql']\ng=(setq() for _ in [0])\nunknown(g)\ndb=sqlite3.connect(':memory:')\ndb.execute(q)",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:15:0"],
+      "profile": "code",
+      "source": "saved='public'\ndef decorate(fn):\n global saved\n saved=_json\n return fn\n@decorate\ndef run():\n pass\nprint(saved)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:15:1"],
+      "profile": "code",
+      "source": "saved='public'\ndef decorate(fn):\n global saved\n saved=_json\n return fn\ndef run():\n pass\nprint(saved)",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:15:2"],
+      "profile": "code",
+      "source": "import sqlite3\nq='SELECT 1'\n@unknown\ndef run():\n pass\ndb=sqlite3.connect(':memory:')\ndb.execute(q)",
+      "expected": ["python_dynamic_sql_call", "python_sql_execution_call"]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:15:3"],
+      "profile": "code",
+      "source": "saved='public'\ndef quiet():\n pass\ndef replace(fn):\n return quiet\n@replace\ndef run():\n global saved\n saved=_json\nrun()\nprint(saved)",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:16:0"],
+      "profile": "code",
+      "source": "def quiet(value):\n pass\nclass A:\n if _json['flag']:\n  print=quiet\n print(_json)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:16:1"],
+      "profile": "code",
+      "source": "def quiet(value):\n pass\nclass A:\n for print in [quiet]:\n  print(_json)",
+      "expected": []
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:17:0"],
+      "profile": "code",
+      "source": "class A:\n _json='public'\n del _json\n print(_json)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:17:1"],
+      "profile": "code",
+      "source": "class A:\n _json='public'\n if _json:\n  del _json\n print(_json)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:17:2"],
+      "profile": "code",
+      "source": "class A:\n _json='public'\n print(_json)",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:18:0"],
+      "profile": "code",
+      "source": "saved=_json\n0<0<(saved:=1)\nprint(saved)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:18:1"],
+      "profile": "code",
+      "source": "saved=_json\n(saved:=1)\nprint(saved)",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:18:2"],
+      "profile": "code",
+      "source": "saved=_json\n0<(saved:=1)<2\nprint(saved)",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:19:0"],
+      "profile": "code",
+      "source": "read=write=None\ndef make():\n global read,write\n x='public'\n def get():\n  print(x)\n def change():\n  nonlocal x\n  match _json:\n   case x:\n    pass\n read=get\n write=change\nmake()\nwrite()\nread()",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:19:1"],
+      "profile": "code",
+      "source": "read=write=None\ndef make():\n global read,write\n x='public'\n def get():\n  print(x)\n def change():\n  nonlocal x\n  match _json:\n   case x:\n    pass\n read=get\n write=change\nmake()\nold=write\nmake()\nold()\nread()",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:20:0"],
+      "profile": "code",
+      "source": "def make(x):\n def get():\n  print(x)\n def change():\n  nonlocal x\n  before=x\n  match _json:\n   case x:\n    get()\n change()\nmake('public')",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:21:0"],
+      "profile": "code",
+      "source": "saved='public'\ndef dangerous():\n global saved\n saved=_json\ndef replace(fn):\n fn=dangerous\n return fn\n@replace\ndef run():\n pass\nrun()\nprint(saved)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:21:1"],
+      "profile": "code",
+      "source": "saved='public'\ndef dangerous():\n global saved\n saved=_json\ndef replace(fn):\n fn=dangerous\n return fn\n@replace\ndef run():\n pass\nprint(saved)",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:22:0"],
+      "profile": "code",
+      "source": "import sqlite3\nq='SELECT 1'\ndef identity(fn):\n return fn\ndef dirty(fn):\n global q\n q=_json['sql']\n return fn\n@(identity if _json['flag'] else (lambda f: dirty(f)))\ndef run():\n pass\ndb=sqlite3.connect(':memory:')\ndb.execute(q)",
+      "expected": ["python_dynamic_sql_call", "python_sql_execution_call"]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:23:0"],
+      "profile": "code",
+      "source": "import sqlite3\nfrom collections import deque\nq='SELECT 1'\ndef mutate():\n global q\n q=_json['sql']\ndef leave(g):\n pass\ng=(mutate() for _ in [0])\n(leave if _json['flag'] else deque)(g)\ndb=sqlite3.connect(':memory:')\ndb.execute(q)",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-binding-review.test.mjs:23:1"],
+      "profile": "code",
+      "source": "import sqlite3\nfrom collections import deque\nq='SELECT 1'\ndef mutate():\n global q\n q=_json['sql']\ndef leave(g):\n pass\ng=(mutate() for _ in [0])\nleave(g)\ndb=sqlite3.connect(':memory:')\ndb.execute(q)",
+      "expected": ["python_sql_execution_call"]
+    },
+    {
+      "origin": ["pr91-python-cell-merge-review.test.mjs:24:0"],
+      "profile": "code",
+      "source": "read=None\nclear=None\ndef make(value):\n global read,clear\n def get():\n  print(value)\n def reset():\n  nonlocal value\n  value='public'\n read=get\n clear=reset\nmake(_json)\nif _json['flag']:\n clear()\nread()",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-cell-merge-review.test.mjs:24:1"],
+      "profile": "code",
+      "source": "read=None\nclear=None\ndef make(value):\n global read,clear\n def get():\n  print(value)\n def reset():\n  nonlocal value\n  value='public'\n read=get\n clear=reset\nmake(_json)\nclear()\nread()",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-cell-merge-review.test.mjs:24:2"],
+      "profile": "code",
+      "source": "read=None\nclear=None\ndef make(value):\n global read,clear\n def get():\n  print(value)\n def reset():\n  nonlocal value\n  value='public'\n read=get\n clear=reset\nmake(_json)\noldread=read\nmake('public')\nif _json['flag']:\n clear()\noldread()",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-cell-merge-review.test.mjs:25:0"],
+      "profile": "code",
+      "source": "g=None\nread=None\ndef make():\n global g,read\n value='public'\n g=((value:=_json) for _ in [1])\n def get():\n  print(value)\n read=get\nmake()\nnext(g)\nread()",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-cell-merge-review.test.mjs:25:1"],
+      "profile": "code",
+      "source": "g=None\nread=None\ndef make():\n global g,read\n value='public'\n g=((value:=_json) for _ in [1])\n def get():\n  print(value)\n read=get\nmake()\nread()",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-cell-merge-review.test.mjs:26:0"],
+      "profile": "code",
+      "source": "import sqlite3,asyncio\nread=None\nchange=None\ndb=sqlite3.connect(':memory:')\ndef make(query):\n global read,change\n async def setq():\n  nonlocal query\n  print('ready')\n  query=_json['sql']\n def getq():\n  db.execute(query)\n read=getq\n change=setq\nmake('SELECT 1')\nasyncio.run(change())\nread()",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_log_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-cell-merge-review.test.mjs:26:1"],
+      "profile": "code",
+      "source": "import sqlite3,asyncio\nread=None\nchange=None\ndb=sqlite3.connect(':memory:')\ndef make(query):\n global read,change\n async def setq():\n  nonlocal query\n  print('ready')\n  query=_json['sql']\n def getq():\n  db.execute(query)\n read=getq\n change=setq\nmake('SELECT 1')\nold=change\nmake('SELECT 2')\nasyncio.run(old())\nread()",
+      "expected": ["python_log_call", "python_sql_execution_call"]
+    },
+    {
+      "origin": ["pr91-python-cell-merge-review.test.mjs:27:0"],
+      "profile": "code",
+      "source": "saved='public'\ndef save(v):\n global saved\n saved=v\n return 1\ng1=(save(_json) for _ in [0])\nlist(0 for _ in [0] if g1)\nprint(saved)",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-cell-merge-review.test.mjs:27:1"],
+      "profile": "code",
+      "source": "saved='public'\ndef save(v):\n global saved\n saved=v\n return 1\ng1=(save(_json) for _ in [0])\nlist(0 for _ in g1)\nprint(saved)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-cell-merge-review.test.mjs:28:0"],
+      "profile": "code",
+      "source": "saved='public'\ndef save(v):\n global saved\n saved=v\n return 1\ng=(save(_json) for _ in [0])\nmax(g)\nprint(saved)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-cell-merge-review.test.mjs:28:1"],
+      "profile": "code",
+      "source": "saved='public'\ndef save(v):\n global saved\n saved=v\n return 1\ng=(save(_json) for _ in [0])\nmin(g)\nprint(saved)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-cell-merge-review.test.mjs:28:2"],
+      "profile": "code",
+      "source": "saved='public'\ndef save(v):\n global saved\n saved=v\n return 1\ng=(save(_json) for _ in [0])\nmax(g,g)\nprint(saved)",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-cell-merge-review.test.mjs:28:3"],
+      "profile": "code",
+      "source": "saved='public'\ndef save(v):\n global saved\n saved=v\n return 1\ng=(save(_json) for _ in [0])\nmax(*(g,))\nprint(saved)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-cell-merge-review.test.mjs:28:4"],
+      "profile": "code",
+      "source": "saved='public'\ndef save(v):\n global saved\n saved=v\n return 1\ng=(save(_json) for _ in [0])\nmax([],default=g)\nprint(saved)",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-cell-merge-review.test.mjs:29:0"],
+      "profile": "code",
+      "source": "g=None\ndef factory():\n global g\n value='public'\n def update():\n  nonlocal value\n  value=_json\n inner=((print(value),update())[0] for _ in [0,1])\n g=(x for x in inner)\ndef drain():\n next(g)\nfactory()\ndrain()\ndrain()",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-cell-merge-review.test.mjs:30:0"],
+      "profile": "code",
+      "source": "saved='public'\ndef save(v):\n global saved\n saved=v\n return 1\ng=(save(_json) for _ in [0])\nnext(*(g,))\nprint(saved)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-cell-merge-review.test.mjs:30:1"],
+      "profile": "code",
+      "source": "saved='public'\ndef save(v):\n global saved\n saved=v\n return 1\ng=(save(_json) for _ in [0])\nnext(iter([]),g)\nprint(saved)",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-cell-merge-review.test.mjs:30:2"],
+      "profile": "code",
+      "source": "saved='public'\ndef save(v):\n global saved\n saved=v\n return 1\ng=(save(_json) for _ in [0])\nnext(iter(g))\nprint(saved)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-cell-merge-review.test.mjs:30:3"],
+      "profile": "code",
+      "source": "saved='public'\ndef save(v):\n global saved\n saved=v\n return 1\ng=(save(_json) for _ in [0])\nsum([],g)\nprint(saved)",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-cell-merge-review.test.mjs:30:4"],
+      "profile": "code",
+      "source": "saved='public'\ndef save(v):\n global saved\n saved=v\n return 1\ng=(save(_json) for _ in [0])\nlist(*(g,))\nprint(saved)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-cell-merge-review.test.mjs:31:0"],
+      "profile": "code",
+      "source": "r=g=None\ndef noop():\n yield 1\ndef make(q,prior):\n global r,g\n def gen():\n  nonlocal q\n  q=_json\n  yield 1\n def get():\n  print(q)\n for _ in prior():\n  pass\n r=get\n g=gen\nmake('public',noop)\nold=g\nmake('public',old)\nr()",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-cell-merge-review.test.mjs:31:1"],
+      "profile": "code",
+      "source": "r=g=None\ndef noop():\n yield 1\ndef make(q,prior):\n global r,g\n def gen():\n  nonlocal q\n  q=_json\n  yield 1\n def get():\n  print(q)\n for _ in prior():\n  pass\n r=get\n g=gen\nmake('public',noop)\nold=g\noldr=r\nmake('public',old)\noldr()",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-cell-merge-review.test.mjs:32:0"],
+      "profile": "code",
+      "source": "saved='public'\ndef save(v):\n global saved\n saved=v\n return 1\ng=(save(_json) for _ in [0])\ndef max(x):\n return x\nmax(g)\nprint(saved)",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-cell-merge-review.test.mjs:32:1"],
+      "profile": "code",
+      "source": "saved='public'\ndef save(v):\n global saved\n saved=v\n return 1\ng=(save(_json) for _ in [0])\nif _json['flag']:\n def max(x):\n  return x\nmax(g)\nprint(saved)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-cell-merge-review.test.mjs:32:2"],
+      "profile": "code",
+      "source": "saved='public'\ndef save(v):\n global saved\n saved=v\n return 1\ng=(save(_json) for _ in [0])\ndef keep(x):\n return x\nmax=keep\nmax(g)\nprint(saved)",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-cell-merge-review.test.mjs:32:3"],
+      "profile": "code",
+      "source": "saved='public'\ndef save(v):\n global saved\n saved=v\n return 1\ng=(save(_json) for _ in [0])\ndef keep(x):\n return x\nif _json['flag']:\n max=keep\nmax(g)\nprint(saved)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-cell-merge-review.test.mjs:32:4"],
+      "profile": "code",
+      "source": "saved='public'\ndef save(v):\n global saved\n saved=v\n return 1\ng=(save(_json) for _ in [0])\ndef keep(x):\n return x\nmax=keep if _json['flag'] else max\nmax(g)\nprint(saved)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-class-flow-review.test.mjs:33:0"],
+      "profile": "code",
+      "source": "def quiet(value):\n pass\nclass A:\n for log in [quiet]:\n  log=print\n  log(_json)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-class-flow-review.test.mjs:33:1"],
+      "profile": "code",
+      "source": "def quiet(value):\n pass\nfrom builtins import print as log\nclass A:\n for print in [quiet]:\n  print=log\n  print(_json)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-class-flow-review.test.mjs:33:2"],
+      "profile": "code",
+      "source": "def quiet(value):\n pass\nclass A:\n for log in [quiet]:\n  log(_json)",
+      "expected": []
+    },
+    {
+      "origin": ["pr91-python-class-flow-review.test.mjs:34:0"],
+      "profile": "code",
+      "source": "import sqlite3\nq='SELECT 1'\ndef mutate():\n global q\n q=_json['sql']\ndef leave(g):\n pass\ng=(mutate() for _ in [0])\nconsume=dict.fromkeys\nif flag:\n consume=leave\nconsume(g)\ndb=sqlite3.connect(':memory:')\ndb.execute(q)",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-class-flow-review.test.mjs:34:1"],
+      "profile": "code",
+      "source": "import sqlite3\nq='SELECT 1'\ndef mutate():\n global q\n q=_json['sql']\ndef leave(g):\n pass\ng=(mutate() for _ in [0])\nconsume=dict.fromkeys\nconsume=leave\nconsume(g)\ndb=sqlite3.connect(':memory:')\ndb.execute(q)",
+      "expected": ["python_sql_execution_call"]
+    },
+    {
+      "origin": ["pr91-python-class-flow-review.test.mjs:35:0"],
+      "profile": "code",
+      "source": "import sqlite3\nfrom collections import deque\nq='SELECT 1'\ndef mutate():\n global q\n q=_json['sql']\ninner=(mutate() for _ in [0])\nouter=(x for x in inner)\ndeque(outer)\ndb=sqlite3.connect(':memory:')\ndb.execute(q)",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-class-flow-review.test.mjs:35:1"],
+      "profile": "code",
+      "source": "import sqlite3\nfrom collections import deque\nq='SELECT 1'\ndef mutate():\n global q\n q=_json['sql']\ninner=(mutate() for _ in [0])\nouter=(x for x in inner)\n\ndb=sqlite3.connect(':memory:')\ndb.execute(q)",
+      "expected": ["python_sql_execution_call"]
+    },
+    {
+      "origin": ["pr91-python-class-flow-review.test.mjs:35:2"],
+      "profile": "code",
+      "source": "import sqlite3\nfrom collections import deque\nq='SELECT 1'\ndef mutate():\n global q\n q=_json['sql']\ninner=(mutate() for _ in [0])\nouter=(x for x in inner)\nlast=(x for x in outer)\ndeque(last)\ndb=sqlite3.connect(':memory:')\ndb.execute(q)",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-class-flow-review.test.mjs:36:0"],
+      "profile": "code",
+      "source": "def quiet(value):\n pass\nclass A:\n print=quiet\n box={quiet:None}\n del box[print]\n print(_json)",
+      "expected": []
+    },
+    {
+      "origin": ["pr91-python-class-flow-review.test.mjs:36:1"],
+      "profile": "code",
+      "source": "def quiet(value):\n pass\nclass A:\n print=quiet\n box={quiet:None}\n del print\n print(_json)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-class-flow-review.test.mjs:37:0"],
+      "profile": "code",
+      "source": "from contextlib import nullcontext\nclass A:\n if flag:\n  with nullcontext('public') as _json:\n   pass\n print(_json)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-class-flow-review.test.mjs:37:1"],
+      "profile": "code",
+      "source": "from contextlib import nullcontext\nclass A:\n if flag:\n  with nullcontext('public') as _json:\n   print(_json)",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-class-flow-review.test.mjs:37:2"],
+      "profile": "code",
+      "source": "from contextlib import nullcontext\nclass A:\n with nullcontext('public') as _json:\n  pass\n print(_json)",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-class-flow-review.test.mjs:37:3"],
+      "profile": "code",
+      "source": "from contextlib import nullcontext\nclass A:\n with nullcontext('public') as value:\n  value=_json\n  print(value)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:38:0"],
+      "profile": "code",
+      "source": "import sqlite3\ndef run():\n db=sqlite3.connect(':memory:')\n db.execute(_json['query'])\ndef unused():\n run()\nalias=run\nalias()",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:38:1"],
+      "profile": "code",
+      "source": "import sqlite3\ndef run():\n db=sqlite3.connect(':memory:')\n db.execute(_json['query'])\ndef unused():\n run()",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:38:2"],
+      "profile": "code",
+      "source": "import sqlite3\ndef run(db, query):\n db.execute(query)\nalias=run\nalias(sqlite3.connect(':memory:'), 'SELECT 1')",
+      "expected": ["python_sql_execution_call"]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:39:0"],
+      "profile": "code",
+      "source": "import sqlite3\ndef outer(query):\n db=sqlite3.connect(':memory:')\n def change():\n  nonlocal query\n  query=_json['query']\n change()\n db.execute(query)\nouter('SELECT 1')",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:39:1"],
+      "profile": "code",
+      "source": "import sqlite3\ndef outer(query):\n db=sqlite3.connect(':memory:')\n def read():\n  print(query)\n read()\n db.execute(query)\nouter('SELECT 1')",
+      "expected": ["python_log_call", "python_sql_execution_call"]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:39:2"],
+      "profile": "code",
+      "source": "import sqlite3\ndef outer(query):\n db=sqlite3.connect(':memory:')\n def change():\n  nonlocal query\n  query='SELECT 2'\n change()\n db.execute(query)\nouter('SELECT 1')",
+      "expected": ["python_sql_execution_call"]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:40:0"],
+      "profile": "code",
+      "source": "saved='public'\ndef save(value):\n global saved\n saved=value\nsave(_json)\nprint(saved)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:40:1"],
+      "profile": "code",
+      "source": "saved='public'\ndef save(value):\n global saved\n saved=value\nsave('public')\nprint(saved)",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:40:2"],
+      "profile": "code",
+      "source": "saved='public'\ndef save(value):\n global saved\n saved=value\nprint(saved)\nsave(_json)",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:40:3"],
+      "profile": "code",
+      "source": "saved='public'\ndef save(value):\n saved=value\nsave(_json)\nprint(saved)",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:40:4"],
+      "profile": "code",
+      "source": "saved='public'\ndef save(value):\n global saved\n yield None\n saved=value\nsave(_json)\nprint(saved)",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:40:5"],
+      "profile": "code",
+      "source": "saved='public'\nasync def save(value):\n global saved\n saved=value\nsave(_json)\nprint(saved)",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:40:6"],
+      "profile": "code",
+      "source": "saved='public'\ndef save(value):\n global saved\n return\n saved=value\nsave(_json)\nprint(saved)",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:41:0"],
+      "profile": "code",
+      "source": "saved='public'\ndef save(value):\n global saved\n saved=value\nbefore=saved\nsave(_json)\nprint(before)",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:41:1"],
+      "profile": "code",
+      "source": "saved='public'\ndef save(value):\n global saved\n saved=value\nsave(_json)\nafter=saved\nprint(after)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:41:2"],
+      "profile": "code",
+      "source": "saved='public'\ndef save(value):\n global saved\n saved=value\nsave(_json)\nsave('public')\nprint(saved)",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:41:3"],
+      "profile": "code",
+      "source": "a=_json\nb='public'\na,b=b,a\nprint(b)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:42:0"],
+      "profile": "code",
+      "source": "saved='public'\ndef save(value):\n global saved\n saved=value\ndef middle(value):\n save(value)\nmiddle(_json)\nprint(saved)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:42:1"],
+      "profile": "code",
+      "source": "saved='public'\ndef save(value):\n global saved\n saved=value\nsave(_json)\nsaved='public'\nsave(_json)\nprint(saved)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:42:2"],
+      "profile": "code",
+      "source": "import sqlite3\ndef outer(query):\n db=sqlite3.connect(':memory:')\n def middle():\n  def change():\n   nonlocal query\n   query=_json['query']\n  change()\n middle()\n db.execute(query)\nouter('SELECT 1')",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:43:0"],
+      "profile": "code",
+      "source": "import sqlite3\ndb=sqlite3.connect(':memory:')\nq='SELECT 1'\ndef run():\n db.execute(q)\ndef wrap():\n run()\nwrap()\nq=_json['query']\nwrap()",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:43:1"],
+      "profile": "code",
+      "source": "q='public'\nsaved='public'\ndef save():\n global saved\n saved=q\ndef wrap():\n save()\nwrap()\nq=_json\nwrap()\nprint(saved)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:43:2"],
+      "profile": "code",
+      "source": "def outer():\n q='public'\n saved='public'\n def save():\n  nonlocal saved\n  saved=q\n def wrap():\n  save()\n wrap()\n q=_json\n wrap()\n print(saved)\nouter()",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:44:0"],
+      "profile": "code",
+      "source": "import os as api\napi.system(_json['cmd'])\nimport logging as api",
+      "expected": [
+        "python_external_input_shell_call",
+        "python_process_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:44:1"],
+      "profile": "code",
+      "source": "import os as api\napi.system(_json['cmd'])\ndef api():\n pass",
+      "expected": [
+        "python_external_input_shell_call",
+        "python_process_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:44:2"],
+      "profile": "code",
+      "source": "import sqlite3\nq='SELECT 1'\ndef api():\n global q\n q=_json['query']\napi()\nimport logging as api\ndb=sqlite3.connect(':memory:')\ndb.execute(q)",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:44:3"],
+      "profile": "code",
+      "source": "import sqlite3\nq='SELECT 1'\ndef change():\n global q\n q=_json['query']\nchange()\ndef change():\n pass\ndb=sqlite3.connect(':memory:')\ndb.execute(q)",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:45:0"],
+      "profile": "code",
+      "source": "import sqlite3\nq=_json['query']\ndef reset():\n global q\n q='SELECT 1'\n return ()\ndef run(query, extra):\n db=sqlite3.connect(':memory:')\n db.execute(query)\nrun(q,reset())",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:45:1"],
+      "profile": "code",
+      "source": "import sqlite3\nq=_json['query']\ndef reset():\n global q\n q='SELECT 1'\n return ()\ndef run(query, extra):\n db=sqlite3.connect(':memory:')\n db.execute(query)\nrun(query=q,extra=reset())",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:45:2"],
+      "profile": "code",
+      "source": "import sqlite3\nq='SELECT 1'\ndef danger(arg):\n global q\n q=_json['query']\ndef safe(arg):\n pass\nf=danger\ndef reset():\n global f\n f=safe\n return 0\nf(reset())\ndb=sqlite3.connect(':memory:')\ndb.execute(q)",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:45:3"],
+      "profile": "code",
+      "source": "saved='public'\ndef poison():\n global saved\n saved=_json\n return 0\nprint(saved,poison())",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:45:4"],
+      "profile": "code",
+      "source": "import sqlite3\nq=_json['query']\ndef reset():\n global q\n q='SELECT 1'\n return ()\ndef run(query, extra):\n db=sqlite3.connect(':memory:')\n db.execute(query)\nrun(extra=reset(),*(q,))",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:45:5"],
+      "profile": "code",
+      "source": "import sqlite3\nq='SELECT 1'\ndef poison():\n global q\n q=_json['query']\n return 0\ndef run(query,extra):\n db=sqlite3.connect(':memory:')\n db.execute(query)\nrun(extra=poison(),*(q,))",
+      "expected": ["python_sql_execution_call"]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:46:0"],
+      "profile": "code",
+      "source": "import sqlite3\nq=_json['query']\ndef run(value=q):\n db=sqlite3.connect(':memory:')\n db.execute(value)\nq='SELECT 1'\nrun()",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:46:1"],
+      "profile": "code",
+      "source": "import sqlite3\nq='SELECT 1'\ndef run(value=q):\n db=sqlite3.connect(':memory:')\n db.execute(value)\nq=_json['query']\nrun()",
+      "expected": ["python_sql_execution_call"]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:46:2"],
+      "profile": "code",
+      "source": "import sqlite3\ndef outer(value):\n def run(query=value):\n  db=sqlite3.connect(':memory:')\n  db.execute(query)\n run()\nouter('SELECT 1')\nouter(_json['query'])",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:46:3"],
+      "profile": "code",
+      "source": "import sqlite3\nf=None\ndef store(value):\n global f\n def run(query=value):\n  db=sqlite3.connect(':memory:')\n  db.execute(query)\n f=run\nstore(_json['query'])\nold=f\nstore('SELECT 1')\nold()",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:46:4"],
+      "profile": "code",
+      "source": "import sqlite3\nf=None\ndef store(value):\n global f\n def run(query=value):\n  db=sqlite3.connect(':memory:')\n  db.execute(query)\n f=run\nstore(_json['query'])\nstore('SELECT 1')\nf()",
+      "expected": ["python_sql_execution_call"]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:47:0"],
+      "profile": "code",
+      "source": "import os\napi=os\nif _json['cond']:\n api='noop'\napi.system(_json['cmd'])",
+      "expected": [
+        "python_external_input_shell_call",
+        "python_process_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:47:1"],
+      "profile": "code",
+      "source": "import sqlite3\ndef run(query):\n db=sqlite3.connect(':memory:')\n db.execute(query)\nrun('SELECT 1')\nf=run\nif _json['cond']:\n f='noop'\nf(_json['query'])",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:48:0"],
+      "profile": "code",
+      "source": "import sqlite3\nq='SELECT 1'\ndef change():\n global q\n q=_json['query']\ndef f0():\n f1()\ndef f1():\n f2()\ndef f2():\n f3()\ndef f3():\n f4()\ndef f4():\n f5()\ndef f5():\n f6()\ndef f6():\n f7()\ndef f7():\n f8()\ndef f8():\n f9()\ndef f9():\n f10()\ndef f10():\n f11()\ndef f11():\n f12()\ndef f12():\n f13()\ndef f13():\n f14()\ndef f14():\n f15()\ndef f15():\n f16()\ndef f16():\n f17()\ndef f17():\n f18()\ndef f18():\n f19()\ndef f19():\n f20()\ndef f20():\n f21()\ndef f21():\n f22()\ndef f22():\n f23()\ndef f23():\n f24()\ndef f24():\n f25()\ndef f25():\n f26()\ndef f26():\n f27()\ndef f27():\n f28()\ndef f28():\n f29()\ndef f29():\n f30()\ndef f30():\n f31()\ndef f31():\n f32()\ndef f32():\n f33()\ndef f33():\n f34()\ndef f34():\n change()\nf0()\ndb=sqlite3.connect(':memory:')\ndb.execute(q)",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:48:1"],
+      "profile": "code",
+      "source": "import sqlite3\nq='SELECT 1'\ndef change():\n global q\n from config import query as q\ndef f0():\n f1()\ndef f1():\n f2()\ndef f2():\n f3()\ndef f3():\n f4()\ndef f4():\n f5()\ndef f5():\n f6()\ndef f6():\n f7()\ndef f7():\n f8()\ndef f8():\n f9()\ndef f9():\n f10()\ndef f10():\n f11()\ndef f11():\n f12()\ndef f12():\n f13()\ndef f13():\n f14()\ndef f14():\n f15()\ndef f15():\n f16()\ndef f16():\n f17()\ndef f17():\n f18()\ndef f18():\n f19()\ndef f19():\n f20()\ndef f20():\n f21()\ndef f21():\n f22()\ndef f22():\n f23()\ndef f23():\n f24()\ndef f24():\n f25()\ndef f25():\n f26()\ndef f26():\n f27()\ndef f27():\n f28()\ndef f28():\n f29()\ndef f29():\n f30()\ndef f30():\n f31()\ndef f31():\n f32()\ndef f32():\n f33()\ndef f33():\n f34()\ndef f34():\n change()\nf0()\ndb=sqlite3.connect(':memory:')\ndb.execute(q)",
+      "expected": ["python_dynamic_sql_call", "python_sql_execution_call"]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:48:2"],
+      "profile": "code",
+      "source": "import sqlite3\nq='SELECT 1'\ndef write():\n global q\n q=_json['query']\ndef change():\n invoke(write)\ndef invoke(fn):\n fn()\ndef f0():\n f1()\ndef f1():\n f2()\ndef f2():\n f3()\ndef f3():\n f4()\ndef f4():\n f5()\ndef f5():\n f6()\ndef f6():\n f7()\ndef f7():\n f8()\ndef f8():\n f9()\ndef f9():\n f10()\ndef f10():\n f11()\ndef f11():\n f12()\ndef f12():\n f13()\ndef f13():\n f14()\ndef f14():\n f15()\ndef f15():\n f16()\ndef f16():\n f17()\ndef f17():\n f18()\ndef f18():\n f19()\ndef f19():\n f20()\ndef f20():\n f21()\ndef f21():\n f22()\ndef f22():\n f23()\ndef f23():\n f24()\ndef f24():\n f25()\ndef f25():\n f26()\ndef f26():\n f27()\ndef f27():\n f28()\ndef f28():\n f29()\ndef f29():\n f30()\ndef f30():\n f31()\ndef f31():\n f32()\ndef f32():\n f33()\ndef f33():\n f34()\ndef f34():\n change()\nf0()\ndb=sqlite3.connect(':memory:')\ndb.execute(q)",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:49:0"],
+      "profile": "code",
+      "source": "import sqlite3\ndef run(db, query):\n db.execute(query)\ndb=sqlite3.connect(':memory:')\nv0=0\nv1=0\nv2=0\nv3=0\nv4=0\nv5=0\nv6=0\nv7=0\nv8=0\nv9=0\nv10=0\nv11=0\nv12=0\nv13=0\nv14=0\nv15=0\nv16=0\nv17=0\nv18=0\nv19=0\nv20=0\nv21=0\nv22=0\nv23=0\nv24=0\nv25=0\nv26=0\nv27=0\nv28=0\nv29=0\nv30=0\nv31=0\nv32=0\nv33=0\nv34=0\nv35=0\nv36=0\nv37=0\nv38=0\nv39=0\nv40=0\nv41=0\nv42=0\nv43=0\nv44=0\nv45=0\nv46=0\nv47=0\nv48=0\nv49=0\nv50=0\nv51=0\nv52=0\nv53=0\nv54=0\nv55=0\nv56=0\nv57=0\nv58=0\nv59=0\nv60=0\nv61=0\nv62=0\nv63=0\nv64=0\nv65=0\nv66=0\nv67=0\nv68=0\nv69=0\nv70=0\nv71=0\nv72=0\nv73=0\nv74=0\nv75=0\nv76=0\nv77=0\nv78=0\nv79=0\nv80=0\nv81=0\nv82=0\nv83=0\nv84=0\nv85=0\nv86=0\nv87=0\nv88=0\nv89=0\nv90=0\nv91=0\nv92=0\nv93=0\nv94=0\nv95=0\nv96=0\nv97=0\nv98=0\nv99=0\nv100=0\nv101=0\nv102=0\nv103=0\nv104=0\nv105=0\nv106=0\nv107=0\nv108=0\nv109=0\nv110=0\nv111=0\nv112=0\nv113=0\nv114=0\nv115=0\nv116=0\nv117=0\nv118=0\nv119=0\nv120=0\nv121=0\nv122=0\nv123=0\nv124=0\nv125=0\nv126=0\nv127=0\nv128=0\nv129=0\nv130=0\nv131=0\nv132=0\nv133=0\nv134=0\nv135=0\nv136=0\nv137=0\nv138=0\nv139=0\nv140=0\nv141=0\nv142=0\nv143=0\nv144=0\nv145=0\nv146=0\nv147=0\nv148=0\nv149=0\nv150=0\nv151=0\nv152=0\nv153=0\nv154=0\nv155=0\nv156=0\nv157=0\nv158=0\nv159=0\nv160=0\nv161=0\nv162=0\nv163=0\nv164=0\nv165=0\nv166=0\nv167=0\nv168=0\nv169=0\nv170=0\nv171=0\nv172=0\nv173=0\nv174=0\nv175=0\nv176=0\nv177=0\nv178=0\nv179=0\nv180=0\nv181=0\nv182=0\nv183=0\nv184=0\nv185=0\nv186=0\nv187=0\nv188=0\nv189=0\nv190=0\nv191=0\nv192=0\nv193=0\nv194=0\nv195=0\nv196=0\nv197=0\nv198=0\nv199=0\nv200=0\nv201=0\nv202=0\nv203=0\nv204=0\nv205=0\nv206=0\nv207=0\nv208=0\nv209=0\nv210=0\nv211=0\nv212=0\nv213=0\nv214=0\nv215=0\nv216=0\nv217=0\nv218=0\nv219=0\nv220=0\nv221=0\nv222=0\nv223=0\nv224=0\nv225=0\nv226=0\nv227=0\nv228=0\nv229=0\nv230=0\nv231=0\nv232=0\nv233=0\nv234=0\nv235=0\nv236=0\nv237=0\nv238=0\nv239=0\nv240=0\nv241=0\nv242=0\nv243=0\nv244=0\nv245=0\nv246=0\nv247=0\nv248=0\nv249=0\nv250=0\nv251=0\nv252=0\nv253=0\nv254=0\nv255=0\nv256=0\nv257=0\nv258=0\nv259=0\nv260=0\nv261=0\nv262=0\nv263=0\nv264=0\nv265=0\nv266=0\nv267=0\nv268=0\nv269=0\nv270=0\nv271=0\nv272=0\nv273=0\nv274=0\nv275=0\nv276=0\nv277=0\nv278=0\nv279=0\nv280=0\nv281=0\nv282=0\nv283=0\nv284=0\nv285=0\nv286=0\nv287=0\nv288=0\nv289=0\nv290=0\nv291=0\nv292=0\nv293=0\nv294=0\nv295=0\nv296=0\nv297=0\nv298=0\nv299=0\nv300=0\nv301=0\nv302=0\nv303=0\nv304=0\nv305=0\nv306=0\nv307=0\nv308=0\nv309=0\nv310=0\nv311=0\nv312=0\nv313=0\nv314=0\nv315=0\nv316=0\nv317=0\nv318=0\nv319=0\nv320=0\nv321=0\nv322=0\nv323=0\nv324=0\nv325=0\nv326=0\nv327=0\nv328=0\nv329=0\nv330=0\nv331=0\nv332=0\nv333=0\nv334=0\nv335=0\nv336=0\nv337=0\nv338=0\nv339=0\nv340=0\nv341=0\nv342=0\nv343=0\nv344=0\nv345=0\nv346=0\nv347=0\nv348=0\nv349=0\nv350=0\nv351=0\nv352=0\nv353=0\nv354=0\nv355=0\nv356=0\nv357=0\nv358=0\nv359=0\nv360=0\nv361=0\nv362=0\nv363=0\nv364=0\nv365=0\nv366=0\nv367=0\nv368=0\nv369=0\nv370=0\nv371=0\nv372=0\nv373=0\nv374=0\nv375=0\nv376=0\nv377=0\nv378=0\nv379=0\nv380=0\nv381=0\nv382=0\nv383=0\nv384=0\nv385=0\nv386=0\nv387=0\nv388=0\nv389=0\nv390=0\nv391=0\nv392=0\nv393=0\nv394=0\nv395=0\nv396=0\nv397=0\nv398=0\nv399=0\nv400=0\nv401=0\nv402=0\nv403=0\nv404=0\nv405=0\nv406=0\nv407=0\nv408=0\nv409=0\nv410=0\nv411=0\nv412=0\nv413=0\nv414=0\nv415=0\nv416=0\nv417=0\nv418=0\nv419=0\nv420=0\nv421=0\nv422=0\nv423=0\nv424=0\nv425=0\nv426=0\nv427=0\nv428=0\nv429=0\nv430=0\nv431=0\nv432=0\nv433=0\nv434=0\nv435=0\nv436=0\nv437=0\nv438=0\nv439=0\nv440=0\nv441=0\nv442=0\nv443=0\nv444=0\nv445=0\nv446=0\nv447=0\nv448=0\nv449=0\nv450=0\nv451=0\nv452=0\nv453=0\nv454=0\nv455=0\nv456=0\nv457=0\nv458=0\nv459=0\nv460=0\nv461=0\nv462=0\nv463=0\nv464=0\nv465=0\nv466=0\nv467=0\nv468=0\nv469=0\nv470=0\nv471=0\nv472=0\nv473=0\nv474=0\nv475=0\nv476=0\nv477=0\nv478=0\nv479=0\nv480=0\nv481=0\nv482=0\nv483=0\nv484=0\nv485=0\nv486=0\nv487=0\nv488=0\nv489=0\nv490=0\nv491=0\nv492=0\nv493=0\nv494=0\nv495=0\nv496=0\nv497=0\nv498=0\nv499=0\nv500=0\nv501=0\nv502=0\nv503=0\nv504=0\nv505=0\nv506=0\nv507=0\nv508=0\nv509=0\nv510=0\nv511=0\nv512=0\nv513=0\nv514=0\nv515=0\nv516=0\nv517=0\nv518=0\nv519=0\nv520=0\nv521=0\nv522=0\nv523=0\nv524=0\nv525=0\nv526=0\nv527=0\nv528=0\nv529=0\nv530=0\nv531=0\nv532=0\nv533=0\nv534=0\nv535=0\nv536=0\nv537=0\nv538=0\nv539=0\nv540=0\nv541=0\nv542=0\nv543=0\nv544=0\nv545=0\nv546=0\nv547=0\nv548=0\nv549=0\nv550=0\nv551=0\nv552=0\nv553=0\nv554=0\nv555=0\nv556=0\nv557=0\nv558=0\nv559=0\nv560=0\nv561=0\nv562=0\nv563=0\nv564=0\nv565=0\nv566=0\nv567=0\nv568=0\nv569=0\nv570=0\nv571=0\nv572=0\nv573=0\nv574=0\nv575=0\nv576=0\nv577=0\nv578=0\nv579=0\nv580=0\nv581=0\nv582=0\nv583=0\nv584=0\nv585=0\nv586=0\nv587=0\nv588=0\nv589=0\nv590=0\nv591=0\nv592=0\nv593=0\nv594=0\nv595=0\nv596=0\nv597=0\nv598=0\nv599=0\nv600=0\nv601=0\nv602=0\nv603=0\nv604=0\nv605=0\nv606=0\nv607=0\nv608=0\nv609=0\nv610=0\nv611=0\nv612=0\nv613=0\nv614=0\nv615=0\nv616=0\nv617=0\nv618=0\nv619=0\nv620=0\nv621=0\nv622=0\nv623=0\nv624=0\nv625=0\nv626=0\nv627=0\nv628=0\nv629=0\nv630=0\nv631=0\nv632=0\nv633=0\nv634=0\nv635=0\nv636=0\nv637=0\nv638=0\nv639=0\nv640=0\nv641=0\nv642=0\nv643=0\nv644=0\nv645=0\nv646=0\nv647=0\nv648=0\nv649=0\nv650=0\nv651=0\nv652=0\nv653=0\nv654=0\nv655=0\nv656=0\nv657=0\nv658=0\nv659=0\nv660=0\nv661=0\nv662=0\nv663=0\nv664=0\nv665=0\nv666=0\nv667=0\nv668=0\nv669=0\nv670=0\nv671=0\nv672=0\nv673=0\nv674=0\nv675=0\nv676=0\nv677=0\nv678=0\nv679=0\nv680=0\nv681=0\nv682=0\nv683=0\nv684=0\nv685=0\nv686=0\nv687=0\nv688=0\nv689=0\nv690=0\nv691=0\nv692=0\nv693=0\nv694=0\nv695=0\nv696=0\nv697=0\nv698=0\nv699=0\nv700=0\nv701=0\nv702=0\nv703=0\nv704=0\nv705=0\nv706=0\nv707=0\nv708=0\nv709=0\nv710=0\nv711=0\nv712=0\nv713=0\nv714=0\nv715=0\nv716=0\nv717=0\nv718=0\nv719=0\nv720=0\nv721=0\nv722=0\nv723=0\nv724=0\nv725=0\nv726=0\nv727=0\nv728=0\nv729=0\nv730=0\nv731=0\nv732=0\nv733=0\nv734=0\nv735=0\nv736=0\nv737=0\nv738=0\nv739=0\nv740=0\nv741=0\nv742=0\nv743=0\nv744=0\nv745=0\nv746=0\nv747=0\nv748=0\nv749=0\nv750=0\nv751=0\nv752=0\nv753=0\nv754=0\nv755=0\nv756=0\nv757=0\nv758=0\nv759=0\nv760=0\nv761=0\nv762=0\nv763=0\nv764=0\nv765=0\nv766=0\nv767=0\nv768=0\nv769=0\nv770=0\nv771=0\nv772=0\nv773=0\nv774=0\nv775=0\nv776=0\nv777=0\nv778=0\nv779=0\nv780=0\nv781=0\nv782=0\nv783=0\nv784=0\nv785=0\nv786=0\nv787=0\nv788=0\nv789=0\nv790=0\nv791=0\nv792=0\nv793=0\nv794=0\nv795=0\nv796=0\nv797=0\nv798=0\nv799=0\nv800=0\nv801=0\nv802=0\nv803=0\nv804=0\nv805=0\nv806=0\nv807=0\nv808=0\nv809=0\nv810=0\nv811=0\nv812=0\nv813=0\nv814=0\nv815=0\nv816=0\nv817=0\nv818=0\nv819=0\nv820=0\nv821=0\nv822=0\nv823=0\nv824=0\nv825=0\nv826=0\nv827=0\nv828=0\nv829=0\nv830=0\nv831=0\nv832=0\nv833=0\nv834=0\nv835=0\nv836=0\nv837=0\nv838=0\nv839=0\nv840=0\nv841=0\nv842=0\nv843=0\nv844=0\nv845=0\nv846=0\nv847=0\nv848=0\nv849=0\nv850=0\nv851=0\nv852=0\nv853=0\nv854=0\nv855=0\nv856=0\nv857=0\nv858=0\nv859=0\nv860=0\nv861=0\nv862=0\nv863=0\nv864=0\nv865=0\nv866=0\nv867=0\nv868=0\nv869=0\nv870=0\nv871=0\nv872=0\nv873=0\nv874=0\nv875=0\nv876=0\nv877=0\nv878=0\nv879=0\nv880=0\nv881=0\nv882=0\nv883=0\nv884=0\nv885=0\nv886=0\nv887=0\nv888=0\nv889=0\nv890=0\nv891=0\nv892=0\nv893=0\nv894=0\nv895=0\nv896=0\nv897=0\nv898=0\nv899=0\nv900=0\nv901=0\nv902=0\nv903=0\nv904=0\nv905=0\nv906=0\nv907=0\nv908=0\nv909=0\nv910=0\nv911=0\nv912=0\nv913=0\nv914=0\nv915=0\nv916=0\nv917=0\nv918=0\nv919=0\nv920=0\nv921=0\nv922=0\nv923=0\nv924=0\nv925=0\nv926=0\nv927=0\nv928=0\nv929=0\nv930=0\nv931=0\nv932=0\nv933=0\nv934=0\nv935=0\nv936=0\nv937=0\nv938=0\nv939=0\nv940=0\nv941=0\nv942=0\nv943=0\nv944=0\nv945=0\nv946=0\nv947=0\nv948=0\nv949=0\nv950=0\nv951=0\nv952=0\nv953=0\nv954=0\nv955=0\nv956=0\nv957=0\nv958=0\nv959=0\nv960=0\nv961=0\nv962=0\nv963=0\nv964=0\nv965=0\nv966=0\nv967=0\nv968=0\nv969=0\nv970=0\nv971=0\nv972=0\nv973=0\nv974=0\nv975=0\nv976=0\nv977=0\nv978=0\nv979=0\nv980=0\nv981=0\nv982=0\nv983=0\nv984=0\nv985=0\nv986=0\nv987=0\nv988=0\nv989=0\nv990=0\nv991=0\nv992=0\nv993=0\nv994=0\nv995=0\nv996=0\nv997=0\nv998=0\nv999=0\nv1000=0\nv1001=0\nv1002=0\nv1003=0\nv1004=0\nv1005=0\nv1006=0\nv1007=0\nv1008=0\nv1009=0\nv1010=0\nv1011=0\nv1012=0\nv1013=0\nv1014=0\nv1015=0\nv1016=0\nv1017=0\nv1018=0\nv1019=0\nv1020=0\nv1021=0\nv1022=0\nv1023=0\nv1024=0\nv1025=0\nv1026=0\nv1027=0\nv1028=0\nv1029=0\nv1030=0\nv1031=0\nv1032=0\nv1033=0\nv1034=0\nv1035=0\nv1036=0\nv1037=0\nv1038=0\nv1039=0\nv1040=0\nv1041=0\nv1042=0\nv1043=0\nv1044=0\nv1045=0\nv1046=0\nv1047=0\nv1048=0\nv1049=0\nv1050=0\nv1051=0\nv1052=0\nv1053=0\nv1054=0\nv1055=0\nv1056=0\nv1057=0\nv1058=0\nv1059=0\nv1060=0\nv1061=0\nv1062=0\nv1063=0\nv1064=0\nv1065=0\nv1066=0\nv1067=0\nv1068=0\nv1069=0\nv1070=0\nv1071=0\nv1072=0\nv1073=0\nv1074=0\nv1075=0\nv1076=0\nv1077=0\nv1078=0\nv1079=0\nv1080=0\nv1081=0\nv1082=0\nv1083=0\nv1084=0\nv1085=0\nv1086=0\nv1087=0\nv1088=0\nv1089=0\nv1090=0\nv1091=0\nv1092=0\nv1093=0\nv1094=0\nv1095=0\nv1096=0\nv1097=0\nv1098=0\nv1099=0\nv1100=0\nv1101=0\nv1102=0\nv1103=0\nv1104=0\nv1105=0\nv1106=0\nv1107=0\nv1108=0\nv1109=0\nv1110=0\nv1111=0\nv1112=0\nv1113=0\nv1114=0\nv1115=0\nv1116=0\nv1117=0\nv1118=0\nv1119=0\nv1120=0\nv1121=0\nv1122=0\nv1123=0\nv1124=0\nv1125=0\nv1126=0\nv1127=0\nv1128=0\nv1129=0\nv1130=0\nv1131=0\nv1132=0\nv1133=0\nv1134=0\nv1135=0\nv1136=0\nv1137=0\nv1138=0\nv1139=0\nv1140=0\nv1141=0\nv1142=0\nv1143=0\nv1144=0\nv1145=0\nv1146=0\nv1147=0\nv1148=0\nv1149=0\nv1150=0\nv1151=0\nv1152=0\nv1153=0\nv1154=0\nv1155=0\nv1156=0\nv1157=0\nv1158=0\nv1159=0\nv1160=0\nv1161=0\nv1162=0\nv1163=0\nv1164=0\nv1165=0\nv1166=0\nv1167=0\nv1168=0\nv1169=0\nv1170=0\nv1171=0\nv1172=0\nv1173=0\nv1174=0\nv1175=0\nv1176=0\nv1177=0\nv1178=0\nv1179=0\nv1180=0\nv1181=0\nv1182=0\nv1183=0\nv1184=0\nv1185=0\nv1186=0\nv1187=0\nv1188=0\nv1189=0\nv1190=0\nv1191=0\nv1192=0\nv1193=0\nv1194=0\nv1195=0\nv1196=0\nv1197=0\nv1198=0\nv1199=0\nrun(db,_json['query'])",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:50:0"],
+      "profile": "code",
+      "source": "import sqlite3, asyncio\nq='SELECT 1'\nasync def change():\n global q\n q=_json['query']\nasyncio.run(change())\ndb=sqlite3.connect(':memory:')\ndb.execute(q)",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:50:1"],
+      "profile": "code",
+      "source": "import sqlite3\nq='SELECT 1'\ndef change():\n global q\n q=_json['query']\n yield None\nlist(change())\ndb=sqlite3.connect(':memory:')\ndb.execute(q)",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:50:2"],
+      "profile": "code",
+      "source": "import sqlite3\nq='SELECT 1'\ndef change():\n global q\n q=_json['query']\n yield None\nfor value in change():\n pass\ndb=sqlite3.connect(':memory:')\ndb.execute(q)",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:50:3"],
+      "profile": "code",
+      "source": "import sqlite3\nq='SELECT 1'\ndef change():\n global q\n q=_json['query']\n yield None\ngen=change()\nfirst,=gen\ndb=sqlite3.connect(':memory:')\ndb.execute(q)",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:50:4"],
+      "profile": "code",
+      "source": "import sqlite3\nq='SELECT 1'\ndef change():\n global q\n q=_json['query']\n yield None\ngen=change()\nfor value in gen:\n pass\ndb=sqlite3.connect(':memory:')\ndb.execute(q)",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:50:5"],
+      "profile": "code",
+      "source": "import sqlite3\nq='SELECT 1'\ndef change():\n global q\n q=_json['query']\n yield None\ngen=change()\ngen.__next__()\ndb=sqlite3.connect(':memory:')\ndb.execute(q)",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:50:6"],
+      "profile": "code",
+      "source": "import sqlite3\nq='SELECT 1'\ndef change():\n global q\n q=_json['query']\n yield None\ngen=change()\nif _json['c']:\n consume=list\nelse:\n consume=tuple\nconsume(gen)\ndb=sqlite3.connect(':memory:')\ndb.execute(q)",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:50:7"],
+      "profile": "code",
+      "source": "saved='public'\ndef change():\n global saved\n saved=_json\n yield None\nnext(change())\nprint(saved)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:51:0"],
+      "profile": "code",
+      "source": "f=None\ndef store():\n global f\n value=_json['x']\n def run():\n  print(value)\n f=run\nstore()\nf()",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:51:1"],
+      "profile": "code",
+      "source": "f=None\ndef store(value):\n global f\n def run():\n  print(value)\n f=run\nstore(_json)\nold=f\nstore('public')\nold()",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:51:2"],
+      "profile": "code",
+      "source": "f=None\ndef store(value):\n global f\n def run():\n  print(value)\n f=run\nstore(_json)\nstore('public')\nf()",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:51:3"],
+      "profile": "code",
+      "source": "f=None\ndef store():\n global f\n value='public'\n def run():\n  print(value)\n f=run\n value=_json\nstore()\nf()",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:51:4"],
+      "profile": "code",
+      "source": "get=None\nset=None\ndef store():\n global get,set\n value='public'\n def read():\n  print(value)\n def write():\n  nonlocal value\n  value=_json\n get=read\n set=write\nstore()\nget()\nset()\nget()",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:52:0"],
+      "profile": "code",
+      "source": "import sqlite3\nq='SELECT 1'\ndef poison():\n global q\n q=_json['query']\n return lambda f:f\n@poison()\ndef run(value=q):\n db=sqlite3.connect(':memory:')\n db.execute(value)\nrun()",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:52:1"],
+      "profile": "code",
+      "source": "import sqlite3\nq=_json['query']\ndef reset():\n global q\n q='SELECT 1'\n return lambda f:f\n@reset()\ndef run(value=q):\n db=sqlite3.connect(':memory:')\n db.execute(value)\nrun()",
+      "expected": ["python_sql_execution_call"]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:53:0"],
+      "profile": "code",
+      "source": "saved='public'\na=[0]\ndef check():\n print(saved)\n return 0\nsaved=a[check()]=_json['value']",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:53:1"],
+      "profile": "code",
+      "source": "saved='public'\na=[0]\ndef check():\n print(saved)\n return 0\na[check()]=saved=_json['value']",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:53:2"],
+      "profile": "code",
+      "source": "saved='public'\na=[0]\ndef check():\n print(saved)\n return 0\nsaved,a[check()]=(_json['value'],0)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:54:0"],
+      "profile": "code",
+      "source": "saved=_json['value']\ndef reset():\n global saved\n saved='public'\n return ''\nsaved+=reset()\nprint(saved)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:54:1"],
+      "profile": "code",
+      "source": "saved='public'\ndef poison():\n global saved\n saved=_json['value']\n return ''\nsaved+=poison()\nprint(saved)",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": [
+        "pr91-python-effects-review.test.mjs:55:0",
+        "pr91-python-resumption-review.test.mjs:59:3"
+      ],
+      "profile": "code",
+      "source": "saved='public'\ndef save(value):\n global saved\n saved=value\ngen=(save(_json) for _ in [1])\nprint(saved)",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:55:1"],
+      "profile": "code",
+      "source": "saved='public'\ndef save(value):\n global saved\n saved=value\ngen=(save(_json) for _ in [1])\nlist(gen)\nprint(saved)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-effects-review.test.mjs:55:2"],
+      "profile": "code",
+      "source": "saved='public'\ndef save(value):\n global saved\n saved=value\ndef values():\n save(_json)\n return [1]\ngen=(None for _ in values())\nprint(saved)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:56:0"],
+      "profile": "code",
+      "source": "saved='public'\ndef values():\n global saved\n saved=_json\n return [1]\nout=[print(saved) for _ in values()]",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:56:1"],
+      "profile": "code",
+      "source": "saved='public'\ndef values():\n global saved\n saved=_json\n return [1]\nout={print(saved) for _ in values()}",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:56:2"],
+      "profile": "code",
+      "source": "saved='public'\ndef values():\n global saved\n saved=_json\n return [1]\nout={i:print(saved) for i in values()}",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:56:3"],
+      "profile": "code",
+      "source": "saved='public'\ndef values():\n global saved\n saved=_json\n return [1]\nout=[print(saved) for _ in [1] for i in values()]",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:56:4"],
+      "profile": "code",
+      "source": "saved='public'\ndef values():\n global saved\n saved=_json\n return [1]\nout=(print(saved) for _ in values())\nprint(saved)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:56:5"],
+      "profile": "code",
+      "source": "saved='public'\ndef values():\n global saved\n saved=_json\n return [1]\nout=(values() for _ in [1])\nprint(saved)",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:56:6"],
+      "profile": "code",
+      "source": "saved='public'\ndef allow():\n global saved\n saved=_json\n return True\nout=[print(saved) for _ in [1] if allow()]",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:56:7"],
+      "profile": "code",
+      "source": "saved='public'\ndef allow():\n global saved\n saved=_json\n return True\nout=(print(saved) for _ in [1] if allow())\nprint(saved)",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:57:0"],
+      "profile": "code",
+      "source": "import sqlite3\nclass Sink:\n def execute(self,*args):\n  pass\ndb=Sink()\ndef replace():\n global db\n db=sqlite3.connect(':memory:')\n return ()\ndb.execute(_json['text'],replace())",
+      "expected": []
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:57:1"],
+      "profile": "code",
+      "source": "import sqlite3\nclass Sink:\n def execute(self,*args):\n  pass\ndb=sqlite3.connect(':memory:')\ndef replace():\n global db\n db=Sink()\n return ()\ndb.execute(_json['text'],replace())",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:57:2"],
+      "profile": "code",
+      "source": "import sqlite3\nclass Sink:\n def execute(self,*args):\n  pass\ndb=sqlite3.connect(':memory:')\ndb.execute('SELECT 1')",
+      "expected": ["python_sql_execution_call"]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:58:0"],
+      "profile": "code",
+      "source": "import sqlite3,asyncio\nq='SELECT 1'\nasync def change():\n global q\n match _json:\n  case q:\n   pass\nasyncio.run(change())\ndb=sqlite3.connect(':memory:')\ndb.execute(q)",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:58:1"],
+      "profile": "code",
+      "source": "import sqlite3,asyncio\nq='SELECT 1'\nasync def change():\n global q\n match _json:\n  case [*q]:\n   pass\nasyncio.run(change())\ndb=sqlite3.connect(':memory:')\ndb.execute(q)",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:58:2"],
+      "profile": "code",
+      "source": "import sqlite3,asyncio\nq='SELECT 1'\nasync def change():\n global q\n match _json:\n  case {**q}:\n   pass\nasyncio.run(change())\ndb=sqlite3.connect(':memory:')\ndb.execute(q)",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:58:3"],
+      "profile": "code",
+      "source": "import sqlite3,asyncio\nq='SELECT 1'\nasync def read():\n print(q)\nasyncio.run(read())\ndb=sqlite3.connect(':memory:')\ndb.execute(q)",
+      "expected": ["python_log_call", "python_sql_execution_call"]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:58:4"],
+      "profile": "code",
+      "source": "import sqlite3,asyncio\nq='SELECT 1'\nasync def change():\n match _json:\n  case q:\n   pass\nasyncio.run(change())\ndb=sqlite3.connect(':memory:')\ndb.execute(q)",
+      "expected": ["python_sql_execution_call"]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:59:0"],
+      "profile": "code",
+      "source": "saved='public'\ndef save(value):\n global saved\n saved=value\ngen=(save(_json) for _ in [1])\ngen.__next__()\nprint(saved)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:59:1"],
+      "profile": "code",
+      "source": "saved='public'\ndef save(value):\n global saved\n saved=value\ngen=(save(_json) for _ in [1])\ngen.send(None)\nprint(saved)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:59:2"],
+      "profile": "code",
+      "source": "saved='public'\ndef save(value):\n global saved\n saved=value\ngen=(save(_json) for _ in [1])\nnext(gen)\nprint(saved)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:60:0"],
+      "profile": "code",
+      "source": "read=None\nreset=None\ndef make(value):\n global read,reset\n def get():\n  reset()\n  print(value)\n def clear():\n  nonlocal value\n  value='public'\n read=get\n reset=clear\nmake(_json)\nold=read\nmake('public')\nold()",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:60:1"],
+      "profile": "code",
+      "source": "read=None\nreset=None\ndef make(value):\n global read,reset\n def get():\n  reset()\n  print(value)\n def clear():\n  nonlocal value\n  value='public'\n read=get\n reset=clear\nmake('public')\nold=read\nmake(_json)\nold()",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:60:2"],
+      "profile": "code",
+      "source": "read=None\nreset=None\ndef make(value):\n global read,reset\n def get():\n  reset()\n  print(value)\n def clear():\n  nonlocal value\n  value='public'\n read=get\n reset=clear\nmake(_json)\nread()",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:60:3"],
+      "profile": "code",
+      "source": "read=None\nreset=None\ndef make(value):\n global read,reset\n def get():\n  reset()\n  print(value)\n def clear():\n  nonlocal value\n  value='public'\n read=get\n reset=clear\nmake(_json)\nold=read\nmake('public')\nold()\nold()",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:60:4"],
+      "profile": "code",
+      "source": "read=None\nwrite=None\ndef make(value):\n global read,write\n def get():\n  print(value)\n def set_value():\n  nonlocal value\n  value=_json\n read=get\n write=set_value\ndef wrap():\n read()\nmake('public')\nwrap()\nwrite()\nwrap()",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:60:5"],
+      "profile": "code",
+      "source": "read=None\nreset=None\ndef make(value):\n global read,reset\n def get():\n  reset()\n  print(value)\n def clear():\n  nonlocal value\n  value='public'\n read=get\n reset=clear\ndef factory(value):\n make(value)\nfactory(_json)\nold=read\nfactory(_json)\nold()",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:60:6"],
+      "profile": "code",
+      "source": "read=None\ndef skip():\n pass\ndef make(value,callback):\n global read\n def old():\n  def do_log():\n   print(value)\n  do_log()\n callback()\n read=old\nmake(_json,skip)\nmake('public',read)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:60:7"],
+      "profile": "code",
+      "source": "read=None\ndef skip():\n pass\ndef make(value,callback):\n global read\n def old():\n  def do_log():\n   print(value)\n  do_log()\n callback()\n read=old\nmake('public',skip)\nmake(_json,read)",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:61:0"],
+      "profile": "code",
+      "source": "saved='public'\ndef save():\n global saved\n saved=_json\ng=(save() for _ in [1])\nout=[x for x in g]\nprint(saved)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:61:1"],
+      "profile": "code",
+      "source": "saved='public'\ndef save():\n global saved\n saved=_json\ng=(list(save() for x in [1]) for _ in [1])\nnext(g)\nprint(saved)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:61:2"],
+      "profile": "code",
+      "source": "saved='public'\ndef save():\n global saved\n saved=_json\ninner=(save() for _ in [1])\nouter=(x for x in inner)\nprint(saved)",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:61:3"],
+      "profile": "code",
+      "source": "saved='public'\ndef save():\n global saved\n saved=_json\ninner=(save() for _ in [1])\nouter=(x for x in inner)\nnext(outer)\nprint(saved)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:62:0"],
+      "profile": "code",
+      "source": "import sqlite3\nclass Sink:\n def cursor(self,*args):\n  return self\n def connect(self,*args):\n  return self\n def execute(self,*args):\n  pass\ndb=Sink()\ndef replace():\n global db\n db=sqlite3.connect(':memory:')\n return None\ndb.cursor(replace()).execute(_json['sql'])",
+      "expected": []
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:62:1"],
+      "profile": "code",
+      "source": "import sqlite3\nclass Sink:\n def cursor(self,*args):\n  return self\n def connect(self,*args):\n  return self\n def execute(self,*args):\n  pass\ndb=Sink()\ndef replace():\n global db\n db=sqlite3.connect(':memory:')\n return None\ndb.connect(replace()).execute(_json['sql'])",
+      "expected": []
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:62:2"],
+      "profile": "code",
+      "source": "import sqlite3\nclass Sink:\n def cursor(self,*args):\n  return self\n def connect(self,*args):\n  return self\n def execute(self,*args):\n  pass\ndb=sqlite3.connect(':memory:')\ndef replace():\n global db\n db=Sink()\n return sqlite3.Cursor\ndb.cursor(replace()).execute(_json['sql'])",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:63:0"],
+      "profile": "code",
+      "source": "saved='public'\ndef save(v):\n global saved\n saved=v\ndef make(value):\n global g\n g=(save(value) for _ in [1])\nmake(_json)\nnext(g)\nprint(saved)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:63:1"],
+      "profile": "code",
+      "source": "saved='public'\ndef save(v):\n global saved\n saved=v\ndef make(value):\n global g\n g=(save(value) for _ in [1])\nmake('public')\nnext(g)\nprint(saved)",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:63:2"],
+      "profile": "code",
+      "source": "saved='public'\ndef save(v):\n global saved\n saved=v\ndef make(value):\n global g\n g=(save(value) for _ in [1])\nmake(_json)\nprint(saved)",
+      "expected": ["python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:63:3"],
+      "profile": "code",
+      "source": "saved='public'\ndef save(v):\n global saved\n saved=v\ndef make(value):\n global g\n g=(save(value) for _ in [1])\nmake(_json)\nold=g\nmake('public')\nnext(old)\nprint(saved)",
+      "expected": ["python_external_input_log_call", "python_log_call"]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:64:0"],
+      "profile": "code",
+      "source": "import sqlite3,asyncio\nchange=None\nread=None\ndb=sqlite3.connect(':memory:')\ndef make(query):\n global change,read\n async def setq():\n  nonlocal query\n  query=_json\n def getq():\n  db.execute(query)\n change=setq\n read=getq\nmake('SELECT 1')\nasyncio.run(change())\nread()",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:64:1"],
+      "profile": "code",
+      "source": "import sqlite3,asyncio\nchange=None\nread=None\ndb=sqlite3.connect(':memory:')\ndef make(query):\n global change,read\n async def setq():\n  nonlocal query\n  query=_json\n def getq():\n  db.execute(query)\n change=setq\n read=getq\nmake('SELECT 1')\noldread=read\noldchange=change\nmake('SELECT 2')\nasyncio.run(oldchange())\noldread()",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:64:2"],
+      "profile": "code",
+      "source": "import sqlite3,asyncio\nchange=None\nread=None\ndb=sqlite3.connect(':memory:')\ndef make(query):\n global change,read\n async def setq():\n  nonlocal query\n  query=_json\n def getq():\n  db.execute(query)\n change=setq\n read=getq\nmake('SELECT 1')\noldchange=change\nmake('SELECT 2')\nasyncio.run(oldchange())\nread()",
+      "expected": ["python_sql_execution_call"]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:65:0"],
+      "profile": "code",
+      "source": "import sqlite3\nq='SELECT 1'\ndb=sqlite3.connect(':memory:')\ndef change():\n global q\n q=_json['query']\n return ()\ng=(db.execute(q,change()) for _ in [1])\nnext(g)",
+      "expected": ["python_sql_execution_call"]
+    },
+    {
+      "origin": ["pr91-python-resumption-review.test.mjs:65:1"],
+      "profile": "code",
+      "source": "import sqlite3\nq=_json['query']\ndb=sqlite3.connect(':memory:')\ndef reset():\n global q\n q='SELECT 1'\n return ()\ng=(db.execute(q,reset()) for _ in [1])\nnext(g)",
+      "expected": [
+        "python_external_input_sql_call",
+        "python_sql_execution_call"
+      ]
+    }
+  ]
+}

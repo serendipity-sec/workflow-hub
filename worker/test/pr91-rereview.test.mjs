@@ -534,7 +534,13 @@ test("PR91 rereview Python captures, lexical scopes and augmented assignment ret
     false,
   );
   const codes = (index) =>
-    result.findings.filter((f) => f.fieldIndex === index).map((f) => f.code);
+    result.findings
+      .filter(
+        (f) =>
+          f.fieldIndex === index &&
+          f.code !== "python_external_input_reference",
+      )
+      .map((f) => f.code);
   for (const index of [0, 3, 5, 6, 7])
     assert.ok(
       codes(index).includes("python_external_input_sql_call"),

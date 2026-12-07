@@ -140,6 +140,7 @@ const findingCode = z.enum([
   "python_sql_execution_call",
   "python_dynamic_sql_call",
   "python_external_input_sql_call",
+  "python_external_input_reference",
 ]);
 const diagnosticCode = z.enum([
   "native_tool_unavailable",
@@ -172,6 +173,10 @@ const diagnosticCode = z.enum([
   "python_relative_import_binding_unresolved",
   "python_call_argument_limit",
   "python_call_effect_unresolved",
+  "python_function_flow_unresolved",
+  "python_class_flow_unresolved",
+  "python_deferred_flow_unresolved",
+  "python_control_flow_unresolved",
   "python_alias_value_limit",
   "python_alias_analysis_limit",
   "python_dynamic_import_unresolved",
@@ -752,8 +757,18 @@ export function analyzeNativeInspection(
     // candidates at the public per-rule cap. Ties keep source order.
     for (const item of [...mode.findings].sort(
       (a, b) =>
-        Number(a.code === "python_sql_execution_call") -
-        Number(b.code === "python_sql_execution_call"),
+        Number(
+          [
+            "python_sql_execution_call",
+            "python_external_input_reference",
+          ].includes(a.code),
+        ) -
+        Number(
+          [
+            "python_sql_execution_call",
+            "python_external_input_reference",
+          ].includes(b.code),
+        ),
     )) {
       const target =
         mode.mode === "nlp" || !item.code.includes("log_call")
@@ -808,7 +823,10 @@ export function analyzeNativeInspection(
         addDiagnostic(target, "native_finding_limit", null);
         continue;
       }
-      const isInfoConfig = item.code === "python_sql_execution_call";
+      const isInfoConfig = [
+        "python_sql_execution_call",
+        "python_external_input_reference",
+      ].includes(item.code);
       const finding: Finding = {
         id,
         ruleId: target.ruleId,
@@ -827,6 +845,25 @@ export function analyzeNativeInspection(
           mode.mode === "nlp"
             ? "english_model_only"
             : "bounded_python_ast_only",
+          ...(mode.mode === "python" &&
+          mode.diagnostics.some(
+            (d) =>
+              (d.fieldIndex === null &&
+                d.code === "native_input_scope_limit") ||
+              (d.fieldIndex === item.fieldIndex &&
+                [
+                  "python_function_flow_unresolved",
+                  "python_class_flow_unresolved",
+                  "python_deferred_flow_unresolved",
+                  "python_control_flow_unresolved",
+                  "python_call_effect_unresolved",
+                  "python_alias_value_limit",
+                  "python_alias_analysis_limit",
+                  "python_call_argument_limit",
+                ].includes(d.code)),
+          )
+            ? ["python_flow_alternatives_uncorrelated"]
+            : []),
           ...(field.location.nodeKey !== null &&
           context.nodeByKey.get(field.location.nodeKey)?.disabled
             ? ["node_disabled_in_file"]

@@ -48,6 +48,53 @@ const codeFlow = (jsCode) => {
   );
   return { ctx, flow: buildValueFlow(ctx) };
 };
+
+test("PR91 unchanged branch values preserve a fixed sibling without exhausting shape limits", () => {
+  const fields = Array.from(
+    { length: 8 },
+    (_, i) => `field${i}:data.field${i}||''`,
+  ).join(",");
+  const branches = Array.from(
+    { length: 8 },
+    (_, i) => `const part${i}=data.part${i}||{};`,
+  ).join("");
+  const { ctx, flow } = codeFlow(
+    "const input=$input.first().json;" +
+      "const raw=JSON.stringify(input.body||{});const data=input.body||JSON.parse(raw);" +
+      `const order={base:'https://example.test',privateValue:$credentials.apiKey,${fields}};` +
+      branches +
+      "return [{json:order}];",
+  );
+  assert.equal(
+    flow.output(key(ctx, "Code"), "base").constant,
+    "https://example.test",
+  );
+  assert.equal(secret(flow.output(key(ctx, "Code"), "privateValue")), true);
+  assert.equal(
+    flow.diagnostics.some((d) => d.code === "code_value_shape_limit"),
+    false,
+  );
+});
+test("PR91 identical singleton choices do not consume the shape budget twice", () => {
+  const declarations = Array.from(
+    { length: 60 },
+    (_, i) => `const v${i}='literal${i}';`,
+  ).join("");
+  const { ctx, flow } = codeFlow(
+    declarations +
+      "if($json.flag){}".repeat(55) +
+      "return [{json:{base:'https://example.test'}}];",
+  );
+  assert.equal(
+    flow.output(key(ctx, "Code"), "base").constant,
+    "https://example.test",
+  );
+  assert.equal(
+    flow.diagnostics.some((d) => d.code === "code_value_shape_limit"),
+    false,
+  );
+});
+
 const python = (sources) =>
   JSON.parse(
     execFileSync(

@@ -340,43 +340,6 @@ test("PR91 projection review recursive dependencies include caller Set transform
   );
 });
 
-test("PR91 projection review Python direct helpers receive actual argument provenance", () => {
-  const sources = [
-    "import os\ndef run(_json):\n os.system(_json['cmd'])\nrun(_json)",
-    "import os\ndef run(_json):\n os.system(_json['cmd'])\nrun({'cmd':'public'})",
-    "import os\ndef run(data):\n os.system(data['cmd'])\nrun(data=_json)",
-    "import sqlite3\ndef run(cur, data):\n cur.execute(data['query'])\ncur=sqlite3.connect(':memory:').cursor()\nrun(cur, _json)",
-    "import os\ndef run(_json):\n os.system(_json['cmd'])\ndef other(_json):\n return _json\nother(_json)\nrun({'cmd':'public'})",
-    "import os\ndef run(data=_json):\n os.system(data['cmd'])\nrun()",
-    "import os\ndef run(first, second):\n os.system(second['cmd'])\nrun(*args, _json)",
-  ];
-  const result = python(sources, "code");
-  for (const index of [0, 2, 5, 6])
-    assert.ok(
-      result.findings.some(
-        (f) =>
-          f.fieldIndex === index &&
-          f.code === "python_external_input_shell_call",
-      ),
-      String(index),
-    );
-  for (const index of [1, 4])
-    assert.equal(
-      result.findings.some(
-        (f) =>
-          f.fieldIndex === index &&
-          f.code === "python_external_input_shell_call",
-      ),
-      false,
-      String(index),
-    );
-  assert.ok(
-    result.findings.some(
-      (f) => f.fieldIndex === 3 && f.code === "python_external_input_sql_call",
-    ),
-  );
-});
-
 test("PR91 projection review Python helper argument limits retain public evidence", async () => {
   const parameters = Array.from({ length: 30 }, (_, i) => "p" + i).join(",");
   const helperBody = Array.from(

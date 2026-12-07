@@ -394,6 +394,8 @@ function shellCommands(source: string, depth = 0): Parsed {
   flush("");
   for (const command of result.commands) {
     const invocation = shellInvocation(command);
+    // Sourced file contents are outside this lexical profile.
+    if (["source", "."].includes(executable(command))) result.complete = false;
     if (interpreterInputMode(command) === "unknown") result.complete = false;
     if (downloadOutput(command) === "unknown") result.complete = false;
     if (invocation?.mode === "unknown") result.complete = false;
@@ -615,8 +617,30 @@ const interpreterInvocation = (
 const interpreterInputMode = (
   command: Command,
 ): ShellInvocation["mode"] | undefined => interpreterInvocation(command)?.mode;
-const executesStdin = (command: Command): boolean =>
-  interpreterInputMode(command) === "stdin" && !command.stdinRedirected;
+const executesStdin = (command: Command): boolean => {
+  if (command.stdinRedirected) return false;
+  if (interpreterInputMode(command) === "stdin") return true;
+  const invocation = shellInvocation(command);
+  const at = invocation?.scriptIndex;
+  if (
+    invocation?.mode !== "command" ||
+    at === undefined ||
+    !command.literals[at]
+  )
+    return false;
+  // A literal shell command can explicitly source its inherited pipe. This
+  // preserves the candidate, while shellCommands marks sourcing unsupported.
+  return shellCommands(command.words[at]!).commands.some((part) => {
+    const start = executableIndex(part);
+    return (
+      start !== undefined &&
+      !part.stdinRedirected &&
+      ["source", "."].includes(executable(part)) &&
+      part.literals[start + 1] === true &&
+      part.words[start + 1] === "/dev/stdin"
+    );
+  });
+};
 
 type PositionalBinding = { text?: string; downloaded: boolean };
 type ExpansionBudget = { remaining: number; complete: boolean };

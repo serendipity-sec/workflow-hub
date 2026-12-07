@@ -993,11 +993,30 @@ export function analyzeBoundedCode(
   };
   const choice = (values: AbstractValue[], depth = 0): AbstractValue => {
     if (!values.length) return host.literal(undefined);
+    // Identical branch states add no alternative. Bound each value before the
+    // structural comparison; ids alone cannot distinguish mutable hash state.
+    const unique: AbstractValue[] = [];
+    const byId = new Map<string, AbstractValue[]>();
+    for (const value of values) {
+      if (!shapeFits([value])) {
+        hardOpaque = true;
+        return unknown("code_value_shape_limit", values);
+      }
+      const group = byId.get(value.valueId) ?? [];
+      if (!group.some((existing) => isDeepStrictEqual(existing, value))) {
+        group.push(value);
+        unique.push(value);
+        byId.set(value.valueId, group);
+      }
+    }
+    values = unique;
+    // This survivor was already bounded above; do not charge the same walk
+    // again. Distinct survivors still need the aggregate node/depth limit.
+    if (values.length === 1) return structuredClone(values[0]!);
     if (!shapeFits(values)) {
       hardOpaque = true;
       return unknown("code_value_shape_limit", values);
     }
-    if (values.length === 1) return structuredClone(values[0]!);
     if (
       depth < 8 &&
       values.every((value) => value.fields && value.fieldsComplete === true)

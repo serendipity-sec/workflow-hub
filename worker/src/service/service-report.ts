@@ -314,6 +314,34 @@ describe(
   "해당 코드의 입력·출력과 부작용을 검토하세요. LLM 설명도 별도 검증 없이 안전 판정으로 사용하지 않습니다.",
 );
 describe(
+  ["python_function_flow_unresolved"],
+  "analysisGaps",
+  "Python 함수별 실행 문맥 미지원",
+  "함수 인자·반환값의 가능한 출처를 합쳐 관찰했습니다. 호출별 값·클로저 셀·데코레이터 효과는 구분하지 않습니다.",
+  "호출별 인자와 반환값을 원본 코드에서 확인하세요. 후보에 표시된 경로가 실제로 연결되는지는 별도 검증이 필요합니다.",
+);
+describe(
+  ["python_class_flow_unresolved"],
+  "analysisGaps",
+  "Python 클래스 실행 흐름 미지원",
+  "클래스의 이름 조회·조건부 바인딩·데코레이터 실행 순서를 증명하지 않고 가능한 API와 입력 출처를 보존했습니다.",
+  "클래스 내부의 실제 바인딩과 호출 대상을 확인하세요.",
+);
+describe(
+  ["python_deferred_flow_unresolved"],
+  "analysisGaps",
+  "Python 지연 실행 미지원",
+  "제너레이터·비동기 본문에 있는 후보를 소스에서 관찰했습니다. 생성·소비·재개 여부와 순서는 확인하지 않았습니다.",
+  "본문이 소비되거나 재개되는 위치와 전달되는 입력을 확인하세요.",
+);
+describe(
+  ["python_control_flow_unresolved"],
+  "analysisGaps",
+  "Python 실행 순서의 일부가 미지원",
+  "재대입·분기·반복의 가능한 쓰기를 합쳐 후보를 보존했습니다. 실행 경로·반복 횟수·문장 순서에 따른 안전성은 증명하지 않습니다.",
+  "후보가 있는 분기의 실행 조건과 변수 재대입을 확인하세요.",
+);
+describe(
   [
     "sql_input_flow_partially_analyzed",
     "sql_parameter_binding_unresolved",
@@ -1186,6 +1214,8 @@ const assessment11EvidenceDescriptions: Record<string, string> = {
     "Python SQL 실행에 정적 문자열 상수가 아닌 동적 표현식이 전달됩니다. 매개변수 바인딩 여부를 확인하세요.",
   python_external_input_sql_call:
     "Python SQL 실행 인자에 모델·외부 입력 출처가 연결됩니다. 매개변수 바인딩이나 쿼리 제한을 확인하세요.",
+  python_external_input_reference:
+    "미지원 Python 구문이 있는 코드에서 모델·외부 입력 참조를 확인했습니다. 특정 호출로의 전달이나 실행을 확인한 결과는 아닙니다.",
   command_unpinned_remote_source_build_candidate:
     "원격 저장소 복제 뒤 커밋 해시 고정이나 무결성 검증 없이 빌드·설치 명령을 수행합니다. 공급망 변경 위험 검토 대상입니다.",
   command_remote_script_execution_candidate:
@@ -1337,6 +1367,10 @@ function findingCard(
     evidence: finding.evidence.slice(0, 32).map((item) => ({
       location: displayLocation(item.location),
       explanation:
+        (item.code === "python_external_input_sql_call" &&
+        finding.assumptions.includes("python_flow_alternatives_uncorrelated")
+          ? "Python SQL 실행 인자에 모델·외부 입력 출처가 연결될 가능성이 있습니다. 지원하지 않는 호출·분기 관계가 있어 실제 연결 여부와 매개변수 바인딩을 확인해야 합니다."
+          : undefined) ??
         (assessment11
           ? assessment11EvidenceDescriptions[item.code]
           : undefined) ??
