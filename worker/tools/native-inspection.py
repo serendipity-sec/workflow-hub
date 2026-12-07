@@ -486,9 +486,14 @@ def run(mode, fields):
                 helper_defaults = {}
                 helper_iterators = {}
                 helper_cells = {}
+                call_return_facts = {}
+                return_stack = []
                 active_cells = []
                 cell_journals = []
                 visible_cells = {}
+                bound_names = set()
+                possible_bound_names = set()
+                event_binding_reads = False
                 contexts_used = 0
                 active_generators = set()
                 parents = {id(child): parent for parent in nodes for child in ast.iter_child_nodes(parent)}
@@ -506,6 +511,42 @@ def run(mode, fields):
                         size += len(entry)
                     return "\x1f".join(sorted(selected))
 
+                def binding_fact(binding):
+                    return (binding in tainted, aliases.get(binding, ""), binding in db_connections, binding in db_cursors, binding in static_strings, binding in non_static)
+
+                def iterated_fact(iterable):
+                    if isinstance(iterable, (ast.Tuple, ast.List)) and iterable.elts and not any(isinstance(part, ast.Starred) for part in iterable.elts):
+                        facts = [expression_fact(part) for part in iterable.elts]
+                        result = facts[0]
+                        for fact in facts[1:]:
+                            result = merge_fact(result, fact)
+                        return result
+                    diagnostic("python_call_effect_unresolved", index)
+                    return (external(iterable), "", False, False, False, True)
+
+                def read_fact(item):
+                    nonlocal call_argument_work
+                    binding = key(item)
+                    fact = binding_fact(binding)
+                    if not event_binding_reads or not isinstance(item.ctx, ast.Load) or scopes[binding[0]]["kind"] != "class":
+                        return fact
+                    current = item
+                    while id(current) in parents:
+                        call_argument_work += 1
+                        if call_argument_work > 8192:
+                            diagnostic("python_call_argument_limit", index)
+                            break
+                        parent = parents[id(current)]
+                        if isinstance(parent, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+                            break
+                        if isinstance(parent, (ast.For, ast.AsyncFor)) and current in parent.body and any(isinstance(target, ast.Name) and key(target) == binding for target in ast.walk(parent.target)):
+                            return iterated_fact(parent.iter)
+                        current = parent
+                    if binding in bound_names:
+                        return fact
+                    global_fact = binding_fact((0, item.id))
+                    return merge_fact(global_fact, fact) if binding in possible_bound_names else global_fact
+
                 def name_of(item):
                     cached = evaluated.get(id(item))
                     if cached is not None:
@@ -520,7 +561,7 @@ def run(mode, fields):
                         item = item.value
                     if not isinstance(item, ast.Name):
                         return ""
-                    base = aliases.get(key(item), "")
+                    base = read_fact(item)[1]
                     if not base:
                         return ""
                     return join_aliases(*(p + ("." + ".".join(reversed(attributes)) if attributes else "") for p in alias_options(base)))
@@ -537,7 +578,7 @@ def run(mode, fields):
                             if fact[0]:
                                 return True
                             continue
-                        elif isinstance(part, ast.Name) and key(part) in tainted:
+                        elif isinstance(part, ast.Name) and read_fact(part)[0]:
                             return True
                         pending.extend(ast.iter_child_nodes(part))
                     return False
@@ -562,7 +603,7 @@ def run(mode, fields):
                 def is_connect_expr(expr):
                     if id(expr) in evaluated:
                         return evaluated[id(expr)][2]
-                    return (isinstance(expr, ast.Name) and key(expr) in db_connections) or isinstance(expr, ast.Call) and (
+                    return (isinstance(expr, ast.Name) and read_fact(expr)[2]) or isinstance(expr, ast.Call) and (
                         bool(set(alias_options(name_of(expr.func))) & db_connect_calls)
                         or (
                             isinstance(expr.func, ast.Attribute)
@@ -575,7 +616,7 @@ def run(mode, fields):
                     if id(expr) in evaluated:
                         return evaluated[id(expr)][3]
                     return (
-                        isinstance(expr, ast.Name) and key(expr) in db_cursors
+                        isinstance(expr, ast.Name) and read_fact(expr)[3]
                     ) or (
                         isinstance(expr, ast.Call)
                         and isinstance(expr.func, ast.Attribute)
@@ -591,11 +632,8 @@ def run(mode, fields):
                     if isinstance(expr, ast.Constant) and isinstance(expr.value, str):
                         return True
                     if isinstance(expr, ast.Name):
-                        return (
-                            key(expr) in static_strings
-                            and key(expr) not in non_static
-                            and key(expr) not in tainted
-                        )
+                        fact = read_fact(expr)
+                        return fact[4] and not fact[5] and not fact[0]
                     if isinstance(expr, ast.BinOp) and isinstance(expr.op, ast.Add):
                         return is_static_sql_expr(expr.left) and is_static_sql_expr(
                             expr.right
@@ -699,7 +737,7 @@ def run(mode, fields):
                         diagnostic("python_call_argument_limit", index)
                         return []
                     positional = [*function.args.posonlyargs, *function.args.args]
-                    named = {arg.arg: arg for arg in [*positional, *function.args.kwonlyargs]}
+                    named = {arg.arg: arg for arg in [*function.args.args, *function.args.kwonlyargs]}
                     arguments = []
                     unknown_arguments = []
                     position_uncertain = False
@@ -715,20 +753,41 @@ def run(mode, fields):
                                 position_uncertain = True
                         else:
                             (unknown_arguments if position_uncertain else arguments).append(argument)
+                    keywords, unknown_keywords = [], []
+                    for entry in call.keywords:
+                        if entry.arg is not None:
+                            keywords.append((entry.arg, entry.value))
+                            continue
+                        pending_mapping, mapping, known = [(None, entry.value)], {}, True
+                        while pending_mapping and call_argument_work <= 8192:
+                            call_argument_work += 1
+                            name, value = pending_mapping.pop()
+                            if name is not None:
+                                mapping[name] = value
+                            elif isinstance(value, ast.Dict) and all(key is None or isinstance(key, ast.Constant) and isinstance(key.value, str) for key in value.keys):
+                                pending_mapping.extend(reversed([(key.value if key is not None else None, actual) for key, actual in zip(value.keys, value.values)]))
+                            else:
+                                known = False
+                                break
+                        if known and not pending_mapping:
+                            keywords.extend(mapping.items())
+                        else:
+                            unknown_keywords.append(entry.value)
                     bound = [(formal, actual) for formal, actual in zip(positional, arguments)]
-                    bound.extend((named[entry.arg], entry.value) for entry in call.keywords if entry.arg in named)
-                    unknown_arguments.extend(entry.value for entry in call.keywords if entry.arg is None)
-                    if unknown_arguments:
-                        possible_arguments = ast.Tuple(elts=unknown_arguments, ctx=ast.Load())
-                        bound.extend((formal, possible_arguments) for formal in [*positional, *function.args.kwonlyargs, function.args.vararg, function.args.kwarg] if formal is not None)
-                    else:
-                        supplied = {formal.arg for formal, _ in bound}
-                        defaults = [*zip(positional[len(positional) - len(function.args.defaults):], function.args.defaults), *zip(function.args.kwonlyargs, function.args.kw_defaults)]
-                        bound.extend((formal, default) for formal, default in defaults if default is not None and formal.arg not in supplied)
+                    bound.extend((named[name], value) for name, value in keywords if name in named)
+                    supplied = {formal.arg for formal, _ in bound}
+                    if unknown_arguments or unknown_keywords:
+                        diagnostic("python_call_effect_unresolved", index)
+                        for formals, actuals in (([*positional, function.args.vararg], unknown_arguments), ([*named.values(), function.args.kwarg], unknown_keywords)):
+                            if actuals:
+                                possible_arguments = ast.Tuple(elts=actuals, ctx=ast.Load())
+                                bound.extend((formal, possible_arguments) for formal in formals if formal is not None and formal.arg not in supplied)
+                    defaults = [*zip(positional[len(positional) - len(function.args.defaults):], function.args.defaults), *zip(function.args.kwonlyargs, function.args.kw_defaults)]
+                    bound.extend((formal, default) for formal, default in defaults if default is not None and formal.arg not in supplied)
                     if function.args.vararg:
                         bound.extend((function.args.vararg, actual) for actual in arguments[len(positional):])
                     if function.args.kwarg:
-                        bound.extend((function.args.kwarg, entry.value) for entry in call.keywords if entry.arg is not None and entry.arg not in named)
+                        bound.extend((function.args.kwarg, value) for name, value in keywords if name not in named)
                     call_argument_work += len(bound)
                     if call_argument_work > 8192:
                         diagnostic("python_call_argument_limit", index)
@@ -943,6 +1002,25 @@ def run(mode, fields):
                 for owner, body in bodies.items():
                     if owner is not None:
                         free_bindings[owner] = {key(item) for item in body if isinstance(item, ast.Name) and owners[key(item)[0]] != owner}
+                        for item in body:
+                            if isinstance(item, (ast.Import, ast.ImportFrom)):
+                                bindings = [binding_key(entry.asname or entry.name.split(".")[0], item) for entry in item.names if entry.name != "*"]
+                            elif isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.ExceptHandler)) and item.name:
+                                bindings = [binding_key(item.name, item)]
+                            elif isinstance(item, (ast.MatchAs, ast.MatchStar)) and item.name:
+                                bindings = [binding_key(item.name, item)]
+                            elif isinstance(item, ast.MatchMapping) and item.rest:
+                                bindings = [binding_key(item.rest, item)]
+                            else:
+                                bindings = []
+                            free_bindings[owner].update(binding for binding in bindings if owners[binding[0]] != owner)
+                for item in nodes:
+                    name = item.name if isinstance(item, (ast.MatchAs, ast.MatchStar, ast.ExceptHandler)) else item.rest if isinstance(item, ast.MatchMapping) else None
+                    if name:
+                        owner = owners[node_scopes.get(id(item), 0)]
+                        binding = binding_key(name, item)
+                        if owner is not None and owners[binding[0]] != owner:
+                            free_bindings.setdefault(owner, set()).add(binding)
                 closure_work = 0
                 for owner in sorted(free_bindings, reverse=True):
                     parent = owners[scopes[owner]["parent"]]
@@ -994,9 +1072,6 @@ def run(mode, fields):
                     for owner, body in bodies.items()
                 }
 
-                def binding_fact(binding):
-                    return (binding in tainted, aliases.get(binding, ""), binding in db_connections, binding in db_cursors, binding in static_strings, binding in non_static)
-
                 def expression_fact(expr):
                     nonlocal call_argument_work
                     # Repeated argument/assignment walks share the invocation
@@ -1009,7 +1084,14 @@ def run(mode, fields):
                     static = is_static_sql_expr(expr)
                     alias = generator_reference(expr) if isinstance(expr, ast.GeneratorExp) else name_of(expr)
                     if isinstance(expr, ast.IfExp):
-                        alias = join_aliases(expression_fact(expr.body)[1], expression_fact(expr.orelse)[1])
+                        left, right = expression_fact(expr.body)[1], expression_fact(expr.orelse)[1]
+                        alias = join_aliases(left or "@unknown-callable", right or "@unknown-callable") if left or right else ""
+                    if isinstance(expr, ast.Lambda):
+                        positional = [*expr.args.posonlyargs, *expr.args.args]
+                        if len(positional) == 1 and not expr.args.vararg and not expr.args.kwarg and not expr.args.kwonlyargs and isinstance(expr.body, ast.Name) and key(expr.body) == binding_key(positional[0].arg, positional[0]):
+                            alias = "@identity-decorator"
+                    if isinstance(expr, ast.Call) and call_return_facts.get(id(expr), (None, None))[1] == "@identity-decorator":
+                        alias = "@identity-decorator"
                     if isinstance(expr, ast.Call) and name_of(expr.func) == "builtins.iter":
                         arguments, uncertain = consumer_arguments(expr)
                         if not uncertain and len(arguments) == 1:
@@ -1026,12 +1108,15 @@ def run(mode, fields):
                     cell[binding] = fact
 
                 def put_fact(binding, fact, weak=False, alias_weak=None):
+                    possible_bound_names.add(binding)
+                    if not (weak if alias_weak is None else alias_weak):
+                        bound_names.add(binding)
                     influenced, alias, connection, cursor_type, static, dynamic = fact
                     if weak:
                         prior = binding_fact(binding)
                         influenced = influenced or prior[0]
                         if alias_weak is not False:
-                            alias = join_aliases(alias, prior[1])
+                            alias = join_aliases(alias or ("@unknown-callable" if prior[1] else ""), prior[1])
                         connection = connection or prior[2]
                         cursor_type = cursor_type or prior[3]
                         static = static and prior[4]
@@ -1231,6 +1316,48 @@ def run(mode, fields):
                             arguments.append(argument)
                     return arguments, uncertain
 
+                def unresolved_deferred(argument):
+                    nonlocal call_argument_work
+                    pending, seen = [argument], set()
+                    while pending and call_argument_work <= 8192:
+                        part = pending.pop()
+                        call_argument_work += 1
+                        references = alias_options(expression_fact(part)[1])
+                        deferred = False
+                        for reference in references:
+                            if reference in seen:
+                                continue
+                            seen.add(reference)
+                            if reference.startswith("@deferred:"):
+                                deferred = True
+                                diagnostic("python_call_effect_unresolved", index)
+                                target = reference[len("@deferred:"):]
+                                if target in helper_refs:
+                                    unresolved_effect(helper_refs[target], reference=target)
+                            elif reference in deferred_expressions:
+                                deferred = True
+                                diagnostic("python_call_effect_unresolved", index)
+                                cells = helper_cells.get(reference, {})
+                                for member in deferred_ordered.get(id(deferred_expressions[reference]), []):
+                                    call_argument_work += 1
+                                    if call_argument_work > 8192:
+                                        break
+                                    if isinstance(member, ast.Call):
+                                        fact = cells.get(key(member.func), {}).get(key(member.func)) if isinstance(member.func, ast.Name) else None
+                                        for option in alias_options(fact[1] if fact is not None else name_of(member.func)):
+                                            if option in helper_refs:
+                                                unresolved_effect(helper_refs[option], reference=option)
+                                    elif isinstance(member, ast.NamedExpr) and isinstance(member.target, ast.Name):
+                                        binding = key(member.target)
+                                        cell = cells.get(binding, current_cell(binding))
+                                        fact = cell.get(binding, (False, "", False, False, False, True)) if cell is not None else binding_fact(binding)
+                                        unknown = (fact[0] or binding in baseline[1], fact[1], fact[2], fact[3], False, True)
+                                        apply_effects({(binding, id(cell) if cell is not None else 0): (unknown, False, cell)}, True)
+                        if not deferred:
+                            pending.extend(child for child in ast.iter_child_nodes(part) if isinstance(child, ast.expr))
+                    if pending or call_argument_work > 8192:
+                        diagnostic("python_call_argument_limit", index)
+
                 def consume_call(item):
                     consumers = {
                         "asyncio.run": (1, 1), "builtins.list": (0, 1),
@@ -1239,8 +1366,12 @@ def run(mode, fields):
                         "builtins.any": (1, 1), "builtins.all": (1, 1),
                         "builtins.sorted": (1, 1),
                     }
-                    for consumer in alias_options(name_of(item.func)):
+                    options = alias_options(name_of(item.func))
+                    opaque = not options
+                    for consumer in options:
+                        recognized = consumer in helper_refs or consumer in ("builtins.iter", "builtins.print", "builtins.open", "@identity-decorator")
                         if consumer in ("builtins.min", "builtins.max") or consumer in consumers:
+                            recognized = True
                             arguments, uncertain = consumer_arguments(item)
                             if consumer in ("builtins.min", "builtins.max"):
                                 if len(arguments) == 1:
@@ -1252,14 +1383,21 @@ def run(mode, fields):
                             if uncertain or any(entry.arg is None or entry.arg == "key" and not (isinstance(entry.value, ast.Constant) and entry.value.value is None) for entry in item.keywords):
                                 diagnostic("python_call_effect_unresolved", index)
                         elif consumer.rsplit(".", 1)[0] in deferred_expressions and consumer.rsplit(".", 1)[-1] in ("__next__", "send"):
+                            recognized = True
                             consume_deferred(item, consumer.rsplit(".", 1)[0])
                         elif consumer.startswith("@deferred:") and consumer.rsplit(".", 1)[-1] in ("__next__", "send", "throw", "close", "asend", "athrow", "aclose"):
+                            recognized = True
                             reference = consumer[len("@deferred:"):].rsplit(".", 1)[0]
                             function = helper_refs.get(reference)
                             if function is not None:
                                 unresolved_effect(function, reference=reference)
+                        opaque = opaque or not recognized
+                    if opaque:
+                        for argument in [*item.args, *(entry.value for entry in item.keywords)]:
+                            unresolved_deferred(argument)
 
                 def visit_call(call, depth, conditional):
+                    call_return_facts.pop(id(call), None)
                     options = alias_options(name_of(call.func))
                     deferred = []
                     for reference in options:
@@ -1335,7 +1473,10 @@ def run(mode, fields):
                         unresolved_effect(function, reference=reference)
                         return
                     if signature in summaries:
-                        apply_effects(summaries[signature], conditional)
+                        effects, returned = summaries[signature]
+                        prior = call_return_facts.get(id(call))
+                        call_return_facts[id(call)] = returned if prior is None else merge_fact(prior, returned)
+                        apply_effects(effects, conditional)
                         return
                     if contexts_used >= 128:
                         diagnostic("python_call_argument_limit", index)
@@ -1344,10 +1485,12 @@ def run(mode, fields):
                     contexts_used += 1
                     active_functions.add(id(function))
                     instances_before = len(function_instances)
-                    effects = inspect_context(function, facts, cells, depth + 1)
+                    effects, returned = inspect_context(function, facts, cells, depth + 1)
                     active_functions.remove(id(function))
                     if len(function_instances) == instances_before and not any(isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) for item in body):
-                        summaries[signature] = effects
+                        summaries[signature] = (effects, returned)
+                    prior = call_return_facts.get(id(call))
+                    call_return_facts[id(call)] = returned if prior is None else merge_fact(prior, returned)
                     apply_effects(effects, conditional)
 
                 def conditionally_executed(item):
@@ -1410,7 +1553,7 @@ def run(mode, fields):
                                         record_write(binding, False)
                                         if owners[binding[0]] != owner:
                                             diagnostic("python_call_effect_unresolved", index)
-                    event_types = (ast.expr, ast.Assign, ast.AnnAssign, ast.AugAssign, ast.Import, ast.ImportFrom, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Return, ast.Raise)
+                    event_types = (ast.expr, ast.Assign, ast.AnnAssign, ast.AugAssign, ast.Import, ast.ImportFrom, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Return, ast.Raise, ast.Delete, ast.MatchAs, ast.MatchStar, ast.MatchMapping)
                     events = [item for item in ordered_bodies.get(owner, []) if isinstance(item, event_types) and id(item) not in deferred_owners]
                     for item in events:
                         conditional = conditionally_executed(item)
@@ -1421,7 +1564,7 @@ def run(mode, fields):
                             incomplete_scopes.add(owner)
                             return
                         if isinstance(item, ast.Call):
-                            deferred = visit_call(item, depth, conservative)
+                            deferred = visit_call(item, depth, conservative or conditional)
                             consume_call(item)
                             inspect_calls([item])
                             fact = expression_fact(item)
@@ -1453,12 +1596,61 @@ def run(mode, fields):
                                     reference = function_instances.get(signature, reference)
                                     if reference not in helper_defaults:
                                         diagnostic("python_call_argument_limit", index)
+                            definition_fact = (False, reference, False, False, False, True)
+                            if item.decorator_list:
+                                diagnostic("python_call_effect_unresolved", index)
+                                argument = ast.copy_location(ast.Constant(value=None), item)
+                                evaluated[id(argument)] = definition_fact
+                                for decorator in reversed(item.decorator_list):
+                                    application = ast.copy_location(ast.Call(func=decorator, args=[argument], keywords=[]), item)
+                                    node_scopes[id(application)] = node_scopes.get(id(item), 0)
+                                    options = alias_options(name_of(decorator))
+                                    if any(option in helper_refs for option in options):
+                                        visit_call(application, depth, conservative or conditional)
+                                    unknown = not options or any(option not in helper_refs and option != "@identity-decorator" for option in options)
+                                    if unknown:
+                                        for target in list(static_strings):
+                                            call_argument_work += 1
+                                            put_fact(target, (*binding_fact(target)[:4], False, True))
+                                            record_write(target, False)
+                                    inspect_calls([application])
+                                    returned = call_return_facts.pop(id(application), None)
+                                    if "@identity-decorator" in options:
+                                        returned = definition_fact if returned is None else merge_fact(returned, definition_fact)
+                                    if unknown or returned is None:
+                                        unknown_fact = (False, "@unknown-callable", False, False, False, True)
+                                        returned = unknown_fact if returned is None else merge_fact(returned, unknown_fact)
+                                    definition_fact = returned
+                                    evaluated[id(argument)] = definition_fact
+                                evaluated.pop(id(argument), None)
                             binding = binding_key(item.name, item)
-                            put_fact(binding, (False, reference, False, False, False, True), conditional)
+                            put_fact(binding, definition_fact, conditional)
                             record_write(binding, not conditional)
                         elif isinstance(item, (ast.Return, ast.Raise)):
+                            if isinstance(item, ast.Return) and item.value is not None and return_stack:
+                                return_stack[-1].append(expression_fact(item.value))
                             if not conservative:
                                 break
+                        elif isinstance(item, ast.Delete):
+                            for target in item.targets:
+                                for name in ast.walk(target):
+                                    if isinstance(name, ast.Name):
+                                        binding = key(name)
+                                        if scopes[binding[0]]["kind"] == "class":
+                                            if not conditional:
+                                                put_fact(binding, (False, "", False, False, False, True))
+                                                possible_bound_names.discard(binding)
+                                            bound_names.discard(binding)
+                                        record_write(binding, False)
+                        elif isinstance(item, (ast.MatchAs, ast.MatchStar, ast.MatchMapping)):
+                            name = item.rest if isinstance(item, ast.MatchMapping) else item.name
+                            if name:
+                                statement = item
+                                while id(statement) in parents and not isinstance(statement, ast.Match):
+                                    statement = parents[id(statement)]
+                                binding = binding_key(name, item)
+                                put_fact(binding, (external(statement.subject) if isinstance(statement, ast.Match) else False, "", False, False, False, True), True)
+                                record_write(binding, False)
                         elif isinstance(item, (ast.Assign, ast.AnnAssign, ast.NamedExpr)) and item.value is not None:
                             targets = item.targets if isinstance(item, ast.Assign) else [item.target]
                             if id(item) in marker_unpacks:
@@ -1471,7 +1663,7 @@ def run(mode, fields):
                             for target, fact in assigned:
                                 for binding in ast.walk(target):
                                     if isinstance(binding, ast.Name) and isinstance(binding.ctx, ast.Store):
-                                        put_fact(key(binding), fact, conservative, alias_weak=conditional)
+                                        put_fact(key(binding), fact, conservative or conditional, alias_weak=conditional)
                                         record_write(key(binding), not conditional)
                         elif isinstance(item, ast.AugAssign):
                             if isinstance(item.target, ast.Name):
@@ -1499,6 +1691,13 @@ def run(mode, fields):
                                 record_write(binding, not conditional)
                         elif isinstance(item, ast.expr):
                             evaluated[id(item)] = expression_fact(item)
+                            if isinstance(item, ast.Name) and isinstance(item.ctx, ast.Store) and scopes[key(item)[0]]["kind"] == "class":
+                                current = item
+                                while id(current) in parents and not isinstance(parents[id(current)], ast.stmt):
+                                    current = parents[id(current)]
+                                statement = parents.get(id(current))
+                                if isinstance(statement, (ast.For, ast.AsyncFor)) and statement.target is current:
+                                    put_fact(key(item), iterated_fact(statement.iter), True)
                         if isinstance(item, ast.expr):
                             parent = parents.get(id(item))
                             if isinstance(parent, (ast.Await, ast.Starred)) or isinstance(parent, (ast.For, ast.AsyncFor)) and parent.iter is item:
@@ -1512,12 +1711,13 @@ def run(mode, fields):
                                     if parent.optional_vars is not None:
                                         for binding in ast.walk(parent.optional_vars):
                                             if isinstance(binding, ast.Name) and isinstance(binding.ctx, ast.Store):
+                                                put_fact(key(binding), binding_fact(key(binding)))
                                                 record_write(key(binding), False)
                     if owner is not None and call_argument_work <= 8192:
                         covered_scopes.add(owner)
 
                 def inspect_context(function, facts, cells, depth):
-                    nonlocal aliases, tainted, db_connections, db_cursors, static_strings, non_static, evaluated, evaluation_owner, visible_cells
+                    nonlocal aliases, tainted, db_connections, db_cursors, static_strings, non_static, evaluated, evaluation_owner, visible_cells, bound_names, possible_bound_names
                     saved_visible = visible_cells
                     owner = function_scopes[id(function)]
                     visible_cells = {binding: cell for binding, cell in visible_cells.items() if owners[binding[0]] != owner}
@@ -1532,6 +1732,10 @@ def run(mode, fields):
                     saved = (aliases, tainted, db_connections, db_cursors, static_strings, non_static)
                     owner = function_scopes[id(function)]
                     local = lambda binding: owners[binding[0]] == owner
+                    saved_bound = bound_names
+                    saved_possible_bound = possible_bound_names
+                    bound_names = {binding for binding in bound_names if not local(binding)}
+                    possible_bound_names = {binding for binding in possible_bound_names if not local(binding)}
                     # Caller globals and enclosing bindings stay current; only
                     # this invocation's local namespace is reset.
                     aliases = {binding: value for binding, value in saved[0].items() if not local(binding)}
@@ -1543,7 +1747,12 @@ def run(mode, fields):
                     for target, fact in facts.items():
                         put_fact(target, fact)
                     effect_stack.append({})
+                    return_stack.append([])
                     inspect_events(owner, depth)
+                    returned = return_stack.pop()
+                    result = returned[0] if returned else (False, "", False, False, False, True)
+                    for fact in returned[1:]:
+                        result = merge_fact(result, fact)
                     written = effect_stack.pop()
                     effects = {}
                     for (binding, identity), (certain, cell) in written.items():
@@ -1570,7 +1779,9 @@ def run(mode, fields):
                     aliases, tainted, db_connections, db_cursors, static_strings, non_static = saved
                     evaluated = saved_evaluated
                     evaluation_owner = saved_owner
-                    return effects
+                    bound_names = saved_bound
+                    possible_bound_names = saved_possible_bound
+                    return effects, result
 
                 # The module starts with lexical APIs and input sources, rather
                 # than the fixed point of assignments in future helper bodies.
@@ -1578,7 +1789,9 @@ def run(mode, fields):
                 tainted = {(0, name) for name in ({"_query", "query"} if field.get("inputProfile") == "model_tool" else {"_json", "_input", "_items", "_item", "items"})}
                 db_connections, db_cursors, static_strings = set(), set(), set()
                 non_static = set(lexical_non_static)
+                event_binding_reads = True
                 inspect_events(None, 0)
+                event_binding_reads = False
                 aliases, tainted, db_connections, db_cursors, static_strings, non_static = baseline
                 evaluated = {}
                 # A syntactic call is not evidence that its context was visited.

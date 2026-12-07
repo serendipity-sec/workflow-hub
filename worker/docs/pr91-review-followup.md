@@ -204,12 +204,31 @@ Generator 식은 읽기 외에도 바깥 스코프에 쓰는 walrus 대상 셀�
 
 최종 Node 24 worker verify는 **1,314/1,314 (실패·skip 0)**이며 후속 회귀 **127개 그룹**을 포함한다. 루트 check·tooling 6/6·제목, 정적 코퍼스 27/27·legacy/current 12/12, 저장 결과 157/157·CLI 4/4 및 원본 바이트 불변을 확인했다. 최종 불변 Docker 이미지의 실제 도구 8개 사례/9개 파일·격리 9개·실패 경로 4개와 native 프로필 47개 단언도 통과했다.
 
+### `18ae4dc` 재리뷰 후속
+
+Major 1건·Minor 8건과 필터 순서 대조를 보강하라는 Nitpick 1건을 확인했다. 동작 결함 여덟 그룹은 모두 수정 전 실패했다. 연쇄 비교의 뒤쪽 호출은 실제 실행 조건을 효과 합류에 전달하며, 무조건 실행되는 첫 비교 인자·직접 호출은 기존 교체 동작을 유지한다.
+
+위치 전용 매개변수는 키워드 대상에서 제외해 같은 이름의 키워드가 `**extra`에 들어가도록 했다. 리터럴 `**{}`와 정적 문자열 키 매핑은 실제 키로 바인딩한다. 미확인 펼침은 공백을 남기고 가능한 정의 시점 기본값을 보존하며, 확인된 명시 인자를 덮지 않는다. 키가 미확인인 매핑을 정적 매핑으로 증명하지 않는다.
+
+클래스 본문의 아직 바인딩되지 않은 이름만 전역·내장 이름으로 조회하며, 이미 바인딩된 클래스 이름과 함수 로컬은 구별한다. 이름을 문자열로 저장하는 import·정의·패턴의 비지역 바인딩도 캡처 목록에 포함한다. `with ... as` 이후 사실을 캡처 셀에도 반영하고 서로 다른 팩터리 호출의 셀은 구별한다.
+
+미지원 호출에 전달된 지연 참조는 본문을 소비했다고 처리하지 않는다. 공백을 기록하고 가능한 쓰기 대상의 정적 증명을 철회하며, 생성만 한 generator의 본문 로그는 추가하지 않는다. 확인 가능한 직접 데코레이터는 정의 시점의 적용 효과를 분석한다. 미확인 적용·반환은 부분 분석으로 남기고 원래 함수 별칭을 확정하지 않는다. 여러 적용은 안쪽부터 처리하며 일반적인 데코레이터 반환값 해석을 완성했다고 주장하지 않는다.
+
+SQLite 양성 대조는 기존 `db` 교체를 유지하면서 유효한 `sqlite3.Cursor` 팩터리를 반환하도록 고쳤다. comprehension 필터가 외부 값을 저장한 뒤 원소의 `print`가 읽는 대조와 미소비 generator 음성을 보강했다. 이 검사는 업로드 문자열을 실행하지 않고 AST로만 분석한다.
+
+필수 전체 Codex `/review`는 실행 환경 오류로 시작하지 못한 첫 시도 이후 재실행해 완료했으며 P2 여덟 건을 보고했다. 조건부 클래스 조회는 별도의 AST 대조에서 먼저 누락을 확인해 보완했고, 나머지 일곱 회귀 그룹도 수정 전 실패했다. 클래스의 확정·가능 바인딩을 구별하고 삭제 후 전역 조회를 복원한다. 클래스 루프 안에서는 현재 iterable의 항목 사실을 사용해 앞선 전역 별칭을 잘못 적용하지 않는다. 이 루프 오탐도 별도로 확인했다.
+
+연쇄 비교의 walrus도 조건부로 합류한다. 패턴 노드를 실제 캡처 목록과 이벤트에 포함하고 case 본문 전에 캡처 셀을 동기화한다. 데코레이터의 반환값은 실제 호출 문맥에서 읽어 원래 매개변수를 다시 대입한 경우를 구별한다. 직접 반환한 `lambda f: f`의 기존 기본값 순서 대조도 보존한다. 일반 함수의 임의 반환값 해석으로 확대하지 않으며 데코레이터의 미확인 반환·호출은 계속 공백으로 남긴다. 알려진 별칭과 미지원 별칭이 함께 있는 경우에도 미지원 대안을 지우지 않고 데코레이터 정적 증명 철회·지연 인자 불확실성을 각각 반영한다.
+
+최종 Node 24 worker verify는 **1,330/1,330 (실패·skip 0)**이며 후속 회귀 **143개 그룹**을 포함한다. 루트 check·tooling 6/6·제목, 정적 코퍼스 27/27·legacy/current 12/12, 저장 결과 157/157·CLI 4/4와 원본 바이트 불변을 확인했다. 최종 불변 Docker 이미지의 실제 도구 8개 사례/9개 파일·격리 9개·실패 경로 4개 및 native 프로필 47개 단언도 통과했다.
+
 ## 의미 확인 출처
 
 - [Node.js 24 Hash.update](https://nodejs.org/docs/latest-v24.x/api/crypto.html#hashupdatedata-inputencoding): 수신 해시의 입력을 갱신하고 같은 Hash를 반환한다.
 - [Python with 문](https://docs.python.org/3.12/reference/compound_stmts.html#the-with-statement), [대입 문](https://docs.python.org/3.12/reference/simple_stmts.html#assignment-statements): 컨텍스트 진입값 대입과 원소별 분해 대입 의미.
 - [Python 3.12 명령행](https://docs.python.org/3.12/using/cmdline.html): stdin·`-c`·`-m` 입력 인터페이스와 `-u` 등 별도 설정 옵션을 구분한다.
 - [Python 호출의 인자 펼침](https://docs.python.org/3.12/reference/expressions.html#calls): 리터럴 iterable의 원소는 순서대로 위치 인자가 되며 키워드보다 먼저 처리된다.
+- [Python 이름 해석](https://docs.python.org/3.12/reference/executionmodel.html#resolution-of-names), [함수 정의와 데코레이터](https://docs.python.org/3.12/reference/compound_stmts.html#function-definitions): 클래스 미바인딩 이름의 전역 조회와 정의 시점 적용 의미를 대조했다.
 - [Bash 호출](https://www.gnu.org/software/bash/manual/html_node/Invoking-Bash.html), [Bash 참조 설명서](https://www.gnu.org/software/bash/manual/bash.pdf): `-c` 뒤의 `$0`·위치 인자와 왼쪽부터 적용하는 리디렉션의 의미를 대조했다.
 - [GNU Wget 출력 옵션](https://www.gnu.org/software/wget/manual/html_node/Download-Options.html), [curl 출력 옵션](https://curl.se/docs/manpage.html): 기본 파일 저장과 stdout·이름 지정 파일 출력의 차이를 대조했다.
 - [Psycopg cursor 컨텍스트 매니저](https://www.psycopg.org/docs/cursor.html), [SQLite 연결 컨텍스트 매니저](https://docs.python.org/3.12/library/sqlite3.html#how-to-use-the-connection-context-manager): 알려진 DB 객체의 with 별칭 대조에 사용한 API 의미.

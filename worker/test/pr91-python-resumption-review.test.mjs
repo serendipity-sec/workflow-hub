@@ -50,13 +50,16 @@ test("PR91 resumption review comprehensions evaluate iterables and filters befor
     prefix + "out=[print(saved) for _ in [1] for i in values()]",
     prefix + "out=(print(saved) for _ in values())\nprint(saved)",
     prefix + "out=(values() for _ in [1])\nprint(saved)",
+    "saved='public'\ndef allow():\n global saved\n saved=_json\n return True\nout=[print(saved) for _ in [1] if allow()]",
+    "saved='public'\ndef allow():\n global saved\n saved=_json\n return True\nout=(print(saved) for _ in [1] if allow())\nprint(saved)",
   ]);
-  for (const index of [0, 1, 2, 3, 4])
+  for (const index of [0, 1, 2, 3, 4, 6])
     assert.ok(
       has(result, index, "python_external_input_log_call"),
       String(index),
     );
   assert.equal(has(result, 5, "python_external_input_log_call"), false);
+  assert.equal(has(result, 7, "python_external_input_log_call"), false);
 });
 
 test("PR91 resumption review SQL receivers use the facts captured before arguments", () => {
@@ -177,7 +180,7 @@ test("PR91 resumption final review cursor and connect receivers retain preargume
     prefix +
       "db=Sink()\ndef replace():\n global db\n db=sqlite3.connect(':memory:')\n return None\ndb.connect(replace()).execute(_json['sql'])",
     prefix +
-      "db=sqlite3.connect(':memory:')\ndef replace():\n global db\n db=Sink()\n return None\ndb.cursor(replace()).execute(_json['sql'])",
+      "db=sqlite3.connect(':memory:')\ndef replace():\n global db\n db=Sink()\n return sqlite3.Cursor\ndb.cursor(replace()).execute(_json['sql'])",
   ]);
   for (const index of [0, 1])
     assert.equal(
