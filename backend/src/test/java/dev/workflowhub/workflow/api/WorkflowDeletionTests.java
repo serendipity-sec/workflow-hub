@@ -736,6 +736,45 @@ class WorkflowDeletionTests {
   }
 
   @Test
+  void purgingVersionDeletesItsGuideButPreservesOtherVersionGuide() throws Exception {
+    Workflow w = workflow("v1", "v1.1");
+    for (String label : List.of("v1", "v1.1")) {
+      jdbc.sql(
+              """
+          INSERT INTO workflow_hub.workflow_version_guides(version_id, content, model, generated_at)
+          VALUES (:version, 'synthetic guide', 'gpt-6-luna', now())
+          """)
+          .param("version", w.version(label))
+          .update();
+    }
+    mvc.perform(delete(VERSION, w.id(), w.version("v1")).with(user(OWNER)))
+        .andExpect(status().isOk());
+    assertThat(
+            jdbc.sql(
+                    "SELECT count(*) FROM workflow_hub.workflow_version_guides WHERE version_id = :id")
+                .param("id", w.version("v1"))
+                .query(Integer.class)
+                .single())
+        .isEqualTo(1);
+    expire(w.version("v1"));
+    purge.purgeDue();
+    assertThat(
+            jdbc.sql(
+                    "SELECT count(*) FROM workflow_hub.workflow_version_guides WHERE version_id = :id")
+                .param("id", w.version("v1"))
+                .query(Integer.class)
+                .single())
+        .isZero();
+    assertThat(
+            jdbc.sql(
+                    "SELECT count(*) FROM workflow_hub.workflow_version_guides WHERE version_id = :id")
+                .param("id", w.version("v1.1"))
+                .query(Integer.class)
+                .single())
+        .isEqualTo(1);
+  }
+
+  @Test
   void restoringOneVersionOfADeletedWorkflowRevivesTheWorkflowButNotTheOtherVersions()
       throws Exception {
     Workflow w = workflow("v1", "v1.1");

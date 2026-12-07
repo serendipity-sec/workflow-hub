@@ -49,14 +49,21 @@ public class PublicWorkflowQueryService {
       """;
   private static final String DETAIL =
       """
-      SELECT w.title, w.created_at AS workflow_created_at, published.*
+      SELECT w.title, w.created_at AS workflow_created_at, published.*,
+             g.content AS guide_content, g.generated_at AS guide_generated_at,
+             g.author_edited AS guide_author_edited
       FROM workflow_hub.workflows w
       JOIN LATERAL (
           SELECT v.id AS version_id, v.version AS version_label, v.created_at AS version_created_at,
                  p.published_at, p.content_sha256, v.size_bytes, p.author_display_name,
-                 p.source_url, p.redistribution_type, p.redistribution_note, p.scan_summary
+                 p.source_url, p.redistribution_type, p.redistribution_note, p.scan_summary,
+                 row_number() OVER (ORDER BY v.created_at DESC, v.id DESC) AS version_rank
           %s
       ) published ON TRUE
+      LEFT JOIN workflow_hub.workflow_version_guides g
+        ON g.version_id = published.version_id
+       AND (published.version_id = CAST(:selectedVersionId AS uuid)
+         OR (CAST(:selectedVersionId AS uuid) IS NULL AND published.version_rank = 1))
       WHERE w.id = :workflowId AND w.deleted_at IS NULL
       ORDER BY published.version_created_at DESC, published.version_id DESC
       """
@@ -135,6 +142,7 @@ public class PublicWorkflowQueryService {
     List<DetailRow> rows =
         jdbc.sql(DETAIL)
             .param("workflowId", workflow)
+            .param("selectedVersionId", selected)
             .query(
                 (rs, row) -> {
                   VersionSummary version = versionSummary(rs);
@@ -257,7 +265,13 @@ public class PublicWorkflowQueryService {
         rs.getString("source_url"),
         new Redistribution(type, rs.getString("redistribution_note"), summary),
         NOTICE,
-        mapper.readValue(rs.getString("scan_summary"), ScanSummary.class));
+        mapper.readValue(rs.getString("scan_summary"), ScanSummary.class),
+        rs.getString("guide_content") == null
+            ? null
+            : new Guide(
+                rs.getString("guide_content"),
+                rs.getObject("guide_generated_at") != null,
+                rs.getBoolean("guide_author_edited")));
   }
 
   private static VersionSummary versionSummary(ResultSet rs) throws SQLException {
@@ -382,7 +396,11 @@ public class PublicWorkflowQueryService {
       @JsonInclude(JsonInclude.Include.ALWAYS) String sourceUrl,
       Redistribution redistribution,
       String notice,
-      ScanSummary scanSummary) {}
+      ScanSummary scanSummary,
+      @JsonInclude(JsonInclude.Include.ALWAYS) Guide guide) {}
+
+  @io.swagger.v3.oas.annotations.media.Schema(name = "PublicWorkflowGuide")
+  public record Guide(String content, boolean aiGenerated, boolean authorEdited) {}
 
   public record Redistribution(
       String type, @JsonInclude(JsonInclude.Include.ALWAYS) String note, String summary) {}
