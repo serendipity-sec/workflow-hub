@@ -539,45 +539,65 @@ class WorkflowGuideTests {
   }
 
   @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
   void editRejectsGuideChangedDuringSecretScan() throws Exception {
     UUID workflow = UUID.randomUUID();
     UUID version = seed(workflow);
-    jdbc.sql(
-            """
-        INSERT INTO workflow_hub.workflow_version_guides(version_id, content, model, generated_at)
-        VALUES (:id, 'copied', 'gpt-6-luna', now())
-        """)
-        .param("id", version)
-        .update();
-    // 검사가 도는 동안 생성이 새 본문을 커밋한 상황을 만든다.
-    when(scanner.containsSecrets("stale edit"))
-        .thenAnswer(
-            invocation -> {
+    try {
+      jdbc.sql(
+              """
+          INSERT INTO workflow_hub.workflow_version_guides(version_id, content, model, generated_at)
+          VALUES (:id, 'copied', 'gpt-6-luna', now())
+          """)
+          .param("id", version)
+          .update();
+      // 검사가 도는 동안 다른 연결의 생성 요청이 새 본문을 커밋한 상황을 만든다.
+      when(scanner.containsSecrets("stale edit"))
+          .thenAnswer(
+              invocation -> {
+                try (var executor = Executors.newSingleThreadExecutor()) {
+                  executor
+                      .submit(
+                          () ->
+                              jdbc.sql(
+                                      """
+                                  UPDATE workflow_hub.workflow_version_guides
+                                  SET content = 'generated', updated_at = now(),
+                                      author_edited = false, generation_used = true
+                                  WHERE version_id = :id
+                                  """)
+                                  .param("id", version)
+                                  .update())
+                      .get(5, TimeUnit.SECONDS);
+                }
+                return false;
+              });
+      mvc.perform(
+              patch(GUIDE, workflow, version)
+                  .with(jwt().jwt(j -> j.subject("owner")))
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content("{\"content\":\"stale edit\"}"))
+          .andExpect(status().isConflict())
+          .andExpect(jsonPath("$.code").value("GUIDE_CHANGED"));
+      assertThat(
               jdbc.sql(
                       """
-                  UPDATE workflow_hub.workflow_version_guides
-                  SET content = 'generated', updated_at = updated_at + interval '1 second',
-                      author_edited = false, generation_used = true
-                  WHERE version_id = :id
+                  SELECT content || ':' || author_edited || ':' || generation_used
+                  FROM workflow_hub.workflow_version_guides WHERE version_id = :id
                   """)
                   .param("id", version)
-                  .update();
-              return false;
-            });
-    mvc.perform(
-            patch(GUIDE, workflow, version)
-                .with(jwt().jwt(j -> j.subject("owner")))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"content\":\"stale edit\"}"))
-        .andExpect(status().isConflict())
-        .andExpect(jsonPath("$.code").value("GUIDE_CHANGED"));
-    assertThat(
-            jdbc.sql(
-                    "SELECT content FROM workflow_hub.workflow_version_guides WHERE version_id = :id")
-                .param("id", version)
-                .query(String.class)
-                .single())
-        .isEqualTo("generated");
+                  .query(String.class)
+                  .single())
+          .isEqualTo("generated:false:true");
+    } finally {
+      jdbc.sql("DELETE FROM workflow_hub.workflow_version_guides WHERE version_id = :id")
+          .param("id", version)
+          .update();
+      jdbc.sql("DELETE FROM workflow_hub.workflow_versions WHERE id = :id")
+          .param("id", version)
+          .update();
+      jdbc.sql("DELETE FROM workflow_hub.workflows WHERE id = :id").param("id", workflow).update();
+    }
   }
 
   private UUID seed(UUID workflow) {
