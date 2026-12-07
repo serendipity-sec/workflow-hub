@@ -1,26 +1,23 @@
 import { useCallback } from 'react';
 import type { ChangeEvent } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 import { usePagedList } from '../../../shared/api/usePagedList';
-import { formatDateTime } from '../../../shared/format';
 import { Button } from '../../../shared/ui/Button';
-import { Icon } from '../../../shared/ui/Icon';
 import { PageHeader } from '../../../shared/ui/PageHeader';
 import {
   EmptyState,
   ErrorState,
   LoadingState,
 } from '../../../shared/ui/PageStates';
-import { Tag } from '../../../shared/ui/Tag';
 import { listPublicWorkflows } from '../api/publicApi';
 import type { PublicSort } from '../api/types';
+import { PublicWorkflowRow } from '../components/PublicWorkflowRow';
 import { WorkflowTabs } from '../components/WorkflowTabs';
 import { describeWorkflowError } from '../lib/errorMessages';
 import {
   DEFAULT_PUBLIC_SORT,
   PUBLIC_SORT_OPTIONS,
   parsePublicSort,
-  publicWorkflowPath,
 } from '../lib/publicWorkflow';
 import '../workflows.css';
 
@@ -89,32 +86,10 @@ function PublicRows({ sort }: { sort: PublicSort }) {
       )}
       {state.status === 'ready' && state.items.length > 0 && (
         <>
-          <ul className="row-list">
+          <ul className="row-list row-list-enter">
             {state.items.map((workflow) => (
               <li key={workflow.workflowId}>
-                <Link
-                  className="row-card"
-                  to={publicWorkflowPath(workflow.workflowId)}
-                >
-                  <span className="row-icon">
-                    <Icon name="file" size={20} />
-                  </span>
-                  <span className="row-main">
-                    <strong>{workflow.title}</strong>
-                    <span className="muted">
-                      {formatDateTime(
-                        workflow.latestPublishedVersion.createdAt,
-                      )}{' '}
-                      등록
-                    </span>
-                  </span>
-                  <Tag tone="dark">
-                    {workflow.latestPublishedVersion.versionLabel}
-                  </Tag>
-                  <span className="row-arrow">
-                    <Icon name="arrow-right" size={18} />
-                  </span>
-                </Link>
+                <PublicWorkflowRow workflow={workflow} />
               </li>
             ))}
           </ul>

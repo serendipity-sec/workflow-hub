@@ -8,7 +8,7 @@ import {
   LoadingState,
 } from '../../shared/ui/PageStates';
 import { listPublicWorkflows } from '../workflows/api/publicApi';
-import { PublicWorkflowCard } from '../workflows/components/PublicWorkflowCard';
+import { PublicWorkflowRow } from '../workflows/components/PublicWorkflowRow';
 import { describeWorkflowError } from '../workflows/lib/errorMessages';
 import { Panel } from './Panel';
 import { riseOrder } from './riseOrder';
@@ -31,14 +31,14 @@ export function PublicPreview() {
           <EmptyState title="아직 공개된 워크플로가 없습니다." />
         )}
         {state.status === 'ready' && state.data.items.length > 0 && (
-          <ul className="public-cards">
+          <ul className="row-list">
             {state.data.items.slice(0, PREVIEW_COUNT).map((workflow, index) => (
               <li
                 key={workflow.workflowId}
                 className="rise"
                 style={riseOrder(index + 1)}
               >
-                <PublicWorkflowCard workflow={workflow} />
+                <PublicWorkflowRow workflow={workflow} />
               </li>
             ))}
           </ul>

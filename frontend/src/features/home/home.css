@@ -37,12 +37,7 @@
   min-height: calc(100svh - var(--topbar-height));
   padding: 48px 20px;
   overflow: hidden;
-  background-color: var(--ink);
-  background-image:
-    linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
-  background-size: 44px 44px;
-  background-position: center;
+  background: var(--ink);
   color: #fff;
   text-align: center;
 }
@@ -56,6 +51,15 @@
 .hero-graph-narrow {
   display: none;
 }
+.hero-grid {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.07);
+}
+.hero-block {
+  fill: rgba(255, 255, 255, 0.035);
+  stroke: rgba(255, 255, 255, 0.24);
+  stroke-width: 1.5;
+}
 .hero-link,
 .hero-pulse {
   fill: none;
@@ -67,14 +71,12 @@
 .hero-pulse {
   stroke: #fff;
   stroke-linecap: round;
-  stroke-dasharray: 4 96;
+  stroke-dasharray: 18 82;
 }
-.hero-node {
-  fill: #202020;
-  stroke: rgba(255, 255, 255, 0.28);
-}
-.hero-dot {
-  fill: rgba(255, 255, 255, 0.75);
+.hero-port {
+  fill: var(--ink);
+  stroke: rgba(255, 255, 255, 0.7);
+  stroke-width: 2;
 }
 .hero-copy {
   display: grid;
@@ -124,8 +126,13 @@
   background: var(--bg);
 }
 .panel-dark {
+  overflow: hidden;
   background: var(--ink);
   color: #fff;
+}
+/* Quieter than in the hero: there is more text over it here. */
+.panel .hero-graph {
+  opacity: 0.7;
 }
 .panel-inner {
   display: grid;
@@ -166,10 +173,6 @@
 }
 
 /* ---------- Public workflows ---------- */
-.panel .public-card {
-  min-height: 220px;
-  padding: 32px;
-}
 .preview-more {
   justify-self: center;
 }
@@ -319,15 +322,21 @@
     --topbar-height: 151px;
     --overlap: 24px;
   }
+  .panel .hero-graph {
+    opacity: 0.4;
+  }
   .hero-graph-wide {
     display: none;
   }
   .hero-graph-narrow {
     display: block;
   }
-  .panel .public-card {
-    min-height: 0;
-    padding: 24px;
+  /* One narrow drawing, turned so neighbouring blocks differ. */
+  .panel-about .hero-graph-narrow {
+    transform: scaleX(-1);
+  }
+  .panel-cta .hero-graph-narrow {
+    transform: scaleY(-1);
   }
   .hero-actions .btn,
   .cta-actions .btn {

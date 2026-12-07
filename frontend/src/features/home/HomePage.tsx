@@ -66,7 +66,7 @@ export function HomePage() {
     <div className="home">
       <div ref={mark} className="hero-mark" />
       <section className={`hero ${reveal}`} aria-labelledby="hero-heading">
-        <HeroGraph />
+        <HeroGraph variant="hero" />
         <div className="hero-copy">
           <h1 id="hero-heading" className="rise">
             Workflow Hub
@@ -88,7 +88,7 @@ export function HomePage() {
 
       <PublicPreview />
 
-      <Panel headingId="about-heading" tone="dark">
+      <Panel headingId="about-heading" backdrop="about">
         <h2 id="about-heading" className="section-title rise">
           Workflow Hub는
         </h2>
@@ -129,7 +129,7 @@ export function HomePage() {
         </div>
       </Panel>
 
-      <Panel headingId="cta-heading" tone="dark">
+      <Panel headingId="cta-heading" backdrop="cta">
         <div className="cta">
           <h2 id="cta-heading" className="section-title rise">
             첫 워크플로를 등록해 보세요

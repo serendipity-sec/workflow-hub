@@ -159,7 +159,7 @@ function WorkflowRows({
       )}
       {state.status === 'ready' && state.items.length > 0 && (
         <>
-          <ul className="row-list">
+          <ul className="row-list row-list-enter">
             {state.items.map((workflow) => (
               <li key={workflow.workflowId}>
                 {isDeleted(workflow) ? (
