@@ -484,6 +484,7 @@ def run(mode, fields):
                 evaluation_owner = None
                 function_instances = {}
                 helper_defaults = {}
+                helper_iterators = {}
                 helper_cells = {}
                 active_cells = []
                 visible_cells = {}
@@ -565,8 +566,7 @@ def run(mode, fields):
                         or (
                             isinstance(expr.func, ast.Attribute)
                             and expr.func.attr == "connect"
-                            and isinstance(expr.func.value, ast.Name)
-                            and key(expr.func.value) in db_connections
+                            and is_connect_expr(expr.func.value)
                         )
                     )
 
@@ -580,11 +580,7 @@ def run(mode, fields):
                         and isinstance(expr.func, ast.Attribute)
                         and expr.func.attr == "cursor"
                         and (
-                            (
-                                isinstance(expr.func.value, ast.Name)
-                                and key(expr.func.value) in db_connections
-                            )
-                            or is_connect_expr(expr.func.value)
+                            is_connect_expr(expr.func.value)
                         )
                     )
 
@@ -676,12 +672,22 @@ def run(mode, fields):
                         children = [*item.decorator_list, item.args, *item.body]
                         if item.returns is not None:
                             children.append(item.returns)
+                    elif isinstance(item, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+                        elements = [item.key, item.value] if isinstance(item, ast.DictComp) else [item.elt]
+                        children = [*item.generators, *elements]
+                    elif isinstance(item, ast.comprehension):
+                        children = [item.iter, item.target, *item.ifs]
                     elif isinstance(item, (ast.For, ast.AsyncFor)):
                         children = [item.iter, item.target, *item.body, *item.orelse]
                     elif isinstance(item, ast.Dict):
                         children = [part for pair in zip(item.keys, item.values) for part in pair if part is not None]
                     pending_order.append((item, True))
                     pending_order.extend((child, False) for child in reversed(children))
+
+                deferred_ordered = {}
+                for item in ordered_nodes:
+                    if id(item) in deferred_owners:
+                        deferred_ordered.setdefault(deferred_owners[id(item)], []).append(item)
 
                 call_argument_work = 0
                 def bind_arguments(call, function):
@@ -849,11 +855,7 @@ def run(mode, fields):
                             isinstance(item.func, ast.Attribute)
                             and item.func.attr in ("execute", "executemany", "executescript")
                             and (
-                                (
-                                    isinstance(item.func.value, ast.Name)
-                                    and key(item.func.value) in (db_connections | db_cursors)
-                                )
-                                or is_cursor_expr(item.func.value)
+                                is_cursor_expr(item.func.value)
                                 or is_connect_expr(item.func.value)
                             )
                         ):
@@ -974,6 +976,13 @@ def run(mode, fields):
                         else:
                             writes = []
                         possible_writes[owner].update(binding for binding in writes if owners[binding[0]] != owner)
+                for item in nodes:
+                    name = item.name if isinstance(item, (ast.MatchAs, ast.MatchStar)) else item.rest if isinstance(item, ast.MatchMapping) else None
+                    if name:
+                        owner = owners[node_scopes.get(id(item), 0)]
+                        binding = binding_key(name, item)
+                        if owner is not None and owners[binding[0]] != owner:
+                            possible_writes.setdefault(owner, set()).add(binding)
                 for owner in sorted(possible_writes, reverse=True):
                     parent = owners[scopes[owner]["parent"]]
                     if parent is not None:
@@ -996,7 +1005,7 @@ def run(mode, fields):
                     if evaluation_owner is not None:
                         call_argument_work += 1 + sum(1 for _ in ast.iter_child_nodes(expr))
                     static = is_static_sql_expr(expr)
-                    alias = "@deferred-expression:" + str(id(expr)) if isinstance(expr, ast.GeneratorExp) else name_of(expr)
+                    alias = generator_reference(expr) if isinstance(expr, ast.GeneratorExp) else name_of(expr)
                     return (external(expr), alias, is_connect_expr(expr), is_cursor_expr(expr), static, not static)
 
                 def put_fact(binding, fact, weak=False):
@@ -1023,16 +1032,52 @@ def run(mode, fields):
                     fact = binding_fact(binding)
                     if binding in visible_cells:
                         visible_cells[binding][binding] = fact
-                    if active_cells and owners[binding[0]] == active_cells[-1][0]:
+                    if active_cells and current_cell(binding) is active_cells[-1][1]:
                         active_cells[-1][1][binding] = fact
 
-                def record_write(binding, certain):
-                    if effect_stack:
-                        # A later unconditional write replaces an earlier possible
-                        # write; a conditional one cannot establish must-write.
-                        effect_stack[-1][binding] = certain or effect_stack[-1].get(binding, False)
+                unspecified_cell = object()
 
-                def unresolved_effect(function, weak=True):
+                def current_cell(binding):
+                    return visible_cells.get(binding, next((bank for owner, bank in reversed(active_cells) if owners[binding[0]] == owner), None))
+
+                def generator_reference(expr):
+                    nonlocal call_argument_work
+                    base = "@deferred-expression:" + str(id(expr))
+                    if len(function_instances) >= 128:
+                        diagnostic("python_call_argument_limit", index)
+                        return base
+                    captures = {}
+                    local_scope = node_scopes.get(id(expr.elt), 0)
+                    for part in deferred_ordered.get(id(expr), []):
+                        call_argument_work += 1
+                        if call_argument_work > 8192:
+                            diagnostic("python_call_argument_limit", index)
+                            return base
+                        if isinstance(part, ast.Name) and isinstance(part.ctx, ast.Load):
+                            binding = key(part)
+                            if binding[0] not in (0, local_scope):
+                                cell = current_cell(binding)
+                                if cell is not None:
+                                    captures[binding] = cell
+                    reference = base + "@" + str(len(function_instances))
+                    function_instances[(id(expr), "generator", len(function_instances))] = reference
+                    deferred_expressions[reference] = expr
+                    helper_cells[reference] = captures
+                    helper_iterators[reference] = expression_fact(expr.generators[0].iter)
+                    return reference
+
+                def merge_fact(prior, fact):
+                    return (prior[0] or fact[0], join_aliases(prior[1], fact[1]), prior[2] or fact[2], prior[3] or fact[3], prior[4] and fact[4], prior[5] or fact[5])
+
+                def record_write(binding, certain, cell=unspecified_cell):
+                    if effect_stack:
+                        if cell is unspecified_cell:
+                            cell = current_cell(binding)
+                        target = (binding, id(cell) if cell is not None else 0)
+                        previous = effect_stack[-1].get(target)
+                        effect_stack[-1][target] = (certain or previous is not None and previous[0], cell)
+
+                def unresolved_effect(function, weak=True, reference=None):
                     owner = function_scopes[id(function)]
                     incomplete_scopes.add(owner)
                     writes = set()
@@ -1066,45 +1111,100 @@ def run(mode, fields):
                     writes = {binding for binding in writes if owners[binding[0]] != owner}
                     if writes:
                         diagnostic("python_call_effect_unresolved", index)
+                    effects = {}
                     for binding in writes:
-                        fact = binding_fact(binding)
-                        put_fact(binding, (fact[0] or binding in baseline[1], join_aliases(fact[1], baseline[0].get(binding, "")), fact[2] or binding in baseline[2], fact[3] or binding in baseline[3], False, True), weak)
-                        record_write(binding, False)
+                        cell = helper_cells.get(reference, {}).get(binding, current_cell(binding))
+                        fact = cell.get(binding, (False, "", False, False, False, True)) if cell is not None else binding_fact(binding)
+                        fact = (fact[0] or binding in baseline[1], join_aliases(fact[1], baseline[0].get(binding, "")), fact[2] or binding in baseline[2], fact[3] or binding in baseline[3], False, True)
+                        effects[(binding, id(cell) if cell is not None else 0)] = (fact, False, cell)
+                    apply_effects(effects, weak)
 
                 def apply_effects(effects, conditional=False):
-                    for binding, (fact, certain) in effects.items():
-                        put_fact(binding, fact, conditional or not certain)
-                        record_write(binding, certain and not conditional)
+                    for (binding, _), (fact, certain, cell) in effects.items():
+                        weak = conditional or not certain
+                        if cell is None or current_cell(binding) is cell:
+                            put_fact(binding, fact, weak)
+                        else:
+                            # A callee can mutate a different invocation's cell
+                            # with the same lexical name. Update that cell only.
+                            prior = cell.get(binding, (False, "", False, False, False, True))
+                            cell[binding] = merge_fact(prior, fact) if weak else fact
+                        record_write(binding, certain and not conditional, cell)
 
-                def consume_deferred(expr):
-                    nonlocal call_argument_work
-                    for reference in alias_options(expression_fact(expr)[1]):
+                def consume_generator(reference):
+                    nonlocal call_argument_work, visible_cells
+                    generator = deferred_expressions[reference]
+                    diagnostic("python_call_effect_unresolved", index)
+                    if reference in active_generators or call_argument_work > 8192:
+                        return
+                    active_generators.add(reference)
+                    cells = helper_cells.get(reference, {})
+                    saved = {binding: (binding_fact(binding), current_cell(binding)) for binding in cells}
+                    previous_visible = visible_cells
+                    visible_cells = {**visible_cells, **cells}
+                    for binding, cell in cells.items():
+                        put_fact(binding, cell.get(binding, (False, "", False, False, False, True)))
+                    first_iterable = generator.generators[0].iter
+                    previous_iterable = evaluated.get(id(first_iterable), unspecified_cell)
+                    if reference in helper_iterators:
+                        evaluated[id(first_iterable)] = helper_iterators[reference]
+                    consume_deferred(first_iterable)
+                    selected = deferred_ordered.get(id(generator), [])
+                    for part in selected:
+                        evaluated.pop(id(part), None)
+                    settle(selected, True)
+                    for part in selected:
+                        call_argument_work += 1
+                        if call_argument_work > 8192:
+                            diagnostic("python_call_argument_limit", index)
+                            break
+                        if isinstance(part, ast.Call):
+                            deferred = visit_call(part, 1, True)
+                            consume_call(part)
+                            inspect_calls([part])
+                            fact = expression_fact(part)
+                            evaluated[id(part)] = (fact[0], deferred, *fact[2:]) if deferred else fact
+                        elif isinstance(part, ast.NamedExpr) and isinstance(part.target, ast.Name):
+                            put_fact(key(part.target), expression_fact(part.value), True)
+                            record_write(key(part.target), False)
+                        elif isinstance(part, ast.expr):
+                            evaluated[id(part)] = expression_fact(part)
+                        parent = parents.get(id(part))
+                        if isinstance(parent, ast.comprehension):
+                            compound = parents.get(id(parent))
+                            if not isinstance(compound, ast.GeneratorExp) or compound is generator:
+                                consume_deferred(part)
+                    if previous_iterable is unspecified_cell:
+                        evaluated.pop(id(first_iterable), None)
+                    else:
+                        evaluated[id(first_iterable)] = previous_iterable
+                    visible_cells = previous_visible
+                    for binding, (fact, previous_cell) in saved.items():
+                        if previous_cell is not cells[binding]:
+                            put_fact(binding, fact)
+                    active_generators.remove(reference)
+
+                def consume_deferred(expr, reference_override=None):
+                    for reference in ([reference_override] if reference_override else alias_options(expression_fact(expr)[1])):
                         if reference in deferred_expressions:
-                            generator = deferred_expressions[reference]
-                            diagnostic("python_call_effect_unresolved", index)
-                            if reference in active_generators or call_argument_work > 8192:
-                                continue
-                            active_generators.add(reference)
-                            selected = [part for part in ordered_nodes if deferred_owners.get(id(part)) == id(generator)]
-                            for part in selected:
-                                evaluated.pop(id(part), None)
-                            settle(selected, True)
-                            for part in selected:
-                                call_argument_work += 1
-                                if call_argument_work > 8192:
-                                    diagnostic("python_call_argument_limit", index)
-                                    break
-                                if isinstance(part, ast.Call):
-                                    visit_call(part, 1, True)
-                                    inspect_calls([part])
-                                elif isinstance(part, ast.NamedExpr) and isinstance(part.target, ast.Name):
-                                    put_fact(key(part.target), expression_fact(part.value), True)
-                                    record_write(key(part.target), False)
-                            active_generators.remove(reference)
+                            consume_generator(reference)
                         elif reference.startswith("@deferred:"):
-                            function = helper_refs.get(reference[len("@deferred:"):])
+                            target = reference[len("@deferred:"):]
+                            function = helper_refs.get(target)
                             if function is not None:
-                                unresolved_effect(function)
+                                unresolved_effect(function, reference=target)
+
+                def consume_call(item):
+                    for consumer in alias_options(name_of(item.func)):
+                        if consumer in ("asyncio.run", "builtins.list", "builtins.tuple", "builtins.set", "builtins.next", "builtins.sum", "builtins.any", "builtins.all", "builtins.sorted"):
+                            for argument in [*item.args, *(entry.value for entry in item.keywords)]:
+                                consume_deferred(argument)
+                        elif consumer.rsplit(".", 1)[0] in deferred_expressions and consumer.rsplit(".", 1)[-1] in ("__next__", "send"):
+                            consume_deferred(item, consumer.rsplit(".", 1)[0])
+                        elif consumer.startswith("@deferred:") and consumer.rsplit(".", 1)[-1] in ("__next__", "send", "throw", "close", "asend", "athrow", "aclose"):
+                            function = helper_refs.get(consumer[len("@deferred:"):].rsplit(".", 1)[0])
+                            if function is not None:
+                                unresolved_effect(function, reference=consumer[len("@deferred:"):].rsplit(".", 1)[0])
 
                 def visit_call(call, depth, conditional):
                     options = alias_options(name_of(call.func))
@@ -1128,7 +1228,7 @@ def run(mode, fields):
                         return True
                     if depth >= 32 or call_argument_work > 8192:
                         diagnostic("python_call_argument_limit", index)
-                        unresolved_effect(function)
+                        unresolved_effect(function, reference=reference)
                         return
                     facts = {}
                     defaults = helper_defaults.get(reference, {})
@@ -1144,35 +1244,50 @@ def run(mode, fields):
                     free = {binding for collection in (aliases, tainted, db_connections, db_cursors, static_strings, non_static) for binding in collection if owners[binding[0]] != owner}
                     call_argument_work += len(free)
                     if call_argument_work > 8192:
-                        unresolved_effect(function)
+                        unresolved_effect(function, reference=reference)
                         return
                     captured = {binding: binding_fact(binding) for binding in free}
                     cells = helper_cells.get(reference, {})
                     captured.update((binding, cell.get(binding, (False, "", False, False, False, True))) for binding, cell in cells.items())
-                    signature = (reference, tuple(sorted(facts.items())), tuple(sorted(captured.items())))
+                    cell_snapshot = {}
+                    pending_refs = [option for fact in [*facts.values(), *captured.values()] for option in alias_options(fact[1])]
+                    seen_refs = set()
+                    while pending_refs and call_argument_work <= 8192:
+                        candidate = pending_refs.pop()
+                        if candidate in seen_refs:
+                            continue
+                        seen_refs.add(candidate)
+                        call_argument_work += 1
+                        for binding, cell in helper_cells.get(candidate, {}).items():
+                            call_argument_work += 1
+                            if call_argument_work > 8192:
+                                break
+                            fact = cell.get(binding, (False, "", False, False, False, True))
+                            cell_snapshot[(binding, id(cell))] = fact
+                            pending_refs.extend(alias_options(fact[1]))
+                    if call_argument_work > 8192:
+                        diagnostic("python_call_argument_limit", index)
+                        unresolved_effect(function, reference=reference)
+                        return
+                    signature = (reference, tuple(sorted(facts.items())), tuple(sorted(captured.items())), tuple(sorted(cell_snapshot.items())))
                     if id(function) in active_functions:
-                        unresolved_effect(function)
+                        unresolved_effect(function, reference=reference)
                         return
                     if signature in summaries:
                         apply_effects(summaries[signature], conditional)
-                        for binding in summaries[signature]:
-                            if binding in cells:
-                                cells[binding][binding] = binding_fact(binding)
                         return
                     if contexts_used >= 128:
                         diagnostic("python_call_argument_limit", index)
-                        unresolved_effect(function)
+                        unresolved_effect(function, reference=reference)
                         return
                     contexts_used += 1
                     active_functions.add(id(function))
+                    instances_before = len(function_instances)
                     effects = inspect_context(function, facts, cells, depth + 1)
                     active_functions.remove(id(function))
-                    if not any(isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) for item in body):
+                    if len(function_instances) == instances_before and not any(isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) for item in body):
                         summaries[signature] = effects
                     apply_effects(effects, conditional)
-                    for binding in effects:
-                        if binding in cells:
-                            cells[binding][binding] = binding_fact(binding)
 
                 def inspect_events(owner, depth):
                     nonlocal call_argument_work
@@ -1214,14 +1329,7 @@ def run(mode, fields):
                             return
                         if isinstance(item, ast.Call):
                             deferred = visit_call(item, depth, conservative)
-                            for consumer in alias_options(name_of(item.func)):
-                                if consumer in ("asyncio.run", "builtins.list", "builtins.tuple", "builtins.set", "builtins.next", "builtins.sum", "builtins.any", "builtins.all", "builtins.sorted"):
-                                    for argument in [*item.args, *(entry.value for entry in item.keywords)]:
-                                        consume_deferred(argument)
-                                elif consumer.startswith("@deferred:") and consumer.rsplit(".", 1)[-1] in ("__next__", "send", "throw", "close", "asend", "athrow", "aclose"):
-                                    function = helper_refs.get(consumer[len("@deferred:"):].rsplit(".", 1)[0])
-                                    if function is not None:
-                                        unresolved_effect(function)
+                            consume_call(item)
                             inspect_calls([item])
                             fact = expression_fact(item)
                             evaluated[id(item)] = (fact[0], deferred, *fact[2:]) if deferred else fact
@@ -1238,7 +1346,7 @@ def run(mode, fields):
                                 for binding in free_bindings.get(child_owner, set()):
                                     if binding[0] == 0:
                                         continue
-                                    cell = next((bank for scope, bank in reversed(active_cells) if owners[binding[0]] == scope), visible_cells.get(binding))
+                                    cell = visible_cells.get(binding, next((bank for scope, bank in reversed(active_cells) if owners[binding[0]] == scope), None))
                                     if cell is not None:
                                         captures[binding] = cell
                                 if defaults or captures:
@@ -1302,6 +1410,8 @@ def run(mode, fields):
                             parent = parents.get(id(item))
                             if isinstance(parent, (ast.Await, ast.Starred)) or isinstance(parent, (ast.For, ast.AsyncFor)) and parent.iter is item:
                                 consume_deferred(item)
+                            elif isinstance(parent, ast.comprehension) and parent.iter is item and not isinstance(parents.get(id(parent)), ast.GeneratorExp):
+                                consume_deferred(item)
                             if isinstance(parent, ast.withitem) and parent.context_expr is item:
                                 statement = parents.get(id(parent))
                                 if isinstance(statement, (ast.With, ast.AsyncWith)):
@@ -1316,7 +1426,9 @@ def run(mode, fields):
                 def inspect_context(function, facts, cells, depth):
                     nonlocal aliases, tainted, db_connections, db_cursors, static_strings, non_static, evaluated, evaluation_owner, visible_cells
                     saved_visible = visible_cells
-                    visible_cells = {**visible_cells, **cells}
+                    owner = function_scopes[id(function)]
+                    visible_cells = {binding: cell for binding, cell in visible_cells.items() if owners[binding[0]] != owner}
+                    visible_cells.update(cells)
                     bank = {}
                     active_cells.append((function_scopes[id(function)], bank))
                     saved_evaluated = evaluated
@@ -1339,12 +1451,18 @@ def run(mode, fields):
                     effect_stack.append({})
                     inspect_events(owner, depth)
                     written = effect_stack.pop()
-                    effects = {binding: (binding_fact(binding), certain) for binding, certain in written.items() if not local(binding)}
+                    effects = {}
+                    for (binding, identity), (certain, cell) in written.items():
+                        if cell is None or current_cell(binding) is cell:
+                            fact = binding_fact(binding)
+                            if cell is not None:
+                                cell[binding] = fact
+                        else:
+                            fact = cell.get(binding, (False, "", False, False, False, True))
+                        if not local(binding) or cell is not bank:
+                            effects[(binding, identity)] = (fact, certain, cell)
                     for binding in {key(item) for item in bodies.get(owner, []) if isinstance(item, ast.Name) and local(key(item))} | set(bank):
                         bank[binding] = binding_fact(binding)
-                    for binding in written:
-                        if binding in visible_cells:
-                            visible_cells[binding][binding] = binding_fact(binding)
                     active_cells.pop()
                     visible_cells = saved_visible
                     aliases, tainted, db_connections, db_cursors, static_strings, non_static = saved
