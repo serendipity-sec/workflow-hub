@@ -3,6 +3,7 @@ import { z } from "zod";
 import { assessmentReportSchema } from "../contracts/assessment-contract.js";
 import { categories } from "../contracts/static-contract.js";
 import { buildServiceReport } from "./service-report.js";
+import type { ServiceReportRenderingProfile } from "./service-report.js";
 
 export const llmDefaults = {
   model: "z-ai/glm-5.3-flash",
@@ -102,9 +103,12 @@ const contextSchema = z.strictObject({
   ),
 });
 export type LlmContext = z.infer<typeof contextSchema>;
-export function createLlmContext(input: unknown): LlmContext {
+export function createLlmContext(
+  input: unknown,
+  renderingProfile?: ServiceReportRenderingProfile,
+): LlmContext {
   const report = assessmentReportSchema.parse(input);
-  const presentation = buildServiceReport(report);
+  const presentation = buildServiceReport(report, renderingProfile);
   const descriptions = new Map<
     string,
     { kind: LlmContext["references"][number]["kind"]; description: string }

@@ -350,6 +350,143 @@ export function analyzeToolEffects(
   return [finalize(result)];
 }
 
+/** Declared sendAndWait + If(data.approved === true) approval gate pairs. */
+function declaredApprovalGates(
+  context: Context,
+): { ifNode: NormalizedNode; approvalNode: NormalizedNode }[] {
+  const pinned = (node: NormalizedNode) =>
+    isObject(context.document.pinData) &&
+    Object.hasOwn(context.document.pinData, node.name);
+  const isApprovalWaitNode = (node: NormalizedNode): boolean =>
+    !node.disabled &&
+    !pinned(node) &&
+    node.parameters.operation === "sendAndWait" &&
+    (node.parameters.responseType ?? "approval") === "approval" &&
+    ((node.type === "n8n-nodes-base.emailSend" &&
+      node.typeVersion === 2.1 &&
+      (node.parameters.resource ?? "email") === "email") ||
+      (node.type === "n8n-nodes-base.gmail" &&
+        [2.1, 2.2].includes(node.typeVersion) &&
+        (node.parameters.resource ?? "message") === "message"));
+
+  const approvalsByKey = new Map<string, NormalizedNode>();
+  const approvalsByName = new Map<string, NormalizedNode>();
+  const duplicateNames = new Set<string>();
+  for (const node of context.nodes) {
+    if (!isApprovalWaitNode(node)) continue;
+    approvalsByKey.set(node.key, node);
+    if (approvalsByName.has(node.name)) duplicateNames.add(node.name);
+    else approvalsByName.set(node.name, node);
+  }
+  if (!approvalsByKey.size) return [];
+
+  const gates: { ifNode: NormalizedNode; approvalNode: NormalizedNode }[] = [];
+  for (const node of context.nodes) {
+    if (
+      node.disabled ||
+      pinned(node) ||
+      node.type !== "n8n-nodes-base.if" ||
+      ![2, 2.1, 2.2].includes(node.typeVersion) ||
+      node.raw.alwaysOutputData === true ||
+      node.raw.continueOnFail === true ||
+      (node.raw.onError !== undefined && node.raw.onError !== "stopWorkflow") ||
+      context.unsupportedEdges.some((edge) => edge.to === node.key)
+    )
+      continue;
+    const conditions = node.parameters.conditions;
+    if (!isObject(conditions) || !Array.isArray(conditions.conditions))
+      continue;
+    if (conditions.conditions.length !== 1 && conditions.combinator !== "and")
+      continue;
+    for (const entry of conditions.conditions) {
+      if (
+        !isObject(entry) ||
+        !isObject(entry.operator) ||
+        entry.operator.type !== "boolean" ||
+        entry.operator.operation !== "true" ||
+        typeof entry.leftValue !== "string"
+      )
+        continue;
+      if (
+        /^=\s*\{\{\s*\$json\.data\.approved\s*\}\}\s*$/.test(entry.leftValue)
+      ) {
+        const incoming = context.edges.filter((edge) => edge.to === node.key);
+        if (
+          incoming.length >= 1 &&
+          incoming.every((edge) => approvalsByKey.has(edge.from))
+        ) {
+          gates.push({
+            ifNode: node,
+            approvalNode: approvalsByKey.get(incoming[0]!.from)!,
+          });
+          break;
+        }
+      }
+      const refMatch =
+        /^=\s*\{\{\s*\$\(\s*(['"])([^'"]+)\1\s*\)\.(?:item|first\(\))\.json\.data\.approved\s*\}\}\s*$/.exec(
+          entry.leftValue,
+        );
+      if (refMatch && !duplicateNames.has(refMatch[2]!)) {
+        const referenced = approvalsByName.get(refMatch[2]!);
+        if (referenced && reaches(context, referenced.key, node.key)) {
+          gates.push({ ifNode: node, approvalNode: referenced });
+          break;
+        }
+      }
+    }
+  }
+  return gates;
+}
+
+function isGatedByApprovalIfTrueBranch(
+  context: Context,
+  ifNode: NormalizedNode,
+  targetKey: string,
+): boolean {
+  if (
+    targetKey === ifNode.key ||
+    context.unsupportedEdges.some((edge) => edge.to === targetKey)
+  )
+    return false;
+  const target = context.nodeByKey.get(targetKey);
+  if (!target || target.disabled) return false;
+
+  const entryKeys = context.nodes
+    .filter(
+      (candidate) =>
+        !context.edges.some((edge) => edge.to === candidate.key) ||
+        context.unsupportedEdges.some((edge) => edge.to === candidate.key),
+    )
+    .map((candidate) => candidate.key);
+  if (entryKeys.includes(targetKey)) return false;
+
+  const bfs = (starts: string[], skipTrueBranchOfIf: boolean): Set<string> => {
+    const visited = new Set<string>();
+    const queue = [...starts];
+    while (queue.length && visited.size <= 512) {
+      const current = queue.pop()!;
+      if (visited.has(current)) continue;
+      visited.add(current);
+      for (const edge of context.edges) {
+        if (edge.from !== current) continue;
+        if (skipTrueBranchOfIf && edge.from === ifNode.key && edge.output === 0)
+          continue;
+        if (!visited.has(edge.to)) queue.push(edge.to);
+      }
+    }
+    return visited;
+  };
+
+  const trueBranchStarts = context.edges
+    .filter((edge) => edge.from === ifNode.key && edge.output === 0)
+    .map((edge) => edge.to);
+  if (!trueBranchStarts.length) return false;
+  const fromTrue = bfs(trueBranchStarts, false);
+  if (!fromTrue.has(targetKey)) return false;
+  const withoutTrue = bfs(entryKeys, true);
+  return !withoutTrue.has(targetKey);
+}
+
 /** Error/retry/session/cycle candidates have concrete effects; graph existence alone is not a violation. */
 export function analyzeExecutionEffects(
   context: Context,
@@ -358,6 +495,7 @@ export function analyzeExecutionEffects(
 ): RuleResult[] {
   const result = rule("N8N_EXECUTION_EFFECT_PATHS"),
     graph = buildExecutionEffectGraph(context, flow);
+  const approvalGates = declaredApprovalGates(context);
   for (const node of context.nodes) {
     const effect = graph.effects.find((e) => e.node.key === node.key);
     const isMemory = node.type.startsWith(ai + "memory");
@@ -376,6 +514,21 @@ export function analyzeExecutionEffects(
       const mutating = ["write", "send", "execute", "subcall"].includes(
         effect.kind,
       );
+      if (mutating) {
+        for (const gate of approvalGates) {
+          if (isGatedByApprovalIfTrueBranch(context, gate.ifNode, node.key)) {
+            scope.finding(
+              "approval_gate_branch_declared",
+              "/parameters",
+              "info",
+              [gate.ifNode, gate.approvalNode],
+            );
+            scope.diagnostic(
+              "approval_subject_and_runtime_enforcement_unverified",
+            );
+          }
+        }
+      }
       if (node.raw.retryOnFail === true && effect.kind === "unknown")
         scope.diagnostic("retry_effect_operation_unresolved");
       if (node.raw.retryOnFail === true && mutating) {

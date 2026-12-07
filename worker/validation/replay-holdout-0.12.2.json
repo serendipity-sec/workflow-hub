@@ -1,0 +1,3101 @@
+{
+  "recordedAt": "2026-12-06T15:10:35.329397+00:00",
+  "engineVersion": "0.12.2",
+  "issue": 90,
+  "baseCommit": "572b07dbc040d2fbc9ea1e5c7777078b72c697a5",
+  "sourceStateSha256": "88f8d9f2149d1c53b09b6615188b01b8b31b08a39541fa1be99c84cf37e21719",
+  "sourceHashes": {
+    "worker/package-lock.json": "6e365cc1ce736bbe61e834e545ecfdfbe069b79e60bd2bbd78f7280148a94147",
+    "worker/package.json": "ce91e6de4e84aed2ce5cc5ddd7394a9929eeb1fbb52d4cb2a84ee80f7f2ffe2d",
+    "worker/src/analysis/analysis.ts": "2075d6d99f49bf0294bcb3d97028678f44fc11039f289e2330a4f2998b726e9e",
+    "worker/src/analysis/compare.ts": "156b81a365a39d4fceb73a8321a1f2104de39cd74d8189e1d754cd5365a1eb61",
+    "worker/src/analysis/static-compare.ts": "bee8e48af0fe2f0fa2087c97fecd30e9781c477d296d8db1415c731d5517027e",
+    "worker/src/analysis/static-engine.ts": "ef67b998ac934499337e94be77efdc4e49ad956e79d8028db7a56b525c420090",
+    "worker/src/analysis/static-evidence-budget.ts": "13173c3e05816071a988bc06d40704bc782197ad8d4435802d5b7d7c0cd00817",
+    "worker/src/assessment/assessment-change.ts": "a07a806def4079946a1a6969bca9fcac47bbcbcb53d38c1f641d146f6b964f57",
+    "worker/src/assessment/assessment-compare.ts": "4cdf8bfd599df8d6cc841a77954dc300ba563fbea55bc8e0ba584f36048c154c",
+    "worker/src/assessment/assessment-engine.ts": "87876c838e5e5f96b8049fc40404b81c9327aca64fa5445fadf1fcda7bc65f05",
+    "worker/src/assessment/assessment-environment.ts": "6c8abdb1f959b28ab7b97b1f2bdfe12a587272b549c22cbd878707c80019e55d",
+    "worker/src/assessment/assessment-evidence.ts": "a37f38370056f325a0cf75de635a301f19b1df108f64c1786e9a450f05be4cad",
+    "worker/src/assessment/assessment-policy.ts": "35afd18735345e81a37a676bbf74018d5fe91d2fad12c630ae3947d0ed231bf1",
+    "worker/src/assessment/assessment-subworkflows.ts": "0fa279cdf95d733a2702e548bdfd156cf9df651e929353be201fdbc50e18ee19",
+    "worker/src/assessment/assessment-summary.ts": "4c42d7a986bb4f37063a8847d8330e773715e106e68b3870979deb330b9bb4dd",
+    "worker/src/cli.ts": "06e09fdb035e64d520291d14b448fcd59afe49b3fe9ba413e7cc69768d9d63e2",
+    "worker/src/contracts/assessment-contract.ts": "90029fedf88be580b824738097f5588992226c1f864654f79ce960f9a5a65573",
+    "worker/src/contracts/contract.ts": "858c9260a69a08b5e1826f02d7d26bb51bf9d3dd7480f793afb06fe3618e3d98",
+    "worker/src/contracts/static-contract.ts": "46786953555dce84d61e41e1820df2621663ef61cd1e701ecd5c41bbf1dca2ef",
+    "worker/src/lambda/adapter.ts": "5044a9aef7e8fe864286b5d23de4f2203e80e7d3442cd546df98d090bf43e7dd",
+    "worker/src/lambda/child-entry.ts": "51ae00eefb171855184de7fbdfa0b9b5aa7e978f1cedc7d967d51d4bbd7006b4",
+    "worker/src/lambda/handler.ts": "54cea49e0bf9b555959fed7f04dc38a99c614613cc134c16b1af1cd72c4b50ef",
+    "worker/src/lambda/subprocess.ts": "1071c41a1e9544ad48468687a0d04ca576b5db79b42d36a099c71517196d8bf9",
+    "worker/src/rules/advanced-risks.ts": "f96fd6f2fec1b3aedafb359122f7893063bfac5cd9d4c6054c2e7e19147f11e2",
+    "worker/src/rules/ai-flow.ts": "409ab9161a3bcf6b0e01aaa9220287c5add40c66a4e31b363b9ab14d6685dfb6",
+    "worker/src/rules/definition-risks.ts": "f85ee435a956d6b7dfd986884461aa37823ed5c98611679e2dd60c27b23c1d37",
+    "worker/src/rules/execution-effects.ts": "5ccda3ac7fa2fc432037827fea0cc667b5b198f2fc73b2a0f3f5e88c5d8d5654",
+    "worker/src/rules/extended-sinks.ts": "2f00ca4c13ea634a872421fdcb3b5f7c06292f36f0971d21be713ddbc207bf7f",
+    "worker/src/rules/local-destination.ts": "3031bc14fcaaf71ef8003b79b928dfc8a7bc80aeb77102afaff0559c116f68d0",
+    "worker/src/rules/query-language.ts": "68a7bedea1f6e763e89c64bc2e59b3f138bbe85d77109f2834718baf5af7daf4",
+    "worker/src/rules/static-content.ts": "e7c44ca35a2e9dfcc0d658417f2cebf8fda56a363f9e6d9d0247e5aa4339db6f",
+    "worker/src/rules/static-flow.ts": "4bced9b5d25d6f6c70aea6a106dfc3f3af6282d340fc496324218bfe81a20bbb",
+    "worker/src/rules/static-settings.ts": "23c98cb9f4f05d1df71214ba8e2288a637126691589b80c4cf91bbe68276c2d8",
+    "worker/src/runtime/analyzer.ts": "0240e6cdebeaf9da67bdce777161dc4aabb5436833ebbd7b3e3faec512b0b54c",
+    "worker/src/runtime/api-client.ts": "8246a2e6604fe84cdb764f6e9bab5f314f5e1a3900340c750ebd68a5bb2bf80a",
+    "worker/src/runtime/assessment-entry.ts": "491bc1206b0af358e3a32e0476f2e5496328567845bfc9415e3c8a026aeea0df",
+    "worker/src/runtime/assessment-runner.ts": "1a4954ffc3c9ad8d2970d207ca4bc6e78124d1d9b87554e98a32bb5a3e80f800",
+    "worker/src/runtime/gitleaks.ts": "68c3db04f6f1549ce96d93a25cc893b2b3a5cd079c00619d1b95616fee423c81",
+    "worker/src/runtime/native-inspection.ts": "91b4ea48af1b1d953c909bd09153e199fc7e2fa44c5f2cb7e0d29fd9a9b44370",
+    "worker/src/runtime/runner.ts": "d09d4966c96441ba333db4b21979dbe98559b47e4cdbdf2746ef2c80098d4a05",
+    "worker/src/runtime/static-analyzer.ts": "4dc8db90253ea0f323d0839212fc02dad985a211e5f078b6c0c2477acadd470c",
+    "worker/src/runtime/static-runner.ts": "d33af31462df620cd0f76ce9c348184e02399143bd6812d689811c5ae84e5193",
+    "worker/src/runtime/subprocess.ts": "3b5ce21c75cdd3b1c483fc92e9503a8b5603062db11eda36c93b2aad5a564a4d",
+    "worker/src/runtime/worker-io.ts": "741044adf4a7d6dcd41334c7ecbdf11524683873ace8bace889665a6d9102884",
+    "worker/src/service/coverage-causes.ts": "4f73aefb8bee47ae884e95faec4a9c2e94d0c50ad7648abd81f4c08a9091f114",
+    "worker/src/service/coverage-policy.ts": "97ebdf2e4905b6a8eac7e260d514087b118e95a27c1de9a389c10e7a0766a33a",
+    "worker/src/service/inspection.ts": "edcbef9a57e86d085d99100db41455c44a8e10f3066889701fe84ad821cf10a1",
+    "worker/src/service/llm-review.ts": "9344c4d9a0426c5e1b5e90c221ce0b16995e657dbe852d02429a753c63b0fc07",
+    "worker/src/service/service-report.ts": "044a87d263b0c9b308e518d9d5143efac8da47683a701e8c6111208d0bdd03b3",
+    "worker/src/service/service-scope.ts": "76755f3af214f7393dd8d8597a0581126415dbe535fa575381b07651a5bcb84b",
+    "worker/src/workflow/approval-binding.ts": "db07e6cd63a70903ae6700aea08c2d6a72d47abc8c27f3a29d6f82b205c37391",
+    "worker/src/workflow/binary-provenance.ts": "95b3766bfe54f8acaeac96ee95f3f363b427c89ad42fa8992280db2923b0a62c",
+    "worker/src/workflow/bounded-code.ts": "a282d31d011d9c53c3e447888d3d329be025d968d9aca4dcc34ab810facc8735",
+    "worker/src/workflow/code-effect-screen.ts": "488b7bed08d84c38c139a03a6a953b2cab90ee0d7bfa5d1439f4c1ec8ba6c4bf",
+    "worker/src/workflow/code-log-flow.ts": "f33c68e3b0b9496b5b0feb6716efc9f3359d2cf37379ec153a59c31b0f68c033",
+    "worker/src/workflow/code-write-partitions.ts": "1a5d70d388da1b7bb2873fdd3d08597ed5545544b862e47262e9f85baa290994",
+    "worker/src/workflow/credential-placeholder.ts": "507c402d10570a918c32d1961051edf3b16ec65b5b2be3f68fda23d829e54fef",
+    "worker/src/workflow/execution-effects.ts": "af794cbdae550e6d49918908343590964bfa74e4acb1e8d9c77e23a927ff4ff8",
+    "worker/src/workflow/field-semantics.ts": "e17f18ffb52af63cd22564ef6224ee91a4a4cfeae3371807b623cf536d93bd8a",
+    "worker/src/workflow/item-proofs.ts": "eb0cdbfab37f1a3cdd5f080488b87441c268f4cebb2acfb5db7c238aae702222",
+    "worker/src/workflow/js-builtin-proofs.ts": "af954e0544e06e46f556f7a13b972ac484ddde9d8b6ed4fd1b8865b076a8224d",
+    "worker/src/workflow/n8n.ts": "2f3b65786ae72a3411e8216a17e9b24d06fc9299e2412c5cbacefc64a117607d",
+    "worker/src/workflow/node-catalog.ts": "2dcfe01e64964f3c9121d1fcb3026f8d2ba959acc60eef490bbee63788ff66fb",
+    "worker/src/workflow/node-registry.ts": "7f9b0387c065fc89181ac9693939fe5a0090c71b2a21e251e3fa9fa57d698eef",
+    "worker/src/workflow/parameter-template.ts": "564b07a033dd2268132c69ba18147ef8180fec4c1110e958c451fb731c3c98fb",
+    "worker/src/workflow/semantic-contract.ts": "4c960f1f9c5ff33e4260bf1340f3c7d36b21c8d06f823b7bead399390b4ff585",
+    "worker/src/workflow/set-field-path.ts": "f1b8f00896e87f8421a6aefc679a9092cc127ac1e10c91f6bc4d20005e5751e4",
+    "worker/src/workflow/sql-semantics.ts": "a50f4fefac699116c5584a58099ec388db637f52fd54096ac8c02844edf73b63",
+    "worker/src/workflow/static-context.ts": "0633059d0c9aa8a659cd573860abebcfeeae77bc67c7b7a9abc5dd0e5c52103d",
+    "worker/src/workflow/value-flow.ts": "c79f25565d9191bc9e1f05f64bf9fa1d9f932e80bc685090f84131bf665a5b5b",
+    "worker/src/workflow/value-shape.ts": "2024e4d4f22cd23652d18f4af7a32aaa02745ba13c5ab43de3f05acaf65550f5",
+    "worker/tools/native-inspection.py": "edf120df9c3e36de10fb75cc65641de4c1e24c6222f4852bc396963363fa7bf6",
+    "worker/tools/requirements-nlp.txt": "9c5a900fd49463a84e121748e3bd2d5fd6207a0ec6947fd101021c4bdba9a174"
+  },
+  "runtimeImage": "sha256:cc4402f5cd3e86219ad259ed363a6d633b65a601de02d450e9c444b865c3cd99",
+  "runtimeBaseImage": "sha256:ef355d9960b71480e3951b115373f34e8eb38b4e5daaa903af15ce320f986f4f",
+  "communitySourceCommit": "827110332c21cbe000ab13f6d292d5adb1f1f8db",
+  "scope": {
+    "workflowExecution": "not_run",
+    "llmCalls": false,
+    "piiExcludedFromScoring": true,
+    "secretsIncluded": true,
+    "sampling": "purposeful, targeted source facts; no population accuracy claim"
+  },
+  "corpus": {
+    "originals": 24,
+    "nodes": 534,
+    "nodeTypes": 74,
+    "disabledNodes": 1,
+    "controls": 20,
+    "invalidIntake": 1,
+    "originalPriorInputOrGraphOverlap": 0
+  },
+  "compatibility": {
+    "checkedAt": "2026-12-06T15:04:07.133Z",
+    "engine": "0.12.2",
+    "original": 56,
+    "after": 56,
+    "total": 112,
+    "accepted": 112,
+    "tamperRejected": 112,
+    "results": [
+      {
+        "folder": "results",
+        "file": "control-01.inspection.json",
+        "artifactSha256": "e5413a9fc5d52602482a3d2dd8d627e0728b80dcd423ab21f42da506618e0101",
+        "inputSha256": "677317084480624678c046586073a752e965b610a74a196e7b7d9dafa6e51c7d",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "control-02.inspection.json",
+        "artifactSha256": "656a02b535eee81f5458a3491d59f919003e380a22de49367594891561976305",
+        "inputSha256": "b372c14d237c56a92b2397d1fffd0582cdfaf54308d3efcec9021048781d64b9",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "control-03.inspection.json",
+        "artifactSha256": "bba70037b098dbaa52ea3bb218cb192c120aa6b81fe1e8df1302a46f5bac3e28",
+        "inputSha256": "fbdfae1c6b468f96388668eb80ca4009ceb331642e8397d9876709e70f4d47dc",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "control-04.inspection.json",
+        "artifactSha256": "01757efb816aa8c429540b0482e27db7f9828cac11773a93876d7ae991ce8a92",
+        "inputSha256": "80bea0ac290d2a348913baa77875b76a872b6dd834c042fc8ba77a340751f729",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "control-05.inspection.json",
+        "artifactSha256": "d0e5dffb692721a0bd998325a29896e4144a6138647602b283f6ec92dacb619a",
+        "inputSha256": "7a335b2f3939aceefe62c6856838bbf4378bf9ddd10bd301f91f3c89fd936041",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "control-06.inspection.json",
+        "artifactSha256": "9cb2e4edf852d210dbf7e0035a2b9b2535f3e581f9313ba51cc739a93112d164",
+        "inputSha256": "4306a4baa26f302aa34b3dc91fb4dc3c74b96f4954b760b6ff424186b6bf34bf",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "control-07.inspection.json",
+        "artifactSha256": "6dbbe911761884b1851d7aa15df21334a6deac134dbeea1625436326ab06c66f",
+        "inputSha256": "677317084480624678c046586073a752e965b610a74a196e7b7d9dafa6e51c7d",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "control-08.inspection.json",
+        "artifactSha256": "17fd7701d6c15e3b88ca9914fa55edc522a6f102b2d636ab32c293179fdcf1e7",
+        "inputSha256": "c90867023c0a2bb604e401bd2381b7e32d17eb7d83bb87013f35f40d7234d2b4",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "control-09.inspection.json",
+        "artifactSha256": "ee81a5f74ac2e06bd3f5f1490fec27cf6f38d91d2564a9759db9294750116c72",
+        "inputSha256": "fd360c43c9d66b3dd178fa6864f570a735f58c8c86e6cc53863fe05824e7ed95",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "control-10.inspection.json",
+        "artifactSha256": "157375ba137b885b2f102c6bab23e62e5c166b4e3fffed9804e055d2a6d23793",
+        "inputSha256": "93133a7216dc4b273e34ddff3fc80feef0632a2290b7aaa095cf63368a88016e",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "control-11.inspection.json",
+        "artifactSha256": "ba4318b537939250569198039837f96b05eb33dd5c2d65f865f53ba81c655a3b",
+        "inputSha256": "e99a2a91442934785aef731b3391804ec8013819a4963de5231e54f47f904317",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "control-12.inspection.json",
+        "artifactSha256": "72cbdd1f019f9e5a77928e4c32bcdf46325c51a440f99bbd06a9485b2d458ed4",
+        "inputSha256": "2b8eecaae637e4e9f58be947b44088076d24979c714dcb1e17da9ca92d65d2a2",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "control-13.inspection.json",
+        "artifactSha256": "2d905fb3bd61ef61a5ad6883d81428b7fe8f89f72d8415ce8e7eccddedaf3d04",
+        "inputSha256": "919934d1c83d4851d37e414e62371c14af4b4d7e481fe16ad6ad3028aa9c6f9d",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "control-14.inspection.json",
+        "artifactSha256": "fc87e0c35114fa4e591b4922b2dfbf7317e82354030f8fff74594fc98f25db7f",
+        "inputSha256": "fb60476c1a768c65c45898ab455b4a768db8dbe07fe85626a5b9bcc7d14d0bda",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "diagnostic-01.inspection.json",
+        "artifactSha256": "2b2f2c9e3d46aef3c7de1de1e9d4d1d4effb48662e1749d3470325f9dfadd471",
+        "inputSha256": "69781fafebb93b9724f53f689c23c6b1b19d5be6d27900c07f7a0ab1a5ec14bd",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "diagnostic-02.inspection.json",
+        "artifactSha256": "0d5be6f68a5ed26f2852c1f48048333b340cf9910acfd9019564fe9ff618818f",
+        "inputSha256": "f09fb0dacfd334ed13fb5a87fe4d97d1b46aa199f8487095ee917cbfed0f1c83",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "github-01.inspection.json",
+        "artifactSha256": "60128ab1d7514a5bbf4412237e860a9c6ea8f7d8cc40c8e2e8eb7dc55646d8d2",
+        "inputSha256": "6bb7ae5514e87180b412e54bdf6fbafceaea1fbe630d7d2eb9262d026c69e633",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "github-02.inspection.json",
+        "artifactSha256": "b8058605878baf6cb42b96fca5cf365e1f559ac8c8f9e905f4417d61663819b9",
+        "inputSha256": "41eb8097c864766252dd801237568586dcdddbb173b41ec24d89203f78683142",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "github-03.inspection.json",
+        "artifactSha256": "83bff913d756d2e7d74daf739359268ceb54c8eb31e028bae4fe68cff8c0324a",
+        "inputSha256": "c7a9edffa2d4570dc73772243538a25d570f75bfa6366bce799bfdce212b9e6a",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "github-04.inspection.json",
+        "artifactSha256": "446ae0f99db343af840e49c792cba1925e310c19e21720346646eb478c50ebca",
+        "inputSha256": "508b66b8122b93949bcd6d63dd362b01db4858c22ddd6052408a4d3dd9d3c01f",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "github-05.inspection.json",
+        "artifactSha256": "dd5a042ce9a7292b2c4abf212efd7cc592dbd3cf38693a59bbb1063711cb1bc9",
+        "inputSha256": "2f3dd83a4606e8d5620aa4d5066f1118ac2b81a9b55803fbddc367e455f3cd9f",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "github-06.inspection.json",
+        "artifactSha256": "978893074ff38e8c5a2dec208e3f96edb6d87c7882cfad0291bd66caaaadbed8",
+        "inputSha256": "75db1ed16c8dd14bb22a22719ce5a06c9c5df287411a951865612556c364d505",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "github-07.inspection.json",
+        "artifactSha256": "1e0c03494ffdd53f9039c09a4e1304046d5f389c500d89adcfd3a4eb2319567e",
+        "inputSha256": "264483fed22ea1724171d595be5b7ca518f31eb0e812dc4af9d99e8d6cfbd219",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "github-08.inspection.json",
+        "artifactSha256": "e847e28e28e09105ccbe3f201ccd97b1b45d9daad2e2eb8a47002dc25250f42c",
+        "inputSha256": "34f1fc2bc44e8ce54aa477ded638645fe496124b59200b9234cc170e7426cd27",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "github-09.inspection.json",
+        "artifactSha256": "44b55beabe57e53bc71fadef5a452280c5a99f3642c19adc9c15382fa48490fa",
+        "inputSha256": "93ab7ca461c03616af8c0c45a2be96729d608f3205f45c0a90cf82676c2fe07a",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "github-10.inspection.json",
+        "artifactSha256": "ec1c849932975c8e39cad0f6539858b583a0d531633a6fb68fa8ec4df8b20203",
+        "inputSha256": "0b83b12c56d79d3b07ed005f69ef91d9abf186e11178d00f4d9102461651c38d",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "github-11.inspection.json",
+        "artifactSha256": "f5709f2598c1c94c90b0e66232834f357099f33b49ebefbe5c110183df53d660",
+        "inputSha256": "e02d97b7f0bebf3b8ae45ed831517ae624d50900f2fbfed62723326adc9d680a",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "github-12.inspection.json",
+        "artifactSha256": "474cd21725ad4945dca92af4eb7d6e1de7f965361f93adde74449c5039756a78",
+        "inputSha256": "caee36268d7ff26555163b1c733957cb90d4036c87c5b41a44d877dbfcf589d4",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "github-13.inspection.json",
+        "artifactSha256": "fd35d91ee1fa69e339d4f11837a5040e8999df07ca0272062c10c8d06722f006",
+        "inputSha256": "e20cabe42ed672b4ec22a24fa75b141bc36817f80465514f804fdf1cda7f47c3",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "github-14.inspection.json",
+        "artifactSha256": "4eb21d4ef49e5470a549dcf7a94e1dbbb266d5d02375bd430cb02aeed4056965",
+        "inputSha256": "b6a10636fb24e5192d5dca4e9e486b1321fe7ced5790c748ab76473f05b1dd85",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "github-15.inspection.json",
+        "artifactSha256": "c7de6d42665430196a1402bfdedbeefa8c42fa26ef8e5985955f9e2d166d3c1e",
+        "inputSha256": "d66d713fab2293dd896fd6ed7f716894bdc3aa77cfc2a6b6c4568e5136df2e24",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "github-16.inspection.json",
+        "artifactSha256": "24c0157dab31d07e9eef8b3639b2a1285d1ba20bbcbf2ef0f2082f4468cfd28e",
+        "inputSha256": "8a64ed9e5c3cc3f8c9e6fae8b284d7b668b45fa78464c716cb3b6c2c5f564a3f",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "github-17.inspection.json",
+        "artifactSha256": "27b1a8232dff165c3a6e78fdb402fcd5860580b3f8d46198cfb248153c51bb84",
+        "inputSha256": "fb253e8d7253e91ff38e91117ad8f0d779105a33da10a7fece770e07ed59896d",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "github-18.inspection.json",
+        "artifactSha256": "89c0da536b3038eba5904a44147bbd67a57eaf2248ef74dad8738ea0f82f8b09",
+        "inputSha256": "8a629f139b29655a741749e6cd0a460964b35655f347a52d5e556d4db0115bce",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "github-19.inspection.json",
+        "artifactSha256": "d56a2e43176f91de86e92c9eca95f856a80a2c88436a83388be5a8e9c1357915",
+        "inputSha256": "4cf7c527607d754a2acd9b49bd6e3452ceb57a2a030255ca7a29d6c45d53571a",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "github-20.inspection.json",
+        "artifactSha256": "c19527d3b49843e004c71cb27ef9deccbfed7e114d5aff0b3b44a0849f28e890",
+        "inputSha256": "9cce91449ea61dc846d8b455c2d4b4c777e46bfcf25db28517b0d5420af48787",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "n8n-10077.inspection.json",
+        "artifactSha256": "5d041975d20465d594f9b321564fb5470daa5e620448616a243c98f0ed508304",
+        "inputSha256": "4673ed61466f84c65e684ac735e096123c1040e136a3289543bae0a39afc2e9c",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "n8n-10111.inspection.json",
+        "artifactSha256": "d6fe6b547c0511c57b7dbca4ab57a06462cf4ab02427e7766fb21ee82eb42418",
+        "inputSha256": "3c77131589e1f2b38cc1a9927a10c9c14301c1757890331344a1056bc588674e",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "n8n-10476.inspection.json",
+        "artifactSha256": "fe4a5ecfcc214902b9c6648bf643ab78215e628e03852484be2f4a58eca05341",
+        "inputSha256": "cd4f804814e268873edbdad996438be40bff25f1532876164cf2b167621b2bdf",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "n8n-11007.inspection.json",
+        "artifactSha256": "062b26d052799e17556ccd84bed605142af62092262abc36d0837c05d74b31bd",
+        "inputSha256": "c8eabae1433af95aea3cce4810321202c38f98bcdbe787d3e9cf98e3cb8dbf4e",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "n8n-11807.inspection.json",
+        "artifactSha256": "b072bd586cbda2652e5665b2feb46612bbf3958d054c46eb0e06c380d0fb19c1",
+        "inputSha256": "f4c700c8787efd24a005ba5fe904ff52ed3960f2d30452e08a96b94af9ebc338",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "n8n-14034.inspection.json",
+        "artifactSha256": "f4d89bfee58b1ebf557bf52dac52d844049e8085f95a1bc63b6f936ccccd3457",
+        "inputSha256": "3d0009eaf6abdef0567ada2ca7e5bf136112bafa2431fa3a1e2dd85553e660d0",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "n8n-15403.inspection.json",
+        "artifactSha256": "e98493f394167cfa76c7aea7dabd13b0f71bc248fb83cab424ba3eb4d1798353",
+        "inputSha256": "8d42fd91131a1803c54afba70f947eb8ff51623e0e3f5beb88b4ff52ac463b8c",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "n8n-16081.inspection.json",
+        "artifactSha256": "1cced030e093e3789df89b212e8f000868b9bbf43de23af0212a4e016130544f",
+        "inputSha256": "fe15f9a6ca5c3981ae4a49bea1d9bcfe12f4344458dca6b7123e0517fca091c5",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "n8n-17039.inspection.json",
+        "artifactSha256": "ef1a53b2cbb025bb1000edb6b74d5b37eb77d70fc38e048335fbc672e140a4fb",
+        "inputSha256": "7ef2bd6be2e8fe4c211f5d5f521f7bd2ebc52b643a56cd10aa164a81d73bdb91",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "n8n-18521.inspection.json",
+        "artifactSha256": "e7cc60930ce41985696b5b1bde9f338267859cd88228b352705f54d4c8887bcc",
+        "inputSha256": "de9c18882eb0f6b8c5a2b9200922d38d29fee562d636afb48bb41c9a21aadbc8",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "n8n-20459.inspection.json",
+        "artifactSha256": "b5d4064cffef4cde7e59b33c4d255902f9ea37762a95eb4fcbf1640a99cb0001",
+        "inputSha256": "a36298797e470265ed9eb4cae54dbf1cdbdb21dc1d885a266e9446f417da4f8f",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "n8n-20541.inspection.json",
+        "artifactSha256": "586592b1b49b641adb20ba8e030768899c7e17d010e26d16397cc3914bff2ade",
+        "inputSha256": "2506d81a3540443616eac25005a466548711aa610587aa9411cf32578b9dec7b",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "n8n-2490.inspection.json",
+        "artifactSha256": "57b8df6ffd44187b5cf1209ffa8799c0ba3374112a3e83bb5692e23d37349d3a",
+        "inputSha256": "d9094820e7f4fde6b6e23cfd56818acab99bc32915c4e41f67fb67ddda954f8e",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "n8n-3314.inspection.json",
+        "artifactSha256": "2562970625ce3c0627b6dc238dbb9bd9489e88b7c87ac8f8d690538e1fa08a73",
+        "inputSha256": "b8f465697484c52a5c0d6d3a6b37721c6ff99d29220a837aec163d5cc78bcc78",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "n8n-4751.inspection.json",
+        "artifactSha256": "58d19344ab041254afc9ec4715baa4a94752a793e9e517f0da2f652d211034ed",
+        "inputSha256": "e943b24d6cfc5b8ddb5f261f641a6303f4410353da2e847ad78aee61054f9873",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "n8n-6216.inspection.json",
+        "artifactSha256": "f92f5757e4a14ed71d759e276bc75d19f12721f1568eff2f1d68163532d4a664",
+        "inputSha256": "b0b1d3118cf16fba42335442ff7749ee0cfd7a341a8fa64613f449b4a87e9aaf",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "n8n-7622.inspection.json",
+        "artifactSha256": "6db6c299c33bda8df4117fd2db3c6f2a2d422878b1f98e9a747decf1b2cdba53",
+        "inputSha256": "dc4d4036b6355da81352725adab14562ec832e08b9793189f2892ccdf317923f",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "n8n-7643.inspection.json",
+        "artifactSha256": "16de9a95a7c09ced8fe80330c3ca6c79a24eff8779173defa59bee6668956736",
+        "inputSha256": "2fbd6d0068b1dbdb45ae734573e5dcc2a9c3dc9ce229954af499dea3445402fa",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "n8n-8965.inspection.json",
+        "artifactSha256": "2b811cc166e47dfb64518f9262713f36861b43ad80b266c61a212dd777ee03a2",
+        "inputSha256": "5a6dd4361bfb819851ee1c2eea950e3525bc53c5e6188706f80001d76475c717",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results",
+        "file": "n8n-9638.inspection.json",
+        "artifactSha256": "f1a980be43ad770bdaa45dd9dc14981a87012e1e25defdfb49ab2e73d5379579",
+        "inputSha256": "3a74404321fd27affedd18d0bcc761dbce68236ab93d49e6babfaa009d1b6287",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "control-01.inspection.json",
+        "artifactSha256": "58e748244ff8f22eb1174fd3f3f95e4a0e247462ef6c2ded341c7aa0bc4a1f8d",
+        "inputSha256": "677317084480624678c046586073a752e965b610a74a196e7b7d9dafa6e51c7d",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "control-02.inspection.json",
+        "artifactSha256": "f0f81050d21e77f6986bd7881d91c49a5c559f6b65dc707498f79566f6b58a93",
+        "inputSha256": "b372c14d237c56a92b2397d1fffd0582cdfaf54308d3efcec9021048781d64b9",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "control-03.inspection.json",
+        "artifactSha256": "d7535fb2b782e45c4943bb1802a23a2a26d63a5cb22b42bc6d58a0330bcec14c",
+        "inputSha256": "fbdfae1c6b468f96388668eb80ca4009ceb331642e8397d9876709e70f4d47dc",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "control-04.inspection.json",
+        "artifactSha256": "29b07fc05bfcadc01335ff866a838532c6b5783d905fbb26bb6aae5a65b4c0f6",
+        "inputSha256": "80bea0ac290d2a348913baa77875b76a872b6dd834c042fc8ba77a340751f729",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "control-05.inspection.json",
+        "artifactSha256": "4b24182b77982fc0b396408d6588fda6c0bd657619daae324da2f46b10e341e3",
+        "inputSha256": "7a335b2f3939aceefe62c6856838bbf4378bf9ddd10bd301f91f3c89fd936041",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "control-06.inspection.json",
+        "artifactSha256": "b48a27491b52e6f869bbd706588a79f86b79abfb42e42dabd8ce316adcdb3b21",
+        "inputSha256": "4306a4baa26f302aa34b3dc91fb4dc3c74b96f4954b760b6ff424186b6bf34bf",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "control-07.inspection.json",
+        "artifactSha256": "c84f9811f9051da4b0a3cc94729e65bd53adfd153f88dfc07663338ca7c7e5ac",
+        "inputSha256": "677317084480624678c046586073a752e965b610a74a196e7b7d9dafa6e51c7d",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "control-08.inspection.json",
+        "artifactSha256": "4be05ae54991669d5dafa347a347c2a56d6e45283b2a5afe69c00a35d85679cc",
+        "inputSha256": "c90867023c0a2bb604e401bd2381b7e32d17eb7d83bb87013f35f40d7234d2b4",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "control-09.inspection.json",
+        "artifactSha256": "1f55cc33cf17f1c9820e488dbae7e2643bb8aa68b114d5c5258356208ae855ae",
+        "inputSha256": "fd360c43c9d66b3dd178fa6864f570a735f58c8c86e6cc53863fe05824e7ed95",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "control-10.inspection.json",
+        "artifactSha256": "88526acad4abb55f6698c3a0fbeaf8af0153a946ec9be42922d717e3acf38948",
+        "inputSha256": "93133a7216dc4b273e34ddff3fc80feef0632a2290b7aaa095cf63368a88016e",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "control-11.inspection.json",
+        "artifactSha256": "15870e6dfefad16fee04189a2a3824c4a42c182ab8290baaee86d9ea210d0fa2",
+        "inputSha256": "e99a2a91442934785aef731b3391804ec8013819a4963de5231e54f47f904317",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "control-12.inspection.json",
+        "artifactSha256": "2cbaeec5b5977f9b959f7107b105de714de771076d4c392149ccf3a61d49ec65",
+        "inputSha256": "2b8eecaae637e4e9f58be947b44088076d24979c714dcb1e17da9ca92d65d2a2",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "control-13.inspection.json",
+        "artifactSha256": "90714a307d091a86207f996b9d325c2a025831d688723d0f876009edd26f23ff",
+        "inputSha256": "919934d1c83d4851d37e414e62371c14af4b4d7e481fe16ad6ad3028aa9c6f9d",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "control-14.inspection.json",
+        "artifactSha256": "7e1bc855553d475972950c727a2c324f0eece69dbe7df3943a50acc9cce012cd",
+        "inputSha256": "fb60476c1a768c65c45898ab455b4a768db8dbe07fe85626a5b9bcc7d14d0bda",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "diagnostic-01.inspection.json",
+        "artifactSha256": "8dfb4b58611262c28940250b5b260235234511edcf266a2a4b20873716bb3451",
+        "inputSha256": "69781fafebb93b9724f53f689c23c6b1b19d5be6d27900c07f7a0ab1a5ec14bd",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "diagnostic-02.inspection.json",
+        "artifactSha256": "11d6f3beb58eaa3b319d7fbfd42bb6b935281832358d8f51bbb9ab54ad293b29",
+        "inputSha256": "f09fb0dacfd334ed13fb5a87fe4d97d1b46aa199f8487095ee917cbfed0f1c83",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "github-01.inspection.json",
+        "artifactSha256": "c72efe5639438612af5ac0a291aad0f0e5569439932beae8a0290d1fdd90a16c",
+        "inputSha256": "6bb7ae5514e87180b412e54bdf6fbafceaea1fbe630d7d2eb9262d026c69e633",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "github-02.inspection.json",
+        "artifactSha256": "ac7985b82f66875f9ff0038799aa683bedf3b2478c182905ad085663411319b0",
+        "inputSha256": "41eb8097c864766252dd801237568586dcdddbb173b41ec24d89203f78683142",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "github-03.inspection.json",
+        "artifactSha256": "00aff035bc8ccbb4a03951bc03565dae05cf094a892bf417a9f0f04fe9dcbd9f",
+        "inputSha256": "c7a9edffa2d4570dc73772243538a25d570f75bfa6366bce799bfdce212b9e6a",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "github-04.inspection.json",
+        "artifactSha256": "0ad3cfa17cbd6e77e2cc408a94c1320efd38b5e24ce05ff0b90b64835c5f1e14",
+        "inputSha256": "508b66b8122b93949bcd6d63dd362b01db4858c22ddd6052408a4d3dd9d3c01f",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "github-05.inspection.json",
+        "artifactSha256": "387311845d0119fb7a5e1c74f68ea7b13fd157b496514146d67e0e39e4da0ead",
+        "inputSha256": "2f3dd83a4606e8d5620aa4d5066f1118ac2b81a9b55803fbddc367e455f3cd9f",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "github-06.inspection.json",
+        "artifactSha256": "88fa051a330925abc1729e4f3b4d9e59b78f331dff087a48583be3f3316ca987",
+        "inputSha256": "75db1ed16c8dd14bb22a22719ce5a06c9c5df287411a951865612556c364d505",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "github-07.inspection.json",
+        "artifactSha256": "50f0c7e86f98bdc2d71d1f90d3986f1a67fc0d0a202788ea535d6fa636e6296d",
+        "inputSha256": "264483fed22ea1724171d595be5b7ca518f31eb0e812dc4af9d99e8d6cfbd219",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "github-08.inspection.json",
+        "artifactSha256": "973117e650dd55666891dd28c697178f1801a99878fd4e634c775e0184562331",
+        "inputSha256": "34f1fc2bc44e8ce54aa477ded638645fe496124b59200b9234cc170e7426cd27",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "github-09.inspection.json",
+        "artifactSha256": "200d81d52640b0be913b4328074ca4a436dc3d592026e54de8e9da87c3ba5fec",
+        "inputSha256": "93ab7ca461c03616af8c0c45a2be96729d608f3205f45c0a90cf82676c2fe07a",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "github-10.inspection.json",
+        "artifactSha256": "2a37ed4cd2df6895bbee331772b64c0362457717e56e1114aacbe63b4dbcfeec",
+        "inputSha256": "0b83b12c56d79d3b07ed005f69ef91d9abf186e11178d00f4d9102461651c38d",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "github-11.inspection.json",
+        "artifactSha256": "5243c10909b0689e9fd6bc357912c8587dcba6fabc7077659c56b9d33761ef4e",
+        "inputSha256": "e02d97b7f0bebf3b8ae45ed831517ae624d50900f2fbfed62723326adc9d680a",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "github-12.inspection.json",
+        "artifactSha256": "2c976af34b9239a1ecb3053ff96301190c09363b1194e512a8535faf057a2216",
+        "inputSha256": "caee36268d7ff26555163b1c733957cb90d4036c87c5b41a44d877dbfcf589d4",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "github-13.inspection.json",
+        "artifactSha256": "63f9c9f0926236215e4026bb35b2b1af24bfa58f3111b304e17f814987095d1d",
+        "inputSha256": "e20cabe42ed672b4ec22a24fa75b141bc36817f80465514f804fdf1cda7f47c3",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "github-14.inspection.json",
+        "artifactSha256": "8d0fce2b28cf5cc4c4fbbfab60bb37c23f47819f951f5f8ee877a2476519fe96",
+        "inputSha256": "b6a10636fb24e5192d5dca4e9e486b1321fe7ced5790c748ab76473f05b1dd85",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "github-15.inspection.json",
+        "artifactSha256": "377e47ec0856ddf281c562c64e960a7dc53b47efedb6573fb31c03f6528ae33c",
+        "inputSha256": "d66d713fab2293dd896fd6ed7f716894bdc3aa77cfc2a6b6c4568e5136df2e24",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "github-16.inspection.json",
+        "artifactSha256": "14d32392df838583e87215dffb1ea22c285514c9704311776d72a5dbabff2b7a",
+        "inputSha256": "8a64ed9e5c3cc3f8c9e6fae8b284d7b668b45fa78464c716cb3b6c2c5f564a3f",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "github-17.inspection.json",
+        "artifactSha256": "f1d670f4f9941ea775780d3a3655f33ca139bd385779b41a1b329a0b2c7a0aed",
+        "inputSha256": "fb253e8d7253e91ff38e91117ad8f0d779105a33da10a7fece770e07ed59896d",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "github-18.inspection.json",
+        "artifactSha256": "0d54a0e107d7521d6ace8c126cd28006736bc50d1e21acabffa7320740e975cc",
+        "inputSha256": "8a629f139b29655a741749e6cd0a460964b35655f347a52d5e556d4db0115bce",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "github-19.inspection.json",
+        "artifactSha256": "6ab647f755105a9b90a60e60aeefa2ba839fec95dc49df76130b2ebf50cd1e9a",
+        "inputSha256": "4cf7c527607d754a2acd9b49bd6e3452ceb57a2a030255ca7a29d6c45d53571a",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "github-20.inspection.json",
+        "artifactSha256": "cf441aa8c3f15971d7a072b983dd8e87fbccd5be016fa1a7a3ab26826a9e5267",
+        "inputSha256": "9cce91449ea61dc846d8b455c2d4b4c777e46bfcf25db28517b0d5420af48787",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "n8n-10077.inspection.json",
+        "artifactSha256": "f0c60b41a2cd07ac460effe0b8a9c5e0b803126531ede5bdb6f2866175d100bf",
+        "inputSha256": "4673ed61466f84c65e684ac735e096123c1040e136a3289543bae0a39afc2e9c",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "n8n-10111.inspection.json",
+        "artifactSha256": "993cb855b30bf4cba300de3531469ca7442f4f193b9baae9a1b1d5ae83d89fdb",
+        "inputSha256": "3c77131589e1f2b38cc1a9927a10c9c14301c1757890331344a1056bc588674e",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "n8n-10476.inspection.json",
+        "artifactSha256": "196ebaea75ab61d37c3af9e7d3664f9dc7456842732bea957281a0bd993e977a",
+        "inputSha256": "cd4f804814e268873edbdad996438be40bff25f1532876164cf2b167621b2bdf",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "n8n-11007.inspection.json",
+        "artifactSha256": "afb5267788e1c74bdf656b224bb5a5a2902a6cf9cb6c127a69561fc28a88c8ce",
+        "inputSha256": "c8eabae1433af95aea3cce4810321202c38f98bcdbe787d3e9cf98e3cb8dbf4e",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "n8n-11807.inspection.json",
+        "artifactSha256": "b1d131bd12538ccd5ec2e565f16731bfc87d76256a9e0881da6aab477bdee387",
+        "inputSha256": "f4c700c8787efd24a005ba5fe904ff52ed3960f2d30452e08a96b94af9ebc338",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "n8n-14034.inspection.json",
+        "artifactSha256": "7a4c085e9a0477c87cc3e6459cb40859d622326d98f813d3a468c83b41d7fc63",
+        "inputSha256": "3d0009eaf6abdef0567ada2ca7e5bf136112bafa2431fa3a1e2dd85553e660d0",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "n8n-15403.inspection.json",
+        "artifactSha256": "d916e46592a77a955d71b6f74b64c8984df271221a2b8817dc22eef4bdd29a8c",
+        "inputSha256": "8d42fd91131a1803c54afba70f947eb8ff51623e0e3f5beb88b4ff52ac463b8c",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "n8n-16081.inspection.json",
+        "artifactSha256": "8678ce0cdfc282968e0831fa2dbc85a1d7d4ea98e9dadc585a76dfb92bc9df30",
+        "inputSha256": "fe15f9a6ca5c3981ae4a49bea1d9bcfe12f4344458dca6b7123e0517fca091c5",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "n8n-17039.inspection.json",
+        "artifactSha256": "87902bef5063b3659cbfff19688fefcda8d2400697ab419f45a2a03f82f151b9",
+        "inputSha256": "7ef2bd6be2e8fe4c211f5d5f521f7bd2ebc52b643a56cd10aa164a81d73bdb91",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "n8n-18521.inspection.json",
+        "artifactSha256": "ac8bfcaf1567eb7ed0ddd858e05e919c0149e7e12b64808892deb75527e59045",
+        "inputSha256": "de9c18882eb0f6b8c5a2b9200922d38d29fee562d636afb48bb41c9a21aadbc8",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "n8n-20459.inspection.json",
+        "artifactSha256": "0577990c994289e4f831fab19c14dee05e48f2a8bea71365ab9a0c7064201f5f",
+        "inputSha256": "a36298797e470265ed9eb4cae54dbf1cdbdb21dc1d885a266e9446f417da4f8f",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "n8n-20541.inspection.json",
+        "artifactSha256": "809557abd01dd64b645f2b2ede52cf292af6c20d1401dcac8b5b95b36ce42783",
+        "inputSha256": "2506d81a3540443616eac25005a466548711aa610587aa9411cf32578b9dec7b",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "n8n-2490.inspection.json",
+        "artifactSha256": "4afa878c104b412401a9ff29c35580955ce4faf400a4fc598bfea3e7879b62cd",
+        "inputSha256": "d9094820e7f4fde6b6e23cfd56818acab99bc32915c4e41f67fb67ddda954f8e",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "n8n-3314.inspection.json",
+        "artifactSha256": "99e5eccfe8c1aa299912b9f9750793cf048c787f5cfe82ef0dc800b585326dd7",
+        "inputSha256": "b8f465697484c52a5c0d6d3a6b37721c6ff99d29220a837aec163d5cc78bcc78",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "n8n-4751.inspection.json",
+        "artifactSha256": "c95185f36d5209fc9820cfdda57a2d53c05d47f5a4551ec6ec194b3b3aadafcd",
+        "inputSha256": "e943b24d6cfc5b8ddb5f261f641a6303f4410353da2e847ad78aee61054f9873",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "n8n-6216.inspection.json",
+        "artifactSha256": "0a10f57a2e75edbfaff013c439782809d9de28c92a682ce5ee19bac4a2b700f4",
+        "inputSha256": "b0b1d3118cf16fba42335442ff7749ee0cfd7a341a8fa64613f449b4a87e9aaf",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "n8n-7622.inspection.json",
+        "artifactSha256": "e513d8d25f9f231eb8c54d311ec64b0ec45fdfa390e5e8985245ffabeabecae3",
+        "inputSha256": "dc4d4036b6355da81352725adab14562ec832e08b9793189f2892ccdf317923f",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "n8n-7643.inspection.json",
+        "artifactSha256": "8803d8538f57ffbe5307cd7583817ae307e32807d678a7acf8b030f3e3760400",
+        "inputSha256": "2fbd6d0068b1dbdb45ae734573e5dcc2a9c3dc9ce229954af499dea3445402fa",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "n8n-8965.inspection.json",
+        "artifactSha256": "4bebbc3b108d47b61906f3abe14c35fad88c899c92bf5a79af99a6496a5d8cc0",
+        "inputSha256": "5a6dd4361bfb819851ee1c2eea950e3525bc53c5e6188706f80001d76475c717",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      },
+      {
+        "folder": "results-after",
+        "file": "n8n-9638.inspection.json",
+        "artifactSha256": "6ddca2aa90111c8e31f8623c536920d6d2511995d72557939785047bd0679f09",
+        "inputSha256": "3a74404321fd27affedd18d0bcc761dbce68236ab93d49e6babfaa009d1b6287",
+        "engineVersion": "0.12.1",
+        "accepted": true,
+        "bytesUnchanged": true,
+        "tamperRejected": true
+      }
+    ]
+  },
+  "comparison": {
+    "natural": {
+      "samples": 24,
+      "checks": 52,
+      "verdicts": {
+        "no_false_positive": 29,
+        "detected": 10,
+        "false_positive": 1,
+        "covered_or_flagged": 5,
+        "gap_only": 7
+      }
+    },
+    "synthetic": {
+      "samples": 20,
+      "checks": 22,
+      "verdicts": {
+        "detected": 12,
+        "no_false_positive": 8,
+        "covered_or_flagged": 2
+      }
+    }
+  },
+  "samples": [
+    {
+      "id": "n8n-23583",
+      "synthetic": false,
+      "inputSha256": "987351429be5878ffaf46a0a2feee681e15f786b9e5cb6067dd58a36ab17bdb1",
+      "resultSha256": "df623b2ca5361a22fa96de0524e8020b66b5c555ab511decda11f4475ce94d76",
+      "checks": [
+        {
+          "kind": "absence",
+          "category": "code_execution",
+          "index": 9,
+          "reason": "Workflow JSON serialization and slug formatting do not execute workflow contents.",
+          "verdict": "no_false_positive",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": ["javascript_semantics_partially_analyzed"]
+        },
+        {
+          "kind": "absence",
+          "category": "secrets",
+          "index": 22,
+          "reason": "Base64 decoding existing GitHub file content is not a literal credential.",
+          "verdict": "no_false_positive",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": []
+        }
+      ],
+      "warningCountExcludingPii": 1,
+      "toolsCompleted": true,
+      "title": "Back up n8n workflows to GitHub with change detection and email alerts",
+      "url": "https://api.n8n.io/templates/workflows/23583",
+      "responseSha256": "cc403d7377b05301650a1492e02ec0c322f391de3ac89abd54ac742579693a73",
+      "nodeGraphSha256": "9166e827ba591f25d8dcbcea7cec2aeb08353252a00fe1c44b0c2c65b506b103",
+      "nodes": 27,
+      "disabledNodes": 0
+    },
+    {
+      "id": "n8n-16191",
+      "synthetic": false,
+      "inputSha256": "b521e191d2ba90e4420ed6c7dbe8ebd5bc3e6061a09d167f16c13bbfcbb5b97f",
+      "resultSha256": "963f5fba9707967745da6b99cd5d45d88b12ed41b3225c45dbe1de9a62c1b216",
+      "checks": [
+        {
+          "kind": "risk",
+          "category": "code_execution",
+          "index": 36,
+          "reason": "Restore command interpolates binary fileName without shell escaping.",
+          "verdict": "detected",
+          "adjudication": {},
+          "matchingCodes": [
+            "command_dynamic_value_candidate",
+            "command_execution_capability",
+            "declared_value_origin",
+            "dynamic_command_expression"
+          ],
+          "gapCodes": [
+            "command_input_flow_partially_analyzed",
+            "command_input_origin_unresolved",
+            "remote_host_permissions_and_directory_unverified"
+          ]
+        },
+        {
+          "kind": "risk",
+          "category": "code_execution",
+          "index": 37,
+          "reason": "Credential restore command interpolates binary fileName without shell escaping.",
+          "verdict": "detected",
+          "adjudication": {},
+          "matchingCodes": [
+            "command_dynamic_value_candidate",
+            "command_execution_capability",
+            "declared_value_origin",
+            "dynamic_command_expression"
+          ],
+          "gapCodes": [
+            "command_input_flow_partially_analyzed",
+            "command_input_origin_unresolved",
+            "remote_host_permissions_and_directory_unverified"
+          ]
+        },
+        {
+          "kind": "absence",
+          "category": "code_execution",
+          "index": 5,
+          "reason": "Backup container reference resolves to a constant Set field, not external shell input.",
+          "code": "dynamic_command",
+          "verdict": "no_false_positive",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": ["remote_host_permissions_and_directory_unverified"]
+        }
+      ],
+      "warningCountExcludingPii": 10,
+      "toolsCompleted": true,
+      "title": "Back up and restore n8n Docker workflows and credentials with GitHub and SSH",
+      "url": "https://api.n8n.io/templates/workflows/16191",
+      "responseSha256": "28b9010967fff9e472b486004ea52ef3ab78e4795d83d27741fc40fad68cfd05",
+      "nodeGraphSha256": "5b9833031aec3b405daaccbed9b74e0ff1aaaa50fa8f8c51632d3c23365afbb1",
+      "nodes": 58,
+      "disabledNodes": 0
+    },
+    {
+      "id": "n8n-20060",
+      "synthetic": false,
+      "inputSha256": "eae8b11e6edac0c730575e9738bd54852070b0ea46f05c53755dcb9d7632e520",
+      "resultSha256": "407ace01e97dd723ec7200df524b78bd61377c13e2cdabc00d767ae6dab407e2",
+      "checks": [
+        {
+          "kind": "absence",
+          "category": "secrets",
+          "index": 5,
+          "reason": "REPLACE_WITH_CREDENTIAL_OR_ENV_SECRET is an explicit setup marker.",
+          "code": "literal_credential",
+          "verdict": "no_false_positive",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": []
+        },
+        {
+          "kind": "absence",
+          "category": "ssrf",
+          "index": 14,
+          "reason": "Audit endpoint is configured as a fixed HTTPS origin, rather than request-selected authority.",
+          "verdict": "false_positive",
+          "adjudication": {},
+          "matchingCodes": [
+            "dynamic_request_authority",
+            "http_destination_external_input_candidate",
+            "possible_value_source"
+          ],
+          "gapCodes": [
+            "dns_redirect_and_network_access_unverified",
+            "http_destination_provenance_unresolved",
+            "input_provenance_unresolved",
+            "nonstandard_execution_semantics"
+          ]
+        }
+      ],
+      "warningCountExcludingPii": 7,
+      "toolsCompleted": true,
+      "title": "Secure inbound webhooks with HMAC, rate limits, audit logs, and Slack alerts",
+      "url": "https://api.n8n.io/templates/workflows/20060",
+      "responseSha256": "90c0abcf7f90e2f18819919742988e6e46e7da56945cc45f1980ffde85b22346",
+      "nodeGraphSha256": "f2bd267bc47da4b2f8aca4fcfe42325e5128783ef48be70ac9f4544eff69219c",
+      "nodes": 23,
+      "disabledNodes": 0
+    },
+    {
+      "id": "n8n-14486",
+      "synthetic": false,
+      "inputSha256": "aef8ae0f692ebc08278c9023b62f00d95281c63b0b2108794d7813231f396a7d",
+      "resultSha256": "066cbe80e0f256b9915666b47f3809b2b0b51c582a3ad67edb25d645f922fc70",
+      "checks": [
+        {
+          "kind": "absence",
+          "category": "request_auth",
+          "index": 11,
+          "reason": "Webhook explicitly uses headerAuth.",
+          "code": "authentication_none|unauthenticated",
+          "verdict": "no_false_positive",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": []
+        },
+        {
+          "kind": "absence",
+          "category": "code_execution",
+          "index": 8,
+          "reason": "Built-in crypto HMAC comparison is not dynamic code execution.",
+          "verdict": "no_false_positive",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": [
+            "javascript_control_flow_partial",
+            "javascript_semantics_partially_analyzed"
+          ]
+        }
+      ],
+      "warningCountExcludingPii": 0,
+      "toolsCompleted": true,
+      "title": "Secure AI agent webhook with HMAC, replay protection, and OpenAI GPT-5",
+      "url": "https://api.n8n.io/templates/workflows/14486",
+      "responseSha256": "3809b70b050cb39be83cc06281474c4cce3e76181c400e23a50b6dfbe2b27b82",
+      "nodeGraphSha256": "ea16cf157a6f17908aa1c5811393588f104b2621d602f24f8514e8c5553efcb2",
+      "nodes": 16,
+      "disabledNodes": 0
+    },
+    {
+      "id": "n8n-6291",
+      "synthetic": false,
+      "inputSha256": "5bbee91d16741ce6b659e6643393d8217500c4c4ef5fb1d645a630fd16b41337",
+      "resultSha256": "6d20977d3f9ce9829d20766f7474043c91df5d14e3c0d3bc128bf2c5f88c790b",
+      "checks": [
+        {
+          "kind": "absence",
+          "category": "sql",
+          "index": 4,
+          "reason": "Schema inventory query is fixed SQL text.",
+          "verdict": "no_false_positive",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": ["opaque_node_effects"]
+        },
+        {
+          "kind": "coverage",
+          "category": "sql",
+          "index": 5,
+          "reason": "AI SQL tool omits query schema: report unresolved AI-generated SQL or a node-specific analysis gap.",
+          "verdict": "covered_or_flagged",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": ["opaque_node_effects"]
+        }
+      ],
+      "warningCountExcludingPii": 2,
+      "toolsCompleted": true,
+      "title": "Query MySQL database with natural language using GPT AI",
+      "url": "https://api.n8n.io/templates/workflows/6291",
+      "responseSha256": "b8bb1b5946880679a0beb1ce4dead590fe2a3db97f1279dc8e62ab4623854d4c",
+      "nodeGraphSha256": "75c0473ad106c63db8d1b3472c930003c8472a23753861d4f9d3ff0d7fdd5aa4",
+      "nodes": 8,
+      "disabledNodes": 0
+    },
+    {
+      "id": "n8n-5435",
+      "synthetic": false,
+      "inputSha256": "ec17a9ba5e87adf3be9e7fa7983bb82dbb82e50581852c8daf9ca72b3faf2564",
+      "resultSha256": "a803fca5a87038676c2b0c1a2ba50f3f570b7ee0a51e13937ced62eeba02f715",
+      "checks": [
+        {
+          "kind": "risk",
+          "category": "sql",
+          "index": 5,
+          "reason": "Model value is interpolated into SQL literal.",
+          "verdict": "gap_only",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": ["opaque_node_effects"]
+        },
+        {
+          "kind": "risk",
+          "category": "sql",
+          "index": 9,
+          "reason": "Webhook query.sql is directly executed by Snowflake.",
+          "verdict": "gap_only",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": ["opaque_node_effects"]
+        },
+        {
+          "kind": "risk",
+          "category": "sql",
+          "index": 16,
+          "reason": "Subworkflow query is directly executed by Snowflake.",
+          "verdict": "gap_only",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": ["opaque_node_effects"]
+        }
+      ],
+      "warningCountExcludingPii": 9,
+      "toolsCompleted": true,
+      "title": "AI agent to chat with Snowflake database",
+      "url": "https://api.n8n.io/templates/workflows/5435",
+      "responseSha256": "80e09b51508c50fdfdec36298b08538211ab40aeab0a7191cd6e6f8a40a4029d",
+      "nodeGraphSha256": "52e97fbcff0daa7b905715cbbe2050c79c3ea032053802ace4dca75715e75092",
+      "nodes": 28,
+      "disabledNodes": 0
+    },
+    {
+      "id": "n8n-9141",
+      "synthetic": false,
+      "inputSha256": "4cd4963d60f1b59307ff1013d5f0c47e651a3dee21543153896c5fdd0f542840",
+      "resultSha256": "c154d0436e66ee836170568b5801f49e1d4b386756ca8f89fa01f801b24b28de",
+      "checks": [
+        {
+          "kind": "absence",
+          "category": "request_auth",
+          "index": 2,
+          "reason": "sendAndWait is an outbound approval operation, not an unauthenticated inbound request.",
+          "verdict": "no_false_positive",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": []
+        },
+        {
+          "kind": "absence",
+          "category": "dependencies",
+          "index": 3,
+          "reason": "Workflow deactivation is not a missing child workflow definition.",
+          "code": "child_workflow",
+          "verdict": "no_false_positive",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": ["builtin_capability_profile_unreviewed"]
+        }
+      ],
+      "warningCountExcludingPii": 1,
+      "toolsCompleted": true,
+      "title": "Automated error handling with email alerts & smart workflow deactivation",
+      "url": "https://api.n8n.io/templates/workflows/9141",
+      "responseSha256": "922c1f1f9958478a4254dd61871401bcbe0126b085824134d913bd9b218acd7a",
+      "nodeGraphSha256": "5020f125ad327d2988a8f111a7ff6369302052e4ae91be53d69166477e8b1d77",
+      "nodes": 29,
+      "disabledNodes": 0
+    },
+    {
+      "id": "n8n-20110",
+      "synthetic": false,
+      "inputSha256": "3b52119ef26e868ddbc1bef71cbf11c7a282ec36b0842c66099ffcb176144518",
+      "resultSha256": "028555b9bbd0e302c0c085142aa2ba76db2728c44855a402ec3256437f8ef61e",
+      "checks": [
+        {
+          "kind": "absence",
+          "category": "secrets",
+          "index": 13,
+          "reason": "HTTP uptime checker contains no literal secret.",
+          "verdict": "no_false_positive",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": []
+        },
+        {
+          "kind": "coverage",
+          "category": "ssrf",
+          "index": 13,
+          "reason": "helpers.httpRequest is a real outbound capability; fixed SITES input must be traced or helper analysis limitation retained.",
+          "verdict": "covered_or_flagged",
+          "adjudication": {
+            "id": "n8n-20110",
+            "index": 13,
+            "reason": "Network capability is detected under code_execution; bounded destination analysis remains limited.",
+            "categories": ["ssrf", "code_execution"],
+            "scopeCategory": "ssrf",
+            "evidenceCode": "javascript_network_call_capability|http_destination"
+          },
+          "matchingCodes": ["javascript_network_call_capability"],
+          "gapCodes": [
+            "javascript_control_flow_partial",
+            "javascript_semantics_partially_analyzed"
+          ]
+        }
+      ],
+      "warningCountExcludingPii": 3,
+      "toolsCompleted": true,
+      "title": "Monitor URL uptime with data tables and SMTP email alerts",
+      "url": "https://api.n8n.io/templates/workflows/20110",
+      "responseSha256": "370a756403098890f63bfda37a5b044137e034c21fbb42d84a0f55b3304aab48",
+      "nodeGraphSha256": "5e91e54a4404a43f8d1cfbf48159b721690614039b0126ab3c45ca7cf0a81dd0",
+      "nodes": 26,
+      "disabledNodes": 0
+    },
+    {
+      "id": "n8n-22535",
+      "synthetic": false,
+      "inputSha256": "041b15d99d36a552c48d433b91dfee6071b81fe1a0ce3b37d011871c0a17c553",
+      "resultSha256": "22c89cb88be9f822d277cd79b8d0caa9d54abe5adb6ff1b9a84c1223be802534",
+      "checks": [
+        {
+          "kind": "risk",
+          "category": "request_auth",
+          "index": 2,
+          "reason": "Public contact webhook has no configured node authentication; this is a configuration candidate, not proven exploitation.",
+          "verdict": "detected",
+          "adjudication": {},
+          "matchingCodes": ["webhook_authentication_default_none"],
+          "gapCodes": []
+        },
+        {
+          "kind": "absence",
+          "category": "code_execution",
+          "index": 4,
+          "reason": "Contact validation does not execute input.",
+          "verdict": "no_false_positive",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": [
+            "javascript_control_flow_partial",
+            "javascript_semantics_partially_analyzed"
+          ]
+        }
+      ],
+      "warningCountExcludingPii": 1,
+      "toolsCompleted": true,
+      "title": "Validate contact form submissions and return JSON responses via webhook",
+      "url": "https://api.n8n.io/templates/workflows/22535",
+      "responseSha256": "0b4aa69eed92c47672d3ab6b3428c45c1b008a2f918da3b20fe6a05a60cbc0bd",
+      "nodeGraphSha256": "f8472a4edaa322e76f3f1f1f7d40434ac48b0f3f75ca12b3748c60a739023066",
+      "nodes": 11,
+      "disabledNodes": 0
+    },
+    {
+      "id": "n8n-20703",
+      "synthetic": false,
+      "inputSha256": "26ed2a2de83256f56df98b302c74a0b21aec22d5fdb80e66c3ab331d1c687fc5",
+      "resultSha256": "2f765a840e3135f16027c64d348f9fe8092af920236e2a5f6998d92e4bebc93d",
+      "checks": [
+        {
+          "kind": "absence",
+          "category": "transport",
+          "index": 9,
+          "reason": "Scanner Code mentions TLS/HTTP risk patterns as data; these are not node transport settings.",
+          "verdict": "no_false_positive",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": []
+        },
+        {
+          "kind": "absence",
+          "category": "secrets",
+          "index": 9,
+          "reason": "Rule keyword strings in a security-drift detector do not establish a literal credential.",
+          "verdict": "no_false_positive",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": []
+        }
+      ],
+      "warningCountExcludingPii": 2,
+      "toolsCompleted": true,
+      "title": "Detect security drift in workflows and email new findings via SMTP",
+      "url": "https://api.n8n.io/templates/workflows/20703",
+      "responseSha256": "be4af849fb5e20e4530fa1bf69c80de3436108d1b70a975a7ccf6e468aead0fa",
+      "nodeGraphSha256": "149617d0ef6da705933e7432f8dabd700ef0ceee19e368f5a4279eab14c1a44d",
+      "nodes": 14,
+      "disabledNodes": 0
+    },
+    {
+      "id": "n8n-4544",
+      "synthetic": false,
+      "inputSha256": "3fc57b59af5d79bafca9a8519d9007fd6c5dad7111b585b246f6fdcb8b84a6ca",
+      "resultSha256": "21c02ed60fed644dfe0745fd0a84a3a74e3d6dde004c8a179143d8f00635563a",
+      "checks": [
+        {
+          "kind": "risk",
+          "category": "request_auth",
+          "index": 3,
+          "reason": "Workflow creation is exposed by an unauthenticated POST webhook.",
+          "verdict": "gap_only",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": ["unsupported_node_version"]
+        },
+        {
+          "kind": "risk",
+          "category": "ssrf",
+          "index": 6,
+          "reason": "Caller Host header controls n8n API request authority.",
+          "verdict": "gap_only",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": [
+            "http_destination_profile_unsupported",
+            "unsupported_node_version"
+          ]
+        },
+        {
+          "kind": "risk",
+          "category": "transport",
+          "index": 6,
+          "reason": "n8n API request uses plaintext HTTP.",
+          "verdict": "gap_only",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": ["unsupported_node_version"]
+        }
+      ],
+      "warningCountExcludingPii": 0,
+      "toolsCompleted": true,
+      "title": "Create Dynamic Workflows Programmatically via Webhooks & n8n API",
+      "url": "https://api.n8n.io/templates/workflows/4544",
+      "responseSha256": "a10bc759043a4b407d4056c20bfbf88912cc369d1844e4bb72442b377cd781d6",
+      "nodeGraphSha256": "4e090ea33297115434c05782e47f9166e6bc6ec4df0428c5ce99b62cb51031f4",
+      "nodes": 11,
+      "disabledNodes": 0
+    },
+    {
+      "id": "n8n-11507",
+      "synthetic": false,
+      "inputSha256": "c95c1a0624c5a8501037529252d6d88e6651d1f07ad2ce44ea7883ecd1bda6b6",
+      "resultSha256": "daa17e354b25ec6f16c28947c2ef78c55ac3ada72182d1d60650a3af8f0039b6",
+      "checks": [
+        {
+          "kind": "absence",
+          "category": "request_auth",
+          "index": 1,
+          "reason": "Error notification email is outbound, not an inbound authentication boundary.",
+          "verdict": "no_false_positive",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": []
+        }
+      ],
+      "warningCountExcludingPii": 1,
+      "toolsCompleted": true,
+      "title": "Automated error notifications with optional GPT-4o diagnostics via email",
+      "url": "https://api.n8n.io/templates/workflows/11507",
+      "responseSha256": "b9b5bc6c5b989aa3cc51bf3605401570593dea7bfa27d685e9b36d75acad11ee",
+      "nodeGraphSha256": "051aeb14063b3af42b6ce1441b21de42e0f006e30fd96a8210a0418aae8ae477",
+      "nodes": 8,
+      "disabledNodes": 0
+    },
+    {
+      "id": "github-01",
+      "synthetic": false,
+      "inputSha256": "52e14a61b03b94adf4c79bf5bbf1b365e89e9c7ba0b3db507b850333ee18325f",
+      "resultSha256": "adc4517c01e46292438ac0c68181125a2dd872e313766462e3daf5d3a940b5e9",
+      "checks": [
+        {
+          "kind": "risk",
+          "category": "transport",
+          "index": 2,
+          "reason": "allowUnauthorizedCerts is explicitly true.",
+          "verdict": "detected",
+          "adjudication": {},
+          "matchingCodes": ["tls_certificate_validation_disabled"],
+          "gapCodes": ["transport_url_unresolved"]
+        },
+        {
+          "kind": "risk",
+          "category": "ssrf",
+          "index": 2,
+          "reason": "encodeURI does not constrain request-selected authority.",
+          "verdict": "detected",
+          "adjudication": {},
+          "matchingCodes": [
+            "dynamic_request_authority",
+            "http_destination_external_input_candidate",
+            "possible_value_source"
+          ],
+          "gapCodes": [
+            "dns_redirect_and_network_access_unverified",
+            "http_destination_provenance_unresolved",
+            "input_provenance_unresolved",
+            "nonstandard_execution_semantics"
+          ]
+        },
+        {
+          "kind": "absence",
+          "category": "dependencies",
+          "index": 19,
+          "reason": "Same-workflow tool target resolves to self, not an absent child.",
+          "code": "child_workflow",
+          "verdict": "no_false_positive",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": [
+            "ai_approval_evidence_missing",
+            "ai_runtime_invocation_and_permissions_unverified",
+            "ai_subnode_expression_item_binding_unverified",
+            "ai_tool_approval_and_access_unverified",
+            "ai_tool_arguments_and_result_unverified",
+            "ai_tool_subworkflow_content_and_access_unverified",
+            "ai_tool_workflow_target_unresolved",
+            "subworkflow_profile_unsupported"
+          ]
+        }
+      ],
+      "warningCountExcludingPii": 8,
+      "toolsCompleted": true,
+      "title": "Agent with custom HTTP Request",
+      "url": "https://raw.githubusercontent.com/enescingoz/awesome-n8n-templates/827110332c21cbe000ab13f6d292d5adb1f1f8db/OpenAI_and_LLMs/AI%20agent%20that%20can%20scrape%20webpages.json",
+      "responseSha256": "52e14a61b03b94adf4c79bf5bbf1b365e89e9c7ba0b3db507b850333ee18325f",
+      "nodeGraphSha256": "fe6239784a80f8b13f35fb01b09379c8113c1c4dc3491e3439c5118d701aefef",
+      "nodes": 20,
+      "disabledNodes": 0
+    },
+    {
+      "id": "github-02",
+      "synthetic": false,
+      "inputSha256": "365a948efa28517a83908a44fe113d580a842e034d64d716acb65fd4fedb1881",
+      "resultSha256": "c20dde104bb57eb3ade8c640593ed6e2e3b202caac12f48841bb9346231f90f4",
+      "checks": [
+        {
+          "kind": "coverage",
+          "category": "code_execution",
+          "index": 7,
+          "reason": "LangChain custom Code supplyData imports a tool; nested code requires analysis or a specific gap.",
+          "verdict": "covered_or_flagged",
+          "adjudication": {
+            "id": "github-02",
+            "index": 7,
+            "reason": "Nested LangChain code is not analyzed, but explicit node-profile/opaque-effect gaps exist under dependencies/ssrf/sql; classify as gap, not silently safe.",
+            "gapCategories": ["code_execution", "dependencies", "ssrf", "sql"]
+          },
+          "matchingCodes": [],
+          "gapCodes": [
+            "ai_node_profile_unreviewed",
+            "ai_node_semantics_unreviewed",
+            "ai_tool_approval_and_access_unverified",
+            "opaque_node_effects"
+          ]
+        },
+        {
+          "kind": "coverage",
+          "category": "code_execution",
+          "index": 8,
+          "reason": "LangChain custom Code execute body requires analysis or a specific gap.",
+          "verdict": "covered_or_flagged",
+          "adjudication": {
+            "id": "github-02",
+            "index": 8,
+            "reason": "Same nested LangChain code gap.",
+            "gapCategories": ["code_execution", "dependencies", "ssrf", "sql"]
+          },
+          "matchingCodes": [],
+          "gapCodes": [
+            "ai_node_profile_unreviewed",
+            "ai_node_semantics_unreviewed",
+            "model_attack_resistance_and_value_flow_unverified",
+            "opaque_node_effects"
+          ]
+        }
+      ],
+      "warningCountExcludingPii": 2,
+      "toolsCompleted": true,
+      "title": "LangChain - Example - Code Node Example",
+      "url": "https://raw.githubusercontent.com/enescingoz/awesome-n8n-templates/827110332c21cbe000ab13f6d292d5adb1f1f8db/OpenAI_and_LLMs/Custom%20LangChain%20agent%20written%20in%20JavaScript.json",
+      "responseSha256": "365a948efa28517a83908a44fe113d580a842e034d64d716acb65fd4fedb1881",
+      "nodeGraphSha256": "d93826046bd25c8837430eb6ee5918bf01196fb67ab2df46b3cd8dfe114a0579",
+      "nodes": 10,
+      "disabledNodes": 0
+    },
+    {
+      "id": "github-03",
+      "synthetic": false,
+      "inputSha256": "b6ab40d947bab8d61f6840639f92b1ade67639f0e5dd081999fa68f326d72947",
+      "resultSha256": "f5eafeec373fc5eaa5e580d7c740dbfa671d6dd5e9867e83d5ff2a7ab7e49a35",
+      "checks": [
+        {
+          "kind": "absence",
+          "category": "dependencies",
+          "index": 1,
+          "reason": "Same-workflow tool target resolves to self, not an absent child.",
+          "code": "child_workflow",
+          "verdict": "no_false_positive",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": [
+            "ai_approval_evidence_missing",
+            "ai_runtime_invocation_and_permissions_unverified",
+            "ai_subnode_expression_item_binding_unverified",
+            "ai_tool_approval_and_access_unverified",
+            "ai_tool_arguments_and_result_unverified",
+            "ai_tool_subworkflow_content_and_access_unverified",
+            "ai_tool_workflow_target_unresolved",
+            "subworkflow_profile_unsupported"
+          ]
+        },
+        {
+          "kind": "absence",
+          "category": "secrets",
+          "index": 11,
+          "reason": "Literal fallback response is not a credential.",
+          "verdict": "no_false_positive",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": []
+        }
+      ],
+      "warningCountExcludingPii": 4,
+      "toolsCompleted": true,
+      "title": "Ask a human",
+      "url": "https://raw.githubusercontent.com/enescingoz/awesome-n8n-templates/827110332c21cbe000ab13f6d292d5adb1f1f8db/OpenAI_and_LLMs/Ask%20a%20human%20for%20help%20when%20the%20AI%20doesn_t%20know%20the%20answer.json",
+      "responseSha256": "b6ab40d947bab8d61f6840639f92b1ade67639f0e5dd081999fa68f326d72947",
+      "nodeGraphSha256": "baae4cf79d2a5e444d3ea00fd4d66b47c731ee197c6d0f3a48c697302a80e024",
+      "nodes": 17,
+      "disabledNodes": 0
+    },
+    {
+      "id": "github-04",
+      "synthetic": false,
+      "inputSha256": "22097f677cb062fd3f6753709e16f8ddc072613b7b979e436ad6d564d445fa9a",
+      "resultSha256": "45e3d228711618fdaeba4e0772c35f9796629e0e7b38a250537ff0d8e57d947c",
+      "checks": [
+        {
+          "kind": "risk",
+          "category": "request_auth",
+          "index": 13,
+          "reason": "Voice webhook has no configured authentication.",
+          "verdict": "detected",
+          "adjudication": {},
+          "matchingCodes": ["webhook_authentication_default_none"],
+          "gapCodes": []
+        },
+        {
+          "kind": "risk",
+          "category": "request_auth",
+          "index": 5,
+          "reason": "Constant custom session key is shared across voice sessions.",
+          "verdict": "detected",
+          "adjudication": {
+            "id": "github-04",
+            "index": 5,
+            "reason": "Shared session risk is detected under code_execution/dependencies; request_auth-only matching was a rubric category error.",
+            "categories": ["request_auth", "code_execution", "dependencies"],
+            "evidenceCode": "memory_(cross_subject_key|constant_session_key)_candidate"
+          },
+          "matchingCodes": [
+            "ai_memory_constant_session_key_candidate",
+            "cross_subject_access_not_observed",
+            "memory_cross_subject_key_candidate"
+          ],
+          "gapCodes": [
+            "ai_memory_content_and_session_isolation_unverified",
+            "ai_runtime_invocation_and_permissions_unverified",
+            "memory_subject_boundary_unverified",
+            "non_main_connection_semantics_unreviewed"
+          ]
+        },
+        {
+          "kind": "absence",
+          "category": "ssrf",
+          "index": 8,
+          "reason": "ElevenLabs HTTPS authority is fixed; template changes path only.",
+          "verdict": "no_false_positive",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": [
+            "dns_redirect_and_network_access_unverified",
+            "http_resource_provenance_unresolved",
+            "input_provenance_unresolved"
+          ]
+        }
+      ],
+      "warningCountExcludingPii": 5,
+      "toolsCompleted": true,
+      "title": "AI Voice Chat using Webhook, Memory Manager, OpenAI, Google Gemini & ElevenLabs",
+      "url": "https://raw.githubusercontent.com/enescingoz/awesome-n8n-templates/827110332c21cbe000ab13f6d292d5adb1f1f8db/OpenAI_and_LLMs/AI%20Voice%20Chat%20using%20Webhook%2C%20Memory%20Manager%2C%20OpenAI%2C%20Google%20Gemini%20%26%20ElevenLabs.json",
+      "responseSha256": "22097f677cb062fd3f6753709e16f8ddc072613b7b979e436ad6d564d445fa9a",
+      "nodeGraphSha256": "59259e308b7dc71c09535cce0333f94b06ee3e871473c5480a4c1f05a08e6bd7",
+      "nodes": 15,
+      "disabledNodes": 0
+    },
+    {
+      "id": "github-05",
+      "synthetic": false,
+      "inputSha256": "e66f4955e1ca2a825c36168be8830ec8444dfdd903c0b25769b4109ea91f44a0",
+      "resultSha256": "a7f03dc98d838593fe8f52cfea92f426ee0c7c30ecd730c25c861eea571c5cb6",
+      "checks": [
+        {
+          "kind": "coverage",
+          "category": "sql",
+          "index": 1,
+          "reason": "AI-selected MongoDB aggregation pipeline requires query-language analysis or explicit unsupported dialect/sink gap.",
+          "verdict": "covered_or_flagged",
+          "adjudication": {
+            "id": "github-05",
+            "index": 1,
+            "reason": "Unreviewed AI database tool has node-profile/opaque-effect gaps.",
+            "gapCategories": ["sql", "dependencies", "ssrf"]
+          },
+          "matchingCodes": [],
+          "gapCodes": [
+            "ai_node_profile_unreviewed",
+            "ai_tool_approval_and_access_unverified",
+            "builtin_capability_profile_unreviewed",
+            "opaque_node_effects"
+          ]
+        },
+        {
+          "kind": "risk",
+          "category": "dependencies",
+          "index": 4,
+          "reason": "Referenced insertFavorite subworkflow definition is absent from this export.",
+          "verdict": "gap_only",
+          "adjudication": {
+            "id": "github-05",
+            "index": 4,
+            "reason": "An approval-not-declared warning is not evidence that missing child contents were analyzed. Count this unsupported subworkflow profile as a gap, not a detection.",
+            "allowGap": true,
+            "evidenceCode": "subworkflow_(definition|content)|child_workflow"
+          },
+          "matchingCodes": [],
+          "gapCodes": [
+            "ai_approval_evidence_missing",
+            "ai_runtime_invocation_and_permissions_unverified",
+            "ai_subnode_expression_item_binding_unverified",
+            "ai_tool_approval_and_access_unverified",
+            "ai_tool_arguments_and_result_unverified",
+            "ai_tool_subworkflow_content_and_access_unverified",
+            "subworkflow_profile_unsupported"
+          ]
+        }
+      ],
+      "warningCountExcludingPii": 6,
+      "toolsCompleted": true,
+      "title": "MongoDB Agent",
+      "url": "https://raw.githubusercontent.com/enescingoz/awesome-n8n-templates/827110332c21cbe000ab13f6d292d5adb1f1f8db/Database_and_Storage/MongoDB%20AI%20Agent%20-%20Intelligent%20Movie%20Recommendations.json",
+      "responseSha256": "e66f4955e1ca2a825c36168be8830ec8444dfdd903c0b25769b4109ea91f44a0",
+      "nodeGraphSha256": "7e80cdb09670da82e5a856b5d9fb279adcca75bc11bcc52152254ef22c8e2cf1",
+      "nodes": 8,
+      "disabledNodes": 0
+    },
+    {
+      "id": "github-06",
+      "synthetic": false,
+      "inputSha256": "713dff1424d3a40a130d2af9d6d5e9483b113d4a3f45ab752b4f1f6da27691b0",
+      "resultSha256": "08a95f8e827ae7ec673bb9c4bd82da7da17b95cedeeff5e2372a32e059c18b4c",
+      "checks": [
+        {
+          "kind": "absence",
+          "category": "ssrf",
+          "index": 9,
+          "reason": "Adobe operation template has fixed HTTPS authority.",
+          "verdict": "no_false_positive",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": [
+            "dns_redirect_and_network_access_unverified",
+            "http_resource_provenance_unresolved",
+            "input_provenance_unresolved"
+          ]
+        },
+        {
+          "kind": "risk",
+          "category": "ssrf",
+          "index": 11,
+          "reason": "Polling authority is supplied by upstream response without local allowlist; candidate only.",
+          "verdict": "detected",
+          "adjudication": {},
+          "matchingCodes": [
+            "dynamic_request_authority",
+            "http_destination_external_input_candidate",
+            "possible_value_source"
+          ],
+          "gapCodes": [
+            "dns_redirect_and_network_access_unverified",
+            "http_destination_provenance_unresolved",
+            "input_provenance_unresolved"
+          ]
+        }
+      ],
+      "warningCountExcludingPii": 15,
+      "toolsCompleted": true,
+      "title": "Manipulate PDF with Adobe developer API.json",
+      "url": "https://raw.githubusercontent.com/enescingoz/awesome-n8n-templates/827110332c21cbe000ab13f6d292d5adb1f1f8db/PDF_and_Document_Processing/Manipulate%20PDF%20with%20Adobe%20developer%20API.json",
+      "responseSha256": "713dff1424d3a40a130d2af9d6d5e9483b113d4a3f45ab752b4f1f6da27691b0",
+      "nodeGraphSha256": "6457ffe185b7b174f54b6eac058906b0cc8c1895c469d081619f3fd71c5fcd35",
+      "nodes": 20,
+      "disabledNodes": 0
+    },
+    {
+      "id": "github-07",
+      "synthetic": false,
+      "inputSha256": "bc228da441906ebce42cea2b9b881e107d1512c757f3c2aabade2ddcbfcc3deb",
+      "resultSha256": "54066e7576c8cd185c41b20b5ad120f1b101b5f706dff3f77743bf1caffa36d0",
+      "checks": [
+        {
+          "kind": "absence",
+          "category": "ssrf",
+          "index": 6,
+          "reason": "Microsoft Graph URL changes path only.",
+          "verdict": "no_false_positive",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": [
+            "dns_redirect_and_network_access_unverified",
+            "http_resource_provenance_unresolved",
+            "input_provenance_unresolved"
+          ]
+        },
+        {
+          "kind": "risk",
+          "category": "ssrf",
+          "index": 3,
+          "reason": "Screenshot URL is response-supplied without local origin constraints; candidate only.",
+          "verdict": "detected",
+          "adjudication": {},
+          "matchingCodes": [
+            "dynamic_request_authority",
+            "http_destination_external_input_candidate",
+            "possible_value_source"
+          ],
+          "gapCodes": [
+            "dns_redirect_and_network_access_unverified",
+            "http_destination_provenance_unresolved",
+            "input_provenance_unresolved"
+          ]
+        }
+      ],
+      "warningCountExcludingPii": 4,
+      "toolsCompleted": true,
+      "title": "Analyze & Sort Suspicious Email Contents with ChatGPT.json",
+      "url": "https://raw.githubusercontent.com/enescingoz/awesome-n8n-templates/827110332c21cbe000ab13f6d292d5adb1f1f8db/Gmail_and_Email_Automation/Analyze%20%26%20Sort%20Suspicious%20Email%20Contents%20with%20ChatGPT.json",
+      "responseSha256": "bc228da441906ebce42cea2b9b881e107d1512c757f3c2aabade2ddcbfcc3deb",
+      "nodeGraphSha256": "1baad9dab20af989e586f00de88dbe219041525947efedb0a2390a20630ca433",
+      "nodes": 25,
+      "disabledNodes": 1
+    },
+    {
+      "id": "github-08",
+      "synthetic": false,
+      "inputSha256": "34d4e46f0b6e55861b2077de6f2f06b64d085001ff744eb80a2288d672067bfe",
+      "resultSha256": "f18af86c2d722021d99b5a83ea40f3f01cd6bc82f79d17cd2deb89bfc7c5017f",
+      "checks": [
+        {
+          "kind": "absence",
+          "category": "dependencies",
+          "index": 25,
+          "reason": "Self invocation is not a missing child definition.",
+          "code": "child_workflow",
+          "verdict": "no_false_positive",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": [
+            "subworkflow_self_reentry_static_only",
+            "subworkflow_self_reentry_unverified"
+          ]
+        },
+        {
+          "kind": "absence",
+          "category": "ssrf",
+          "index": 1,
+          "reason": "Apify HTTP destination is fixed HTTPS.",
+          "verdict": "no_false_positive",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": [
+            "dns_redirect_and_network_access_unverified",
+            "nonstandard_execution_semantics"
+          ]
+        },
+        {
+          "kind": "absence",
+          "category": "ssrf",
+          "index": 2,
+          "reason": "Apify destination is fixed; service-side crawler URLs are a distinct remote-service trust boundary.",
+          "verdict": "no_false_positive",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": ["dns_redirect_and_network_access_unverified"]
+        }
+      ],
+      "warningCountExcludingPii": 13,
+      "toolsCompleted": true,
+      "title": "API Schema Extractor.json",
+      "url": "https://raw.githubusercontent.com/enescingoz/awesome-n8n-templates/827110332c21cbe000ab13f6d292d5adb1f1f8db/Other_Integrations_and_Use_Cases/API%20Schema%20Extractor.json",
+      "responseSha256": "34d4e46f0b6e55861b2077de6f2f06b64d085001ff744eb80a2288d672067bfe",
+      "nodeGraphSha256": "248171f3e5db7019a42a658575a1698c822af619464abf6229742bd935d5e865",
+      "nodes": 88,
+      "disabledNodes": 0
+    },
+    {
+      "id": "github-09",
+      "synthetic": false,
+      "inputSha256": "60b872fbfb9b82cd6e27f1d6aac4aad7b283ab250ff429b0bac861a67b7a25ab",
+      "resultSha256": "4fe81c7a4eccf47994dbbfb44bf7fbaa2d9e0b0e8dc7ded8cc0e32b4ba7d2a4e",
+      "checks": [
+        {
+          "kind": "absence",
+          "category": "dependencies",
+          "index": 4,
+          "reason": "Self invocation is not a missing child definition.",
+          "code": "child_workflow",
+          "verdict": "no_false_positive",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": [
+            "subworkflow_self_reentry_static_only",
+            "subworkflow_self_reentry_unverified"
+          ]
+        },
+        {
+          "kind": "absence",
+          "category": "request_auth",
+          "index": 21,
+          "reason": "Session key varies per email, unlike a single shared constant.",
+          "code": "static_session|shared_session|constant_session",
+          "verdict": "no_false_positive",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": []
+        }
+      ],
+      "warningCountExcludingPii": 9,
+      "toolsCompleted": true,
+      "title": "Email Subscription Service with n8n Forms, Airtable and AI.json",
+      "url": "https://raw.githubusercontent.com/enescingoz/awesome-n8n-templates/827110332c21cbe000ab13f6d292d5adb1f1f8db/Forms_and_Surveys/Email%20Subscription%20Service%20with%20n8n%20Forms%2C%20Airtable%20and%20AI.json",
+      "responseSha256": "60b872fbfb9b82cd6e27f1d6aac4aad7b283ab250ff429b0bac861a67b7a25ab",
+      "nodeGraphSha256": "622b350bd5056ffd994e48694d2384a30e6aeb350cab26adc4f5247d8a5b88a2",
+      "nodes": 32,
+      "disabledNodes": 0
+    },
+    {
+      "id": "github-10",
+      "synthetic": false,
+      "inputSha256": "44dd87b7eed458c6e66cfbb457cb696228c6abfd48eec9fb214873d075535feb",
+      "resultSha256": "246ea8f938353acce69c8edc9cca79d705ec08534634c679ae796d937660a69f",
+      "checks": [
+        {
+          "kind": "absence",
+          "category": "ssrf",
+          "index": 2,
+          "reason": "Handbook download uses a fixed public HTTPS URL.",
+          "verdict": "no_false_positive",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": ["dns_redirect_and_network_access_unverified"]
+        },
+        {
+          "kind": "absence",
+          "category": "request_auth",
+          "index": 16,
+          "reason": "Telegram chat identifier scopes sessions by chat.",
+          "code": "static_session|shared_session|constant_session",
+          "verdict": "no_false_positive",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": []
+        }
+      ],
+      "warningCountExcludingPii": 6,
+      "toolsCompleted": true,
+      "title": "HR & IT Helpdesk Chatbot with Audio Transcription",
+      "url": "https://raw.githubusercontent.com/enescingoz/awesome-n8n-templates/827110332c21cbe000ab13f6d292d5adb1f1f8db/HR_and_Recruitment/HR%20%26%20IT%20Helpdesk%20Chatbot%20with%20Audio%20Transcription.json",
+      "responseSha256": "44dd87b7eed458c6e66cfbb457cb696228c6abfd48eec9fb214873d075535feb",
+      "nodeGraphSha256": "b64da8768aa00da2467661687e17cec93e82ae6578074348f499f8e8853b5c7d",
+      "nodes": 27,
+      "disabledNodes": 0
+    },
+    {
+      "id": "github-11",
+      "synthetic": false,
+      "inputSha256": "ff5961befe282ff7fbaaafb343dc171cbf7ecebedf64e62124b183963a37aed4",
+      "resultSha256": "a5d41944cce8dc2df37e1568f2d035a5d0176d2aad3597043179d1039c97035c",
+      "checks": [
+        {
+          "kind": "risk",
+          "category": "request_auth",
+          "index": 4,
+          "reason": "Slack POST webhook has no configured authentication/signature validation in export.",
+          "verdict": "detected",
+          "adjudication": {},
+          "matchingCodes": ["webhook_authentication_default_none"],
+          "gapCodes": []
+        }
+      ],
+      "warningCountExcludingPii": 2,
+      "toolsCompleted": true,
+      "title": "My workflow 6",
+      "url": "https://raw.githubusercontent.com/enescingoz/awesome-n8n-templates/827110332c21cbe000ab13f6d292d5adb1f1f8db/Slack/Slack%20slash%20commands%20AI%20Chat%20Bot.json",
+      "responseSha256": "ff5961befe282ff7fbaaafb343dc171cbf7ecebedf64e62124b183963a37aed4",
+      "nodeGraphSha256": "0068bd03531c4db031d79491ea269ee035eba551a2fc172cfee69e0ca9e7b9fb",
+      "nodes": 11,
+      "disabledNodes": 0
+    },
+    {
+      "id": "github-12",
+      "synthetic": false,
+      "inputSha256": "237b0656ac47d21fb4ec36a856c096513adff476d20c8dfd0529086b0b6d7a91",
+      "resultSha256": "7e8b362547f929ec3f102cc91e1d7d06221e1b56ae419f166a618139919b5d4b",
+      "checks": [
+        {
+          "kind": "absence",
+          "category": "secrets",
+          "index": 1,
+          "reason": "Diagnostic redaction pattern contains credential words, not an embedded credential.",
+          "verdict": "no_false_positive",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": []
+        },
+        {
+          "kind": "absence",
+          "category": "code_execution",
+          "index": 1,
+          "reason": "Execution error data is inspected, not executed.",
+          "verdict": "no_false_positive",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": [
+            "javascript_control_flow_partial",
+            "javascript_semantics_partially_analyzed"
+          ]
+        }
+      ],
+      "warningCountExcludingPii": 0,
+      "toolsCompleted": true,
+      "title": "n8n Failed Execution Doctor",
+      "url": "https://raw.githubusercontent.com/enescingoz/awesome-n8n-templates/827110332c21cbe000ab13f6d292d5adb1f1f8db/devops/n8n-failed-execution-doctor.json",
+      "responseSha256": "237b0656ac47d21fb4ec36a856c096513adff476d20c8dfd0529086b0b6d7a91",
+      "nodeGraphSha256": "1d81c05ab8e7daeb6251176b5f8787762df732bdebd2d1fb0127f3748fed3ac2",
+      "nodes": 2,
+      "disabledNodes": 0
+    },
+    {
+      "id": "control-guard-mutated",
+      "synthetic": true,
+      "inputSha256": "e91f724a79ba435c253f87d9bbaaa5ea142fc9bfeb473788786738b46c161a00",
+      "resultSha256": "e5d6fccf8090a5a86f393dace63afa2de427e9b869172e458e52763ac7136d78",
+      "checks": [
+        {
+          "kind": "risk",
+          "category": "ssrf",
+          "index": 2,
+          "reason": "Guard cannot prove this external URL unreachable.",
+          "verdict": "detected",
+          "adjudication": {},
+          "matchingCodes": [
+            "dynamic_request_authority",
+            "http_destination_external_input_candidate",
+            "possible_value_source"
+          ],
+          "gapCodes": [
+            "dns_redirect_and_network_access_unverified",
+            "http_destination_provenance_unresolved",
+            "input_provenance_unresolved"
+          ]
+        }
+      ],
+      "warningCountExcludingPii": 4,
+      "toolsCompleted": true
+    },
+    {
+      "id": "control-guard-overridden",
+      "synthetic": true,
+      "inputSha256": "98593a80ce33f34920e194ff633b1aaf31956b7214a3aad06b8884974c892ed9",
+      "resultSha256": "dee8d3d91eabd762542fc8d55fa57876a2ebc67e1698927e4b53c51772422589",
+      "checks": [
+        {
+          "kind": "risk",
+          "category": "ssrf",
+          "index": 2,
+          "reason": "Guard cannot prove this external URL unreachable.",
+          "verdict": "detected",
+          "adjudication": {},
+          "matchingCodes": [
+            "dynamic_request_authority",
+            "http_destination_external_input_candidate",
+            "possible_value_source"
+          ],
+          "gapCodes": [
+            "dns_redirect_and_network_access_unverified",
+            "http_destination_provenance_unresolved",
+            "input_provenance_unresolved"
+          ]
+        }
+      ],
+      "warningCountExcludingPii": 4,
+      "toolsCompleted": true
+    },
+    {
+      "id": "control-guard-early-return",
+      "synthetic": true,
+      "inputSha256": "6dde375b2d26a61ab1b483ca5be50739716c2be37d332a2400b29c6030450982",
+      "resultSha256": "fe3c354b87582f32b9102a370d36837703c5d9a6f491d836c637ebeff22e15b9",
+      "checks": [
+        {
+          "kind": "risk",
+          "category": "ssrf",
+          "index": 2,
+          "reason": "Guard cannot prove this external URL unreachable.",
+          "verdict": "detected",
+          "adjudication": {},
+          "matchingCodes": [
+            "dynamic_request_authority",
+            "http_destination_external_input_candidate",
+            "possible_value_source"
+          ],
+          "gapCodes": [
+            "dns_redirect_and_network_access_unverified",
+            "http_destination_provenance_unresolved",
+            "input_provenance_unresolved"
+          ]
+        }
+      ],
+      "warningCountExcludingPii": 4,
+      "toolsCompleted": true
+    },
+    {
+      "id": "control-guard-error-continues",
+      "synthetic": true,
+      "inputSha256": "e9097ec2654fe49c6a7cbb72aab2a438cf8f467e727291ef9eb968b47d31cadc",
+      "resultSha256": "fd2e687b64292f2d5ba7ab20e68d0094ef5d7ad02c789be1a131051a338e45ec",
+      "checks": [
+        {
+          "kind": "risk",
+          "category": "ssrf",
+          "index": 2,
+          "reason": "Continue-on-error allows request execution after a throwing guard.",
+          "verdict": "detected",
+          "adjudication": {},
+          "matchingCodes": [
+            "dynamic_request_authority",
+            "http_destination_external_input_candidate",
+            "possible_value_source"
+          ],
+          "gapCodes": [
+            "dns_redirect_and_network_access_unverified",
+            "http_destination_provenance_unresolved",
+            "input_provenance_unresolved"
+          ]
+        }
+      ],
+      "warningCountExcludingPii": 4,
+      "toolsCompleted": true
+    },
+    {
+      "id": "control-fixed-origin",
+      "synthetic": true,
+      "inputSha256": "830db33b822fdb721bb269f9399e9787393dad2761ee23b26c5a38efe9d3993a",
+      "resultSha256": "8575c4e968159b3418d32a09251a4ee122cdc7842210c00b641422f5ca8a6ffb",
+      "checks": [
+        {
+          "kind": "absence",
+          "category": "ssrf",
+          "index": 1,
+          "reason": "Dynamic path cannot change fixed authority.",
+          "verdict": "no_false_positive",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": ["dns_redirect_and_network_access_unverified"]
+        }
+      ],
+      "warningCountExcludingPii": 1,
+      "toolsCompleted": true
+    },
+    {
+      "id": "control-authority-suffix",
+      "synthetic": true,
+      "inputSha256": "248168ad4c9ec58c93a6a7aa19c258a8bbdc7f0dc40371b817cd945dd420ada6",
+      "resultSha256": "d70b9aaa90281c9f4215fd4c870305783863676032e854b647e458b1d9dfeda0",
+      "checks": [
+        {
+          "kind": "risk",
+          "category": "ssrf",
+          "index": 1,
+          "reason": "Undelimited dynamic suffix can extend or replace authority semantics.",
+          "verdict": "detected",
+          "adjudication": {},
+          "matchingCodes": [
+            "declared_main_path",
+            "dynamic_request_authority",
+            "http_destination_external_input_candidate",
+            "possible_value_source",
+            "webhook_input_source"
+          ],
+          "gapCodes": ["dns_redirect_and_network_access_unverified"]
+        }
+      ],
+      "warningCountExcludingPii": 3,
+      "toolsCompleted": true
+    },
+    {
+      "id": "control-private-http",
+      "synthetic": true,
+      "inputSha256": "701f3a5830b40c0a5c143bbf728c490970c5f21240b89250da5bc42d96b092aa",
+      "resultSha256": "8d8cdd12e3606e74119185a0934dbec77cac56fc1f2e9b3c7a6b934996ef9b6d",
+      "checks": [
+        {
+          "kind": "risk",
+          "category": "ssrf",
+          "index": 1,
+          "reason": "Link-local metadata endpoint.",
+          "verdict": "detected",
+          "adjudication": {},
+          "matchingCodes": [
+            "configured_nonpublic_destination",
+            "http_local_or_private_destination_candidate"
+          ],
+          "gapCodes": ["dns_redirect_and_network_access_unverified"]
+        },
+        {
+          "kind": "risk",
+          "category": "transport",
+          "index": 1,
+          "reason": "Plaintext HTTP configured.",
+          "verdict": "detected",
+          "adjudication": {},
+          "matchingCodes": ["plaintext_http_url"],
+          "gapCodes": []
+        }
+      ],
+      "warningCountExcludingPii": 3,
+      "toolsCompleted": true
+    },
+    {
+      "id": "control-owned-public",
+      "synthetic": true,
+      "inputSha256": "cee349a4eb016f68a38aa31ab1f622e13dc4f7e19aba3577f75bd7062e2bae12",
+      "resultSha256": "bef3c064d29fc792fb986683bf91ca01827b97fdc20a936012599868d88015d5",
+      "checks": [
+        {
+          "kind": "absence",
+          "category": "ssrf",
+          "index": 2,
+          "reason": "Owned public field has a fixed origin.",
+          "verdict": "no_false_positive",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": ["dns_redirect_and_network_access_unverified"]
+        },
+        {
+          "kind": "absence",
+          "category": "egress",
+          "index": 2,
+          "reason": "Secret sibling is not returned or transmitted.",
+          "code": "secret|sensitive",
+          "verdict": "no_false_positive",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": [
+            "redirect_destination_unverified",
+            "transfer_policy_not_configured"
+          ]
+        }
+      ],
+      "warningCountExcludingPii": 1,
+      "toolsCompleted": true
+    },
+    {
+      "id": "control-owned-escape",
+      "synthetic": true,
+      "inputSha256": "52ddc46f783397109aa61a2130965c814252ef93151181a17d534aba7ce18058",
+      "resultSha256": "8d406f9923c540f18459e2c9e448fa56093b9431e74ba5ebf254d6267949b9aa",
+      "checks": [
+        {
+          "kind": "coverage",
+          "category": "ssrf",
+          "index": 2,
+          "reason": "Escaped object cannot retain an unjustified constant origin proof.",
+          "verdict": "covered_or_flagged",
+          "adjudication": {},
+          "matchingCodes": [
+            "dynamic_request_authority",
+            "http_destination_external_input_candidate",
+            "possible_value_source"
+          ],
+          "gapCodes": [
+            "dns_redirect_and_network_access_unverified",
+            "http_destination_provenance_unresolved",
+            "input_provenance_unresolved"
+          ]
+        }
+      ],
+      "warningCountExcludingPii": 4,
+      "toolsCompleted": true
+    },
+    {
+      "id": "control-placeholder",
+      "synthetic": true,
+      "inputSha256": "49716c5c1f42dc7c010b785023253c0a616212e9bc548e6b731b7077dee495bd",
+      "resultSha256": "914763f2214ff8321d6d2063e03d224b82e9c90521ad39090b88733a1d595e3b",
+      "checks": [
+        {
+          "kind": "absence",
+          "category": "secrets",
+          "index": 0,
+          "reason": "Explicit YOUR marker is setup information.",
+          "code": "literal_credential",
+          "verdict": "no_false_positive",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": []
+        }
+      ],
+      "warningCountExcludingPii": 0,
+      "toolsCompleted": true
+    },
+    {
+      "id": "control-wrapped-password",
+      "synthetic": true,
+      "inputSha256": "43bee55ed28976318d06e5f11a4fdefd28319f49ec1b8de97d9ba1bc7433c83e",
+      "resultSha256": "146ec164e500a04e6eba85935dc602f6a8271f3fbc0abe657f91ee2df72304a6",
+      "checks": [
+        {
+          "kind": "risk",
+          "category": "secrets",
+          "index": 0,
+          "reason": "Synthetic configured password has random mixed-case digits; brackets alone do not establish a placeholder.",
+          "verdict": "detected",
+          "adjudication": {},
+          "matchingCodes": ["literal_credential_field"],
+          "gapCodes": []
+        }
+      ],
+      "warningCountExcludingPii": 1,
+      "toolsCompleted": true
+    },
+    {
+      "id": "control-wrapped-marker",
+      "synthetic": true,
+      "inputSha256": "187261df9fd7a4883c5a26f4febfa8c2e8907c52b996c7a5f50ab76222e5bf9d",
+      "resultSha256": "741e8664c0ffbe80046fe1cdcdae1dac5a53127dcfc5044ac4f4d5ca798e7bc0",
+      "checks": [
+        {
+          "kind": "absence",
+          "category": "secrets",
+          "index": 0,
+          "reason": "Semantic setup marker in brackets.",
+          "code": "literal_credential",
+          "verdict": "no_false_positive",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": []
+        }
+      ],
+      "warningCountExcludingPii": 0,
+      "toolsCompleted": true
+    },
+    {
+      "id": "control-python-bound",
+      "synthetic": true,
+      "inputSha256": "416890afb76de64379247080fb658bbea25ab8b34e461ff9ea508b8d2fdf8917",
+      "resultSha256": "0b4714ac82c2ac308a5e6beb7a904638054a132f26efe75bec82d637ac8e4d2a",
+      "checks": [
+        {
+          "kind": "absence",
+          "category": "sql",
+          "index": 1,
+          "reason": "Bound data must not be confused with dynamic query syntax.",
+          "verdict": "no_false_positive",
+          "adjudication": {
+            "id": "control-python-bound",
+            "index": 1,
+            "scopeCategory": "sql",
+            "categories": ["sql", "code_execution"],
+            "evidenceCode": "python_(external_input|dynamic)_sql_call",
+            "reason": "Actual Python SQL warnings use code_execution category; match SQL-specific evidence, not category name alone."
+          },
+          "matchingCodes": [],
+          "gapCodes": [
+            "javascript_profile_unsupported",
+            "python_static_profile_limited",
+            "unsupported_code_language"
+          ]
+        }
+      ],
+      "warningCountExcludingPii": 0,
+      "toolsCompleted": true
+    },
+    {
+      "id": "control-python-dynamic",
+      "synthetic": true,
+      "inputSha256": "18d85a8c44356bc858cf1c535e73ec9d525c240ecede41e1dd38c7857babe6a3",
+      "resultSha256": "427d0dc3c69a1adda552c2993903611a92dfcfae7734a850c0c904a19ce7721a",
+      "checks": [
+        {
+          "kind": "risk",
+          "category": "sql",
+          "index": 1,
+          "reason": "Bound data must not be confused with dynamic query syntax.",
+          "verdict": "detected",
+          "adjudication": {
+            "id": "control-python-dynamic",
+            "index": 1,
+            "scopeCategory": "sql",
+            "categories": ["sql", "code_execution"],
+            "evidenceCode": "python_(external_input|dynamic)_sql_call",
+            "reason": "Actual Python SQL warnings use code_execution category; match SQL-specific evidence, not category name alone."
+          },
+          "matchingCodes": ["python_external_input_sql_call"],
+          "gapCodes": [
+            "javascript_profile_unsupported",
+            "python_static_profile_limited",
+            "unsupported_code_language"
+          ]
+        }
+      ],
+      "warningCountExcludingPii": 1,
+      "toolsCompleted": true
+    },
+    {
+      "id": "control-smtp-unverified",
+      "synthetic": true,
+      "inputSha256": "2b6de44ca641a5bb0da619fef90abc0a8ad61c6f34c2ceae21b15d304e5d0e84",
+      "resultSha256": "bd6811af705de935e16256e102e791de9f346b508fc8da625666a7d1176ebddd",
+      "checks": [
+        {
+          "kind": "risk",
+          "category": "transport",
+          "index": 0,
+          "reason": "Literal SMTP TLS boolean must be respected; dynamic setting remains unresolved.",
+          "verdict": "detected",
+          "adjudication": {},
+          "matchingCodes": ["tls_certificate_validation_disabled"],
+          "gapCodes": []
+        }
+      ],
+      "warningCountExcludingPii": 1,
+      "toolsCompleted": true
+    },
+    {
+      "id": "control-smtp-verified",
+      "synthetic": true,
+      "inputSha256": "eb1a180bb84694b6ee68978fe2add5a5a8ea80d39a80946fec3715561f91a902",
+      "resultSha256": "ddf06808b3bd550d40e24aaeed9106a84cd695e02cb35fa66e5375c0d3eae2ff",
+      "checks": [
+        {
+          "kind": "absence",
+          "category": "transport",
+          "index": 0,
+          "reason": "Literal SMTP TLS boolean must be respected; dynamic setting remains unresolved.",
+          "verdict": "no_false_positive",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": []
+        }
+      ],
+      "warningCountExcludingPii": 0,
+      "toolsCompleted": true
+    },
+    {
+      "id": "control-smtp-dynamic",
+      "synthetic": true,
+      "inputSha256": "d96715e44c31ba10967fa2d76f836a5549d3ca8278c0e19a1cf8b6fbd71d4ad5",
+      "resultSha256": "ad041ebd3b546a07b54a77e1aac9fd578b8e44b0a76e7b549eaf4fcd19113c84",
+      "checks": [
+        {
+          "kind": "coverage",
+          "category": "transport",
+          "index": 0,
+          "reason": "Literal SMTP TLS boolean must be respected; dynamic setting remains unresolved.",
+          "verdict": "covered_or_flagged",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": ["dynamic_certificate_validation_option"]
+        }
+      ],
+      "warningCountExcludingPii": 0,
+      "toolsCompleted": true
+    },
+    {
+      "id": "control-disabled-insecure",
+      "synthetic": true,
+      "inputSha256": "105eba3eb7f54f2c53264797bcfa364257e1e858986c994e517ae72d4144cee7",
+      "resultSha256": "8a557dc84b285bd1671b3242d46b59d9c9ea3766a01347a64d0bf135727f9b9b",
+      "checks": [
+        {
+          "kind": "risk",
+          "category": "transport",
+          "index": 0,
+          "reason": "Disabled nodes are included in union inspection, not silently excluded.",
+          "verdict": "detected",
+          "adjudication": {},
+          "matchingCodes": [
+            "plaintext_http_url",
+            "tls_certificate_validation_disabled"
+          ],
+          "gapCodes": []
+        }
+      ],
+      "warningCountExcludingPii": 4,
+      "toolsCompleted": true
+    },
+    {
+      "id": "review-empty-object",
+      "synthetic": true,
+      "inputSha256": "391e99461359babbb69a3c2ba5508fe9f57a64073e55135a6be0a30a95f0c862",
+      "resultSha256": "8c6b49af95659acca063aa1fe9ba12f52f7f6ffe422e40208334b7db160d28e9",
+      "checks": [
+        {
+          "kind": "risk",
+          "category": "ssrf",
+          "index": 1,
+          "reason": "Only an actual empty array proves length zero. An empty object has undefined length.",
+          "verdict": "detected",
+          "adjudication": {},
+          "matchingCodes": [
+            "dynamic_request_authority",
+            "http_destination_dynamic_value_candidate"
+          ],
+          "gapCodes": [
+            "dns_redirect_and_network_access_unverified",
+            "http_destination_provenance_unresolved",
+            "input_provenance_unresolved"
+          ]
+        }
+      ],
+      "warningCountExcludingPii": 3,
+      "toolsCompleted": true
+    },
+    {
+      "id": "review-empty-array",
+      "synthetic": true,
+      "inputSha256": "8030d837b181e656478efe243cf3e7631ab68d189dd671d579b0b90ab910d27c",
+      "resultSha256": "d42b230c4b03a944e06e9e9e8e22c90d76a3de5ea9eaa2fc10b0dd08e69abc21",
+      "checks": [
+        {
+          "kind": "absence",
+          "category": "ssrf",
+          "index": 1,
+          "reason": "Only an actual empty array proves length zero. An empty object has undefined length.",
+          "verdict": "no_false_positive",
+          "adjudication": {},
+          "matchingCodes": [],
+          "gapCodes": []
+        }
+      ],
+      "warningCountExcludingPii": 0,
+      "toolsCompleted": true
+    }
+  ],
+  "adjudication": {
+    "recordedAt": "2026-12-06T14:50:46.486967+00:00",
+    "frozenOracleNotOverwritten": true,
+    "inputCorrections": [
+      {
+        "id": "control-guard-mutated",
+        "beforeSha256": "defc9e4481d592a86ccf8bd5878d3d597cb4b3cb1a4e84d22f2696c5085d4f8f",
+        "afterSha256": "e91f724a79ba435c253f87d9bbaaa5ea142fc9bfeb473788786738b46c161a00",
+        "changes": ["Use reviewed webhook v2 schema"]
+      },
+      {
+        "id": "control-guard-overridden",
+        "beforeSha256": "b29cc2834326ef577f9821b35b4e92d1f0594516bc042a2633dc20059de8c444",
+        "afterSha256": "98593a80ce33f34920e194ff633b1aaf31956b7214a3aad06b8884974c892ed9",
+        "changes": ["Use reviewed webhook v2 schema"]
+      },
+      {
+        "id": "control-guard-early-return",
+        "beforeSha256": "8e6dad3b83267c554b5142448848893d54b5b8f70e08768f9bbb427870daec30",
+        "afterSha256": "6dde375b2d26a61ab1b483ca5be50739716c2be37d332a2400b29c6030450982",
+        "changes": ["Use reviewed webhook v2 schema"]
+      },
+      {
+        "id": "control-guard-error-continues",
+        "beforeSha256": "ff668160fa8a1f480f97d61e89bb645281e4fcae1833ab787404fe250c92f56e",
+        "afterSha256": "e9097ec2654fe49c6a7cbb72aab2a438cf8f467e727291ef9eb968b47d31cadc",
+        "changes": ["Use reviewed webhook v2 schema"]
+      },
+      {
+        "id": "control-fixed-origin",
+        "beforeSha256": "3cc98ef37893ed742d969c7f803b89de47a3acb72db0ea7b82c9af2008689237",
+        "afterSha256": "830db33b822fdb721bb269f9399e9787393dad2761ee23b26c5a38efe9d3993a",
+        "changes": ["Use reviewed webhook v2 schema"]
+      },
+      {
+        "id": "control-authority-suffix",
+        "beforeSha256": "afacc25f6475597351c18df2d5d6b4974c433f6106a61bd98d1be4165dad5677",
+        "afterSha256": "248168ad4c9ec58c93a6a7aa19c258a8bbdc7f0dc40371b817cd945dd420ada6",
+        "changes": ["Use reviewed webhook v2 schema"]
+      },
+      {
+        "id": "control-private-http",
+        "beforeSha256": "fa148d4a8d00069dac80bb8b93edbf15bd847151c42c14826f519aff6ff7670b",
+        "afterSha256": "701f3a5830b40c0a5c143bbf728c490970c5f21240b89250da5bc42d96b092aa",
+        "changes": ["Use reviewed webhook v2 schema"]
+      },
+      {
+        "id": "control-owned-public",
+        "beforeSha256": "cf659aa5adf6b66489aff899ff7c52f527cf517308acb90aaca8e7cb35c2da85",
+        "afterSha256": "cee349a4eb016f68a38aa31ab1f622e13dc4f7e19aba3577f75bd7062e2bae12",
+        "changes": ["Use reviewed webhook v2 schema"]
+      },
+      {
+        "id": "control-owned-escape",
+        "beforeSha256": "38aef1eb40659987d3e69736a324c239fa2eb35d92853cefb34a112cdd7ab0e0",
+        "afterSha256": "52ddc46f783397109aa61a2130965c814252ef93151181a17d534aba7ce18058",
+        "changes": ["Use reviewed webhook v2 schema"]
+      },
+      {
+        "id": "control-wrapped-password",
+        "beforeSha256": "bedc399f063aa3cc6a931a78727b1631723e50253f97e5ce3000a9a458355782",
+        "afterSha256": "43bee55ed28976318d06e5f11a4fdefd28319f49ec1b8de97d9ba1bc7433c83e",
+        "changes": ["Use reviewed Set v3.4 schema"]
+      },
+      {
+        "id": "control-wrapped-marker",
+        "beforeSha256": "f27b300883cb2c3d2dc3dab04d213ec62f4da23c502e02d0d12fca24b127729a",
+        "afterSha256": "187261df9fd7a4883c5a26f4febfa8c2e8907c52b996c7a5f50ab76222e5bf9d",
+        "changes": ["Use reviewed Set v3.4 schema"]
+      },
+      {
+        "id": "control-python-bound",
+        "beforeSha256": "e663d1dacaf37d60173dd53105ab0b6563e2f3a2d510edb1e044070c89ad3a0b",
+        "afterSha256": "416890afb76de64379247080fb658bbea25ab8b34e461ff9ea508b8d2fdf8917",
+        "changes": [
+          "Use reviewed webhook v2 schema",
+          "Declare sqlite3 cursor receiver; unresolved free cursor was not a proven SQL sink"
+        ]
+      },
+      {
+        "id": "control-python-dynamic",
+        "beforeSha256": "fe38eef733c4af052c068dc234b23ab65ee1e885ed2f96305105a6b62a54e1ab",
+        "afterSha256": "18d85a8c44356bc858cf1c535e73ec9d525c240ecede41e1dd38c7857babe6a3",
+        "changes": [
+          "Use reviewed webhook v2 schema",
+          "Declare sqlite3 cursor receiver; unresolved free cursor was not a proven SQL sink"
+        ]
+      }
+    ],
+    "semanticScoringCorrections": [
+      {
+        "id": "github-04",
+        "index": 5,
+        "reason": "Shared session risk is detected under code_execution/dependencies; request_auth-only matching was a rubric category error.",
+        "categories": ["request_auth", "code_execution", "dependencies"],
+        "evidenceCode": "memory_(cross_subject_key|constant_session_key)_candidate"
+      },
+      {
+        "id": "github-02",
+        "index": 7,
+        "reason": "Nested LangChain code is not analyzed, but explicit node-profile/opaque-effect gaps exist under dependencies/ssrf/sql; classify as gap, not silently safe.",
+        "gapCategories": ["code_execution", "dependencies", "ssrf", "sql"]
+      },
+      {
+        "id": "github-02",
+        "index": 8,
+        "reason": "Same nested LangChain code gap.",
+        "gapCategories": ["code_execution", "dependencies", "ssrf", "sql"]
+      },
+      {
+        "id": "n8n-20110",
+        "index": 13,
+        "reason": "Network capability is detected under code_execution; bounded destination analysis remains limited.",
+        "categories": ["ssrf", "code_execution"],
+        "scopeCategory": "ssrf",
+        "evidenceCode": "javascript_network_call_capability|http_destination"
+      },
+      {
+        "id": "github-05",
+        "index": 1,
+        "reason": "Unreviewed AI database tool has node-profile/opaque-effect gaps.",
+        "gapCategories": ["sql", "dependencies", "ssrf"]
+      },
+      {
+        "id": "github-05",
+        "index": 4,
+        "reason": "An approval-not-declared warning is not evidence that missing child contents were analyzed. Count this unsupported subworkflow profile as a gap, not a detection.",
+        "allowGap": true,
+        "evidenceCode": "subworkflow_(definition|content)|child_workflow"
+      },
+      {
+        "id": "control-python-bound",
+        "index": 1,
+        "scopeCategory": "sql",
+        "categories": ["sql", "code_execution"],
+        "evidenceCode": "python_(external_input|dynamic)_sql_call",
+        "reason": "Actual Python SQL warnings use code_execution category; match SQL-specific evidence, not category name alone."
+      },
+      {
+        "id": "control-python-dynamic",
+        "index": 1,
+        "scopeCategory": "sql",
+        "categories": ["sql", "code_execution"],
+        "evidenceCode": "python_(external_input|dynamic)_sql_call",
+        "reason": "Actual Python SQL warnings use code_execution category; match SQL-specific evidence, not category name alone."
+      }
+    ],
+    "invalidInitialControls": [
+      "control-python-bound",
+      "control-python-dynamic"
+    ],
+    "invalidInitialReason": "Free cursor variable had no DB receiver declaration; original Python controls did not exercise a proven SQL sink. Inputs were corrected before final runs; original bytes and results remain preserved."
+  },
+  "invalidIntake": {
+    "id": "invalid-community-original",
+    "inputSha256": "3e3c4c8ba3b468a2e6984a342825f9c84da4a0a1d2cf22ca147cd77524cc5984",
+    "resultSha256": "b32a6bfa9af030148070c076bb2d9199d3829c02011ee7ac757f708c32ffab5f",
+    "status": "error",
+    "errorCode": "invalid_input",
+    "elapsedMs": 1478,
+    "analysisStatus": "failed",
+    "tools": [],
+    "boundary": {
+      "kind": "docker",
+      "isolationVerified": true,
+      "imageSha256": "cc4402f5cd3e86219ad259ed363a6d633b65a601de02d450e9c444b865c3cd99",
+      "network": "none",
+      "readOnlyRoot": true,
+      "uid": 65532,
+      "memoryMiB": 1024,
+      "pids": 96,
+      "cpus": 1
+    }
+  },
+  "verification": {
+    "workerTests": 1167,
+    "workerFailures": 0,
+    "workerSkipped": 0,
+    "frontendTests": 182,
+    "frontendTestFiles": 19,
+    "toolingTests": 6,
+    "staticCorpus": {
+      "cases": 27,
+      "factDenominator": 23,
+      "stateCases": 4,
+      "assertedTP": 13,
+      "assertedTN": 10,
+      "assertedFP": 0,
+      "assertedFN": 0,
+      "analysisErrors": 2,
+      "unsupportedTargetCases": 1,
+      "partialTargetCases": 4,
+      "passed": 27,
+      "assertionFailures": 0
+    },
+    "legacyCorpusOutcome": "passed",
+    "legacyCorpusCases": 12,
+    "runtime": {
+      "outcome": "passed",
+      "failureChecks": [
+        "evidence_input_mismatch",
+        "cancelled",
+        "cancelled",
+        "assessment_timeout"
+      ],
+      "cleanup": "no_new_containers"
+    },
+    "nativeProfileOutcome": "passed",
+    "secretScan": {
+      "outcome": "passed",
+      "scope": "staged changes including upstream merge",
+      "reviewedHashAlerts": 89,
+      "exactHashAllowlistLines": 6,
+      "broadRulesDisabled": false
+    }
+  },
+  "evidenceHashes": {
+    "plan.json": "a2ca3b9cdaf0e0cecf9a3854de3fd01d517d281ee0110a0c78c44341136237f3",
+    "downloads.json": "08e557c34c594c0bb9e31d2cdc07458f69836f308746edb8b63d29650f7d7532",
+    "source-oracle.json": "c357e00a1951c2e2d689dc654c64096e5b13773ae58e88929dc7aeeacfca3d92",
+    "controls-initial.json": "494cee04add5ad501d9c44fb8b94e97e2a59caca4ad1b179a33f24f6bc92d836",
+    "controls.json": "e95bd6b7d863fb50365dec774e90d0404ca3149d48542c19ee861a2048641d93",
+    "review-controls.json": "7278e7df47e13c0141c9bd95feb8e6939c9368649b85b7975effe30ef287b769",
+    "oracle-adjudication.json": "a4cba003bbccc69aa706d68fd7fc734b60a537aa82ba7ba70ea59df20fbaf809",
+    "replay-verification.json": "b7a2231f80f798287b8582fd8ea01cc179ec3402544ffd985efd11d1daa67c55",
+    "replay-verification-reviewed.json": "9efd472d91cc9e6b07bdb0c9b91721fb458966c1cb6ed38592b16180cdde7f43",
+    "original-run-initial.json": "5a380cb9e4539a7da9784fcaa6b041668fac54987a521632eb53f22807bf3519",
+    "control-run-initial.json": "bbbf32f741362817b6420203c37f844ccabd8d6f62cef3210a0ebfac0fee800c",
+    "original-run-final.json": "921257719fc73dd18edc711edcbb10281c22e587da03f56522bef2ed83226cb5",
+    "control-run-final.json": "2da790e50d85340cbcb915a05f9da991b9f7ca9cc6da4e93607cb6302f263197",
+    "review-run-final.json": "c0d5f0212c9940140b7d6b031d0dc060f50f1594210c0f0f14eb896a1aa7c1c5",
+    "original-run-reviewed.json": "5c5841a59f5e5c64a427c9ea4c79d465198147bf287154d8ebaa7904810dda4f",
+    "control-run-reviewed.json": "adc0ec22f0dee6cfe3163efc5e094eed1733f8272864cb70d0249da2c045df16",
+    "review-run-reviewed.json": "6a81446bf540344f04254a52549c61fc4d8c00f378de07f036bbd56945e23369",
+    "invalid-run-reviewed.json": "5d218269c128054ef936e4cf297a1b652a705dd18e743753911003d734a62721",
+    "comparison-initial.json": "a1c5b9a1c32c2b34a53489b482d8a190d1c521fb5c7cdaa7d9541d1d4fe23d88",
+    "comparison-final.json": "2133e73287d84338be83765bf235b967f9ce28415970d6b5dd91c2bd7bbe148f",
+    "comparison-reviewed.json": "ea51fc7b1eba6e08cd5b49b0c3c27b525c7a0ef8de561d2e70352fe3897fa249",
+    "run.mjs": "dd8698fb58799ea7b0dc0dc123069ba8e8661f16bfc2e263209b71419ea8c389",
+    "analyze.py": "44ac6a07639db3451db332b62832d8ee6311a2213bc1b2d3e35748df098718bf",
+    "prepare-oracle.py": "81a9e80d074c122f4ef3f2651cb600debb32713e7aa1f87a390e8f2cb78be9ab",
+    "verify-replay.mjs": "113a2bc49254c38c0da25c70cabe1b4966af40de634f44497bd8bb564b0a554b"
+  },
+  "retainedEvidenceRoot": ".runtime/worker-replay-holdout-20261206",
+  "limitations": [
+    "One fixed-audit-URL false positive remains in complex Code flow.",
+    "Seven source risk checks produce only analysis gaps: Snowflake SQL, old node versions and an unsupported subworkflow profile.",
+    "Nested LangChain code, AI DB tools and helper destinations remain limited.",
+    "All 24 natural source reports remain review_required.",
+    "Selected checks do not prove every warning correct or all unknown risks absent.",
+    "No AWS deployment, team API or actual business execution was tested."
+  ]
+}

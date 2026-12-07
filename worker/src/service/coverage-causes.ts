@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { assessmentReportSchema } from "../contracts/assessment-contract.js";
 import { createLlmContext, llmReviewSchema } from "./llm-review.js";
+import { serviceReportRenderingProfiles } from "./service-report.js";
 import type { RuleResult } from "../contracts/static-contract.js";
 
 import { causeKinds, classifyCoverageCause } from "./coverage-policy.js";
@@ -54,7 +55,11 @@ export function buildCoverageExplanation(input: unknown, llmInput?: unknown) {
   if (
     llm &&
     (llm.inputSha256 !== report.inputSha256 ||
-      JSON.stringify(llm.context) !== JSON.stringify(createLlmContext(report)))
+      !serviceReportRenderingProfiles(report).some(
+        (profile) =>
+          JSON.stringify(llm.context) ===
+          JSON.stringify(createLlmContext(report, profile)),
+      ))
   )
     throw new Error("LLM review is not bound to this assessment");
   const focus =
@@ -77,7 +82,9 @@ export function buildCoverageExplanation(input: unknown, llmInput?: unknown) {
       for (const rule of rules) {
         for (const coverage of rule.coverage) coverageCounts[coverage.status]++;
         for (const diagnostic of rule.diagnostics) {
-          const cause = classifyCoverageCause(diagnostic.code);
+          const cause = classifyCoverageCause(diagnostic.code, {
+            current: report.engineVersion === "0.12.3",
+          });
           counts[cause.kind]++;
           diagnosticOccurrences++;
           if (cause.scopeOnly) scopeNoteOccurrences++;

@@ -12,13 +12,30 @@ type Kind =
   | "regexp"
   | "date";
 type Fact = { kind: Kind; element?: Fact; splitElement?: Fact };
+type ScopeBounds = { start: number; end: number };
+type Frame = { node: unknown; scope: ScopeBounds | undefined };
 const unknown: Fact = { kind: "unknown" };
+const scopeNodeTypes = new Set([
+  "Program",
+  "BlockStatement",
+  "FunctionDeclaration",
+  "FunctionExpression",
+  "ArrowFunctionExpression",
+  "CatchClause",
+  "ForStatement",
+  "ForInStatement",
+  "ForOfStatement",
+]);
 
 /** Small parse-only proofs. Ambiguous bindings, writes and excess syntax fail closed. */
 export function builtinProofs(ast: unknown) {
   const bindings = new Map<string, Record<string, unknown>>();
+  const bindingScopes = new Map<string, ScopeBounds | undefined>();
   const ambiguous = new Set<string>();
   const written = new Set<string>();
+  const mutable = new Set<string>();
+  const writes = new Map<string, Record<string, unknown>[]>();
+  const unsupportedWrites = new Set<string>();
   const callbacks = new Map<
     Record<string, unknown>,
     {
@@ -39,34 +56,93 @@ export function builtinProofs(ast: unknown) {
       : [],
   );
   let hasMemberWrites = false;
-  const pending = [ast];
+  const rootScope: ScopeBounds | undefined =
+    isObject(ast) &&
+    typeof ast.start === "number" &&
+    typeof ast.end === "number"
+      ? { start: ast.start, end: ast.end }
+      : undefined;
+  const pending: Frame[] = [{ node: ast, scope: rootScope }];
   let remaining = 10000;
-  const bind = (pattern: unknown, initializer?: Record<string, unknown>) => {
+  const bind = (
+    pattern: unknown,
+    scope: ScopeBounds | undefined,
+    initializer?: Record<string, unknown>,
+    canWrite = false,
+  ) => {
     const parts = [pattern];
     while (parts.length && --remaining > 0) {
       const part = parts.pop();
       if (!isObject(part)) continue;
       if (part.type === "Identifier" && typeof part.name === "string") {
         if (bindings.has(part.name)) ambiguous.add(part.name);
+        if (canWrite) mutable.add(part.name);
         bindings.set(
           part.name,
           part === pattern ? (initializer ?? part) : part,
         );
+        bindingScopes.set(part.name, scope);
       } else parts.push(...Object.values(part).flat());
     }
   };
+  const uncertainWrite = (target: unknown): void => {
+    const targets = [target];
+    while (targets.length && --remaining > 0) {
+      const part = targets.pop();
+      if (!isObject(part)) continue;
+      if (part.type === "Identifier" && typeof part.name === "string") {
+        written.add(part.name);
+        unsupportedWrites.add(part.name);
+      } else if (part.type === "MemberExpression") {
+        hasMemberWrites = true;
+        targets.push(part.object);
+      } else if (part.type === "ArrayPattern" && Array.isArray(part.elements))
+        targets.push(...part.elements);
+      else if (
+        part.type === "ObjectPattern" &&
+        Array.isArray(part.properties)
+      ) {
+        for (const property of part.properties)
+          if (isObject(property))
+            targets.push(property.value ?? property.argument);
+      } else if (part.type === "RestElement") targets.push(part.argument);
+      else if (part.type === "AssignmentPattern") targets.push(part.left);
+    }
+  };
   while (pending.length && --remaining > 0) {
-    const node = pending.pop();
+    const frame = pending.pop()!;
+    const node = frame.node;
     if (!isObject(node)) continue;
+    const nodeScope: ScopeBounds | undefined =
+      typeof node.type === "string" &&
+      scopeNodeTypes.has(node.type) &&
+      typeof node.start === "number" &&
+      typeof node.end === "number"
+        ? { start: node.start, end: node.end }
+        : frame.scope;
+    if (
+      node.type === "VariableDeclaration" &&
+      node.kind === "let" &&
+      Array.isArray(node.declarations)
+    )
+      for (const declaration of node.declarations)
+        if (isObject(declaration) && isObject(declaration.id)) {
+          const id = declaration.id;
+          if (id.type === "Identifier" && typeof id.name === "string")
+            mutable.add(id.name);
+        }
     if (node.type === "VariableDeclarator")
       bind(
         node.id,
+        // `var` hoists to function/program scope, handled conservatively via
+        // top-level vs block scope: only block/program bindings get block scope.
+        nodeScope,
         topLevelDeclarations.has(node) && isObject(node.init)
           ? node.init
           : undefined,
       );
     if (node.type === "ClassDeclaration" || node.type === "ClassExpression")
-      bind(node.id);
+      bind(node.id, nodeScope);
     if (
       [
         "FunctionExpression",
@@ -74,22 +150,31 @@ export function builtinProofs(ast: unknown) {
         "ArrowFunctionExpression",
       ].includes(String(node.type))
     ) {
-      if (node.id) bind(node.id);
+      if (node.id)
+        bind(
+          node.id,
+          node.type === "FunctionDeclaration" ? frame.scope : nodeScope,
+        );
       if (Array.isArray(node.params))
-        node.params.forEach((param) => bind(param));
+        node.params.forEach((param) => bind(param, nodeScope, undefined, true));
     }
-    if (node.type === "CatchClause") bind(node.param);
+    if (node.type === "CatchClause")
+      bind(node.param, nodeScope, undefined, true);
     if (
       node.type === "AssignmentExpression" ||
       node.type === "UpdateExpression"
     ) {
-      let target = node.left ?? node.argument;
-      if (isObject(target) && target.type === "MemberExpression")
-        hasMemberWrites = true;
-      while (isObject(target) && target.type === "MemberExpression")
-        target = target.object;
-      if (isObject(target) && typeof target.name === "string")
+      const target = node.left ?? node.argument;
+      if (
+        isObject(target) &&
+        target.type === "Identifier" &&
+        typeof target.name === "string"
+      ) {
         written.add(target.name);
+        const values = writes.get(target.name) ?? [];
+        values.push(node);
+        writes.set(target.name, values);
+      } else uncertainWrite(target);
     }
     if (node.type === "CallExpression" && Array.isArray(node.arguments)) {
       const fn = node.arguments[0];
@@ -108,13 +193,47 @@ export function builtinProofs(ast: unknown) {
         });
       }
     }
-    for (const child of Object.values(node)) {
-      if (Array.isArray(child)) pending.push(...child);
-      else if (isObject(child)) pending.push(child);
+    for (const [key, child] of Object.entries(node)) {
+      const childScope =
+        key === "id" && node.type === "FunctionDeclaration"
+          ? frame.scope
+          : nodeScope;
+      if (Array.isArray(child)) {
+        for (const item of child)
+          if (isObject(item)) pending.push({ node: item, scope: childScope });
+      } else if (isObject(child))
+        pending.push({ node: child, scope: childScope });
     }
   }
+  const inLexicalScope = (
+    name: string,
+    node: Record<string, unknown>,
+  ): boolean => {
+    const scope = bindingScopes.get(name);
+    return (
+      scope !== undefined &&
+      typeof node.start === "number" &&
+      typeof node.end === "number" &&
+      node.start >= scope.start &&
+      node.end <= scope.end
+    );
+  };
   const isGlobal = (name: string) =>
     remaining > 0 && !bindings.has(name) && !written.has(name);
+  const initializedReference = (node: Record<string, unknown>): boolean => {
+    if (remaining <= 0 || typeof node.name !== "string") return false;
+    const binding = bindings.get(node.name);
+    return (
+      binding !== undefined &&
+      !ambiguous.has(node.name) &&
+      inLexicalScope(node.name, node) &&
+      typeof binding.end === "number" &&
+      typeof node.start === "number" &&
+      binding.end <= node.start
+    );
+  };
+  const writableReference = (node: Record<string, unknown>): boolean =>
+    initializedReference(node) && mutable.has(String(node.name));
   const property = (node: Record<string, unknown>): string | undefined => {
     if (!isObject(node.property)) return;
     return node.computed === true
@@ -126,6 +245,7 @@ export function builtinProofs(ast: unknown) {
         : undefined;
   };
   let proofBudget = 10000;
+  const provingStrings = new Set<string>();
   const mergeFacts = (values: Fact[], depth: number): Fact => {
     if (--proofBudget <= 0 || depth > 32 || values.length === 0) return unknown;
     const kind = values[0]!.kind;
@@ -160,6 +280,13 @@ export function builtinProofs(ast: unknown) {
         : unknown;
     }
     if (node.type === "TemplateLiteral") return { kind: "string" };
+    if (node.type === "BinaryExpression" && node.operator === "+") {
+      const left = fact(node.left, depth + 1);
+      const right = fact(node.right, depth + 1);
+      if (left.kind === "string" || right.kind === "string")
+        return { kind: "string" };
+      return unknown;
+    }
     if (node.type === "ObjectExpression") return { kind: "object" };
     if (node.type === "ArrayExpression" && Array.isArray(node.elements)) {
       const elements = node.elements.map((element) => fact(element, depth + 1));
@@ -170,12 +297,13 @@ export function builtinProofs(ast: unknown) {
     }
     if (node.type === "Identifier" && typeof node.name === "string") {
       const name = node.name;
-      if (written.has(name) || ambiguous.has(name)) return unknown;
+      if (ambiguous.has(name)) return unknown;
       const binding = bindings.get(name);
       if (binding) {
         const callback = callbacks.get(binding);
         if (
           callback &&
+          !written.has(name) &&
           typeof node.start === "number" &&
           typeof callback.body.start === "number" &&
           typeof callback.body.end === "number" &&
@@ -190,13 +318,38 @@ export function builtinProofs(ast: unknown) {
             if (callback.index === 2) return receiver;
           }
         }
-        // Do not infer values before their initializer has executed (TDZ/hoisting).
+        // Do not infer values before their initializer has executed or outside
+        // the binding's owning lexical block/scope (TDZ/hoisting/block exit).
         if (
-          typeof binding.end === "number" &&
-          typeof node.start === "number" &&
+          !inLexicalScope(name, node) ||
+          typeof binding.end !== "number" ||
+          typeof node.start !== "number" ||
           binding.end > node.start
         )
           return unknown;
+        if (written.has(name)) {
+          if (!mutable.has(name) || unsupportedWrites.has(name)) return unknown;
+          if (provingStrings.has(name)) return { kind: "string" };
+          if (fact(binding, depth + 1).kind !== "string") return unknown;
+          provingStrings.add(name);
+          try {
+            // Prove a type invariant, not a concrete value or execution order.
+            // Every write must preserve the initialized primitive string.
+            const preservesString = (writes.get(name) ?? []).every(
+              (write) =>
+                write.type === "AssignmentExpression" &&
+                typeof write.start === "number" &&
+                typeof binding.end === "number" &&
+                write.start >= binding.end &&
+                (write.operator === "+=" ||
+                  (write.operator === "=" &&
+                    fact(write.right, depth + 1).kind === "string")),
+            );
+            return preservesString ? { kind: "string" } : unknown;
+          } finally {
+            provingStrings.delete(name);
+          }
+        }
         return binding === node ? unknown : fact(binding, depth + 1);
       }
       if (["$json", "$input", "$env", "$credentials"].includes(name))
@@ -230,13 +383,28 @@ export function builtinProofs(ast: unknown) {
         node.object.type === "ObjectExpression" &&
         Array.isArray(node.object.properties)
       ) {
-        const field = node.object.properties.findLast(
+        const index = node.object.properties.findLastIndex(
           (field) =>
             isObject(field) &&
             isObject(field.key) &&
+            (field.computed !== true || field.key.type === "Literal") &&
             (field.key.name ?? field.key.value) !== undefined &&
             String(field.key.name ?? field.key.value) === prop,
         );
+        // A later spread or computed key may overwrite the matching property.
+        // The proof must follow JavaScript's last-write-wins semantics.
+        if (
+          node.object.properties
+            .slice(index + 1)
+            .some(
+              (field) =>
+                !isObject(field) ||
+                field.type === "SpreadElement" ||
+                field.computed === true,
+            )
+        )
+          return unknown;
+        const field = node.object.properties[index];
         if (isObject(field) && field.kind === "init" && field.method !== true)
           return fact(field.value, depth + 1);
       }
@@ -345,5 +513,11 @@ export function builtinProofs(ast: unknown) {
     }
     return unknown;
   };
-  return { isGlobal, fact, hasMemberWrites };
+  return {
+    isGlobal,
+    fact,
+    hasMemberWrites,
+    initializedReference,
+    writableReference,
+  };
 }

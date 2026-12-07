@@ -1,7 +1,10 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { assessmentReportSchema } from "../contracts/assessment-contract.js";
-import type { FileAssessment } from "../contracts/assessment-contract.js";
+import type {
+  AssessmentReport,
+  FileAssessment,
+} from "../contracts/assessment-contract.js";
 import {
   categories,
   staticLocationSchema,
@@ -126,11 +129,27 @@ describe(
     "remote_host_permissions_and_directory_unverified",
     "ai_runtime_invocation_and_permissions_unverified",
     "model_tool_query_and_execution_unverified",
+    // Historical description only; 0.12.3 selects the dedicated guard guidance.
+    "code_guard_blocks_normal_path",
   ],
   "environmentChecks",
   "실제 실행 권한 확인",
   "JSON 설정만으로 실제 DB·파일·SSH·도구 권한과 실행 영향을 확인할 수 없습니다.",
   "운영자가 실행 계정의 최소 권한과 접근 범위를 확인하세요. 비밀키를 제출할 필요는 없습니다.",
+);
+describeExtended(
+  ["code_guard_blocks_normal_path"],
+  "scopeNotes",
+  "상위 Code 가드의 정상 경로 차단",
+  "상위 Code의 가드 조건이 정상 경로를 중단하는 것으로 분석됐습니다. 실제 실행 권한을 확인한 결과는 아닙니다.",
+  "가드 조건(jsCode), 오류 처리와 우회 경로가 의도한 동작인지 확인하세요.",
+);
+describeExtended(
+  ["shell_supply_chain_analysis_partial"],
+  "analysisGaps",
+  "셸 공급망 분석 제한",
+  "명령 구문이나 분석 한도 때문에 다운로드·소스 고정·빌드의 전체 동작을 판정하지 못했습니다.",
+  "다운로드와 실행 대상, 소스 고정 순서, 검증 실패 시 중단 조건을 직접 확인하세요.",
 );
 describe(
   [
@@ -276,6 +295,7 @@ describe(
     "code_source_observations_only",
     "code_statement_profile_unresolved",
     "code_try_state_unresolved",
+    "code_static_data_unverified",
     "javascript_control_flow_partial",
     "javascript_profile_unsupported",
     "javascript_semantics_partially_analyzed",
@@ -283,11 +303,43 @@ describe(
     "unsupported_log_code_profile",
     "python_wildcard_import_unresolved",
     "python_dynamic_import_unresolved",
+    "python_relative_import_binding_unresolved",
+    "python_call_argument_limit",
+    "python_call_effect_unresolved",
+    "python_alias_value_limit",
   ],
   "analysisGaps",
   "코드 흐름의 일부가 미지원",
   "코드의 변경 효과·함수·반복·외부 호출을 끝까지 해석하지 못했습니다. 관측한 입력과 민감 후보는 유지됩니다.",
   "해당 코드의 입력·출력과 부작용을 검토하세요. LLM 설명도 별도 검증 없이 안전 판정으로 사용하지 않습니다.",
+);
+describe(
+  ["python_function_flow_unresolved"],
+  "analysisGaps",
+  "Python 함수별 실행 문맥 미지원",
+  "함수 인자·반환값의 가능한 출처를 합쳐 관찰했습니다. 호출별 값·클로저 셀·데코레이터 효과는 구분하지 않습니다.",
+  "호출별 인자와 반환값을 원본 코드에서 확인하세요. 후보에 표시된 경로가 실제로 연결되는지는 별도 검증이 필요합니다.",
+);
+describe(
+  ["python_class_flow_unresolved"],
+  "analysisGaps",
+  "Python 클래스 실행 흐름 미지원",
+  "클래스의 이름 조회·조건부 바인딩·데코레이터 실행 순서를 증명하지 않고 가능한 API와 입력 출처를 보존했습니다.",
+  "클래스 내부의 실제 바인딩과 호출 대상을 확인하세요.",
+);
+describe(
+  ["python_deferred_flow_unresolved"],
+  "analysisGaps",
+  "Python 지연 실행 미지원",
+  "제너레이터·비동기 본문에 있는 후보를 소스에서 관찰했습니다. 생성·소비·재개 여부와 순서는 확인하지 않았습니다.",
+  "본문이 소비되거나 재개되는 위치와 전달되는 입력을 확인하세요.",
+);
+describe(
+  ["python_control_flow_unresolved"],
+  "analysisGaps",
+  "Python 실행 순서의 일부가 미지원",
+  "재대입·분기·반복의 가능한 쓰기를 합쳐 후보를 보존했습니다. 실행 경로·반복 횟수·문장 순서에 따른 안전성은 증명하지 않습니다.",
+  "후보가 있는 분기의 실행 조건과 변수 재대입을 확인하세요.",
 );
 describe(
   [
@@ -693,6 +745,10 @@ describeExtended(
     "subworkflow_content_not_provided",
     "subworkflow_cycle_unresolved",
     "subworkflow_definition_unresolved",
+    "subworkflow_self_reentry_static_only",
+    "subworkflow_self_reentry_unverified",
+    "subworkflow_self_trigger_missing",
+    "node_parameter_reference_unresolved",
     "subworkflow_item_mode_unresolved",
     "subworkflow_return_unresolved",
     "subworkflow_terminal_semantics_unresolved",
@@ -1148,6 +1204,32 @@ const assessment11EvidenceDescriptions: Record<string, string> = {
     "연결된 paired item의 범위입니다. 실제 실행에서의 연결은 별도 확인 대상입니다.",
   transfer_index_item_scope:
     "명시한 index의 item을 선택한 범위입니다. 전체 item을 의미하지 않습니다.",
+  credential_placeholder_configured:
+    "실제 비밀값이 아닌 설정 예시 자리표시자가 입력되어 있습니다. 서비스 사용 전 실제 자격 증명 참조로 교체하세요.",
+  upstream_guard_blocks_normal_path:
+    "앞선 Code 노드의 차단 조건에서 정상 실행 경로가 throw로 중단됩니다. 설정 변경이나 예외 계속 처리 여부를 함께 확인하세요.",
+  python_sql_execution_call:
+    "Python 코드에서 DB API SQL 실행 메서드를 호출합니다. 쿼리 구조와 권한 분리를 확인하세요.",
+  python_dynamic_sql_call:
+    "Python SQL 실행에 정적 문자열 상수가 아닌 동적 표현식이 전달됩니다. 매개변수 바인딩 여부를 확인하세요.",
+  python_external_input_sql_call:
+    "Python SQL 실행 인자에 모델·외부 입력 출처가 연결됩니다. 매개변수 바인딩이나 쿼리 제한을 확인하세요.",
+  python_external_input_reference:
+    "미지원 Python 구문이 있는 코드에서 모델·외부 입력 참조를 확인했습니다. 특정 호출로의 전달이나 실행을 확인한 결과는 아닙니다.",
+  command_unpinned_remote_source_build_candidate:
+    "원격 저장소 복제 뒤 커밋 해시 고정이나 무결성 검증 없이 빌드·설치 명령을 수행합니다. 공급망 변경 위험 검토 대상입니다.",
+  command_remote_script_execution_candidate:
+    "원격에서 내려받은 스크립트를 셸이나 인터프리터로 직접 실행합니다. 출처·무결성 검증과 대안을 확인하세요.",
+  human_approval_wait_declared:
+    "외부 진행 전 사람 승인 응답을 기다리는 sendAndWait 단계가 선언되어 있습니다. 실제 승인자와 링크 검증은 별도 확인 대상입니다.",
+  human_input_wait_declared:
+    "외부 진행 전 사람 입력 응답을 기다리는 wait 단계가 선언되어 있습니다.",
+  approval_gate_branch_declared:
+    "선언된 sendAndWait 승인 결과(data.approved===true) 분기 아래에만 이 작업이 연결되어 있습니다. 운영 승인 주체·링크 보안은 별도 확인 대상입니다.",
+  subworkflow_self_reentry_declared:
+    "같은 파일의 Execute Workflow Trigger로 재진입하도록 자기 자신을 호출하는 설정이 선언되어 있습니다.",
+  subworkflow_trigger_capability:
+    "하위 워크플로 호출 진입점으로 동작하는 트리거 노드입니다.",
 };
 const currentEvidenceDescriptions: Record<string, string> = {
   secret_candidate_transferred:
@@ -1285,6 +1367,10 @@ function findingCard(
     evidence: finding.evidence.slice(0, 32).map((item) => ({
       location: displayLocation(item.location),
       explanation:
+        (item.code === "python_external_input_sql_call" &&
+        finding.assumptions.includes("python_flow_alternatives_uncorrelated")
+          ? "Python SQL 실행 인자에 모델·외부 입력 출처가 연결될 가능성이 있습니다. 지원하지 않는 호출·분기 관계가 있어 실제 연결 여부와 매개변수 바인딩을 확인해야 합니다."
+          : undefined) ??
         (assessment11
           ? assessment11EvidenceDescriptions[item.code]
           : undefined) ??
@@ -1423,14 +1509,36 @@ const legacyServiceReportVersions = new Set([
   "0.8.0",
 ]);
 
+export type ServiceReportRenderingProfile = "original" | "precision";
+
+/** Two historical builds used 0.12.1; both exact presentations remain readable. */
+export function serviceReportRenderingProfiles(
+  report: AssessmentReport,
+): readonly ServiceReportRenderingProfile[] {
+  if (report.engineVersion === "0.12.1") return ["original", "precision"];
+  return ["0.12.2", "0.12.3"].includes(report.engineVersion)
+    ? ["precision"]
+    : ["original"];
+}
+
 /** A deterministic presentation layer. This does not change scanner coverage or authorize publication. */
-export function buildServiceReport(input: unknown): ServiceReport {
+export function buildServiceReport(
+  input: unknown,
+  renderingProfile?: ServiceReportRenderingProfile,
+): ServiceReport {
   const report = assessmentReportSchema.parse(input);
+  const profiles = serviceReportRenderingProfiles(report);
+  const selectedProfile = renderingProfile ?? profiles[0]!;
+  if (!profiles.includes(selectedProfile))
+    throw new Error("Unsupported service report rendering profile");
+  const precisionRendering = selectedProfile === "precision";
   // Reproduce historical artifacts and their LLM binding with their old semantics.
   const scoped = !legacyServiceReportVersions.has(report.engineVersion);
   const reachabilityScoped = scoped && report.engineVersion !== "0.9.0";
-  const extendedDiagnostics = report.engineVersion === "0.12.0";
-  const groupAnalysisGaps = report.engineVersion === "0.12.0";
+  const extendedDiagnostics = ["0.12.0", "0.12.1", "0.12.2", "0.12.3"].includes(
+    report.engineVersion,
+  );
+  const groupAnalysisGaps = extendedDiagnostics;
   const output: ServiceReport = {
     serviceReportVersion: scoped ? "1.1.0" : "1.0.0",
     inputSha256: report.inputSha256,
@@ -1617,6 +1725,10 @@ export function buildServiceReport(input: unknown): ServiceReport {
         sinkBound: boolean;
       }
     >();
+    const fileFindingCandidates: {
+      finding: Finding;
+      relatedFindingIds: string[];
+    }[] = [];
     for (const rule of rules) {
       // Extent and sensitivity are separate raw facts but describe one transfer.
       // Keep original assessment IDs for comparisons; combine only display cards.
@@ -1670,31 +1782,24 @@ export function buildServiceReport(input: unknown): ServiceReport {
         })
         .filter((item) => !mergedIds.has(item.id));
       for (const finding of displayFindings) {
-        const group = finding.severity === "info" ? "observations" : "findings";
-        const card = findingCard(
-          file,
+        fileFindingCandidates.push({
           finding,
-          scoped,
-          groupedFindingIds.get(finding.id),
-          report.assessmentVersion === "1.1.0",
-        );
-        if (seen.has(card.id)) continue;
-        seen.add(card.id);
-        output.counts[group]++;
-        if (output.serviceScope && finding.severity === "high")
-          output.serviceScope.highRiskFindingCount++;
-        if (output[group].length < serviceReportLimits.itemsPerGroup)
-          output[group].push(card);
-        else output.omitted[group]++;
+          relatedFindingIds: groupedFindingIds.get(finding.id) ?? [finding.id],
+        });
       }
       for (const diagnostic of rule.diagnostics) {
         const legacyDescription =
+          (report.engineVersion === "0.12.3" &&
+          diagnostic.code === "code_guard_blocks_normal_path"
+            ? extendedDiagnosticDescriptions.get(diagnostic.code)
+            : undefined) ??
           diagnosticDescriptions.get(diagnostic.code) ??
           (extendedDiagnostics
             ? extendedDiagnosticDescriptions.get(diagnostic.code)
             : undefined);
         const cause = classifyCoverageCause(diagnostic.code, {
           extended: extendedDiagnostics,
+          current: report.engineVersion === "0.12.3",
         });
         const known =
           legacyDescription !== undefined ||
@@ -1702,6 +1807,7 @@ export function buildServiceReport(input: unknown): ServiceReport {
         const group = scoped
           ? serviceDiagnosticDisposition(diagnostic.code, {
               extended: extendedDiagnostics,
+              current: report.engineVersion === "0.12.3",
             })
           : (legacyDescription ?? unknownDiagnostic).group;
         const description =
@@ -1763,6 +1869,87 @@ export function buildServiceReport(input: unknown): ServiceReport {
         addDiagnostic(group, card, sinkBound);
       }
     }
+    const cardSeverityRank: Record<Finding["severity"], number> = {
+      info: 0,
+      low: 1,
+      medium: 2,
+      high: 3,
+    };
+    const dedupedFindings: {
+      finding: Finding;
+      relatedFindingIds: string[];
+    }[] = [];
+    for (const entry of fileFindingCandidates) {
+      const nodeKey = entry.finding.location.nodeKey;
+      const primaryCode = entry.finding.evidence[0]?.code;
+      const match =
+        precisionRendering &&
+        report.assessmentVersion === "1.1.0" &&
+        nodeKey !== null &&
+        primaryCode !== undefined
+          ? dedupedFindings.find((existing) => {
+              if (
+                existing.finding.location.nodeKey !== nodeKey ||
+                existing.finding.category !== entry.finding.category ||
+                existing.finding.evidence[0]?.code !== primaryCode
+              )
+                return false;
+              const a = existing.finding.location.pointer;
+              const b = entry.finding.location.pointer;
+              return a === b || a.startsWith(b + "/") || b.startsWith(a + "/");
+            })
+          : undefined;
+      if (!match) {
+        dedupedFindings.push({
+          finding: entry.finding,
+          relatedFindingIds: [...entry.relatedFindingIds],
+        });
+        continue;
+      }
+      const rankDiff =
+        cardSeverityRank[entry.finding.severity] -
+        cardSeverityRank[match.finding.severity];
+      const preferIncoming =
+        rankDiff > 0 ||
+        (rankDiff === 0 &&
+          entry.finding.location.pointer.length >
+            match.finding.location.pointer.length);
+      const winner = preferIncoming ? entry.finding : match.finding;
+      const mergedEvidence = [
+        ...new Map(
+          [...match.finding.evidence, ...entry.finding.evidence].map((ev) => [
+            JSON.stringify(ev),
+            ev,
+          ]),
+        ).values(),
+      ];
+      match.finding = {
+        ...winner,
+        evidence: mergedEvidence,
+      };
+      match.relatedFindingIds = [
+        ...new Set([...match.relatedFindingIds, ...entry.relatedFindingIds]),
+      ];
+    }
+    for (const entry of dedupedFindings) {
+      const finding = entry.finding;
+      const group = finding.severity === "info" ? "observations" : "findings";
+      const card = findingCard(
+        file,
+        finding,
+        scoped,
+        entry.relatedFindingIds,
+        report.assessmentVersion === "1.1.0",
+      );
+      if (seen.has(card.id)) continue;
+      seen.add(card.id);
+      output.counts[group]++;
+      if (output.serviceScope && finding.severity === "high")
+        output.serviceScope.highRiskFindingCount++;
+      if (output[group].length < serviceReportLimits.itemsPerGroup)
+        output[group].push(card);
+      else output.omitted[group]++;
+    }
     for (const entry of groupedAnalysisGaps.values()) {
       if (entry.count === 1) {
         addDiagnostic("analysisGaps", entry.card, entry.sinkBound);
@@ -1801,6 +1988,12 @@ export function buildServiceReport(input: unknown): ServiceReport {
       (file) => file.analysisKey === link.parentAnalysisKey,
     )!;
     const id = digest([link.parentAnalysisKey, link.caller, link.status]);
+    const selfReentry = link.codes.includes(
+      "subworkflow_self_reentry_static_only",
+    );
+    const selfTriggerMissing = link.codes.includes(
+      "subworkflow_self_trigger_missing",
+    );
     addDiagnostic(
       "analysisGaps",
       {
@@ -1812,12 +2005,26 @@ export function buildServiceReport(input: unknown): ServiceReport {
           id,
         },
         location: displayLocation(link.caller),
-        code: "subworkflow_definition_unresolved",
-        title: "하위 워크플로를 검사하지 못함",
-        explanation:
-          "하위 정의가 없거나 유효하지 않거나 순환·검사 한도에 도달해 호출 대상 전체를 확인하지 못했습니다.",
-        action:
-          "정확한 하위 워크플로 정의와 파일 해시를 확인해 함께 재검사하세요. 누락된 자식을 안전하다고 간주하지 않습니다.",
+        code: selfReentry
+          ? "subworkflow_self_reentry_unverified"
+          : selfTriggerMissing
+            ? "subworkflow_self_trigger_missing"
+            : "subworkflow_definition_unresolved",
+        title: selfReentry
+          ? "같은 워크플로 재진입을 정적으로만 확인함"
+          : selfTriggerMissing
+            ? "자기 재진입 대상 트리거를 찾지 못함"
+            : "하위 워크플로를 검사하지 못함",
+        explanation: selfReentry
+          ? "이 노드가 $workflow.id 또는 같은 파일 ID로 현재 워크플로의 Execute Workflow Trigger를 다시 호출하는 구성을 확인했습니다. 정적 흐름은 같은 파일의 트리거로 연결했으나 실제 재진입·매개변수 타입·권한 경계는 실행 환경에서 검증되지 않았습니다."
+          : selfTriggerMissing
+            ? "현재 워크플로 자신을 호출하도록 설정되어 있지만 활성화된 Execute Workflow Trigger 노드를 찾지 못했습니다."
+            : "하위 정의가 없거나 유효하지 않거나 순환·검사 한도에 도달해 호출 대상 전체를 확인하지 못했습니다.",
+        action: selfReentry
+          ? "재진입 시 입력 검증·권한 분리·종료 조건과 호출 깊이 제한을 확인하세요."
+          : selfTriggerMissing
+            ? "대상 워크플로 ID와 Execute Workflow Trigger 노드 활성화 여부를 확인하세요."
+            : "정확한 하위 워크플로 정의와 파일 해시를 확인해 함께 재검사하세요. 누락된 자식을 안전하다고 간주하지 않습니다.",
       },
       true,
     );

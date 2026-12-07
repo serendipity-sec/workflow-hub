@@ -63,6 +63,472 @@ def technical_context(text, start, end, field):
             or re.search(r"\b(?:embedded|embeddings?|vectors?)\b.{0,160}\b(?:stored|indexed|upserted)\s+in\s+$", before, re.I) is not None)
 
 
+def inspect_python(tree, index, field, finding, diagnostic):
+    """Bounded lexical may-flow, not a Python execution or call-context model.
+
+    All syntactic alternatives join. Calls/returns only transfer possible origins
+    and API references; they never establish constants or execution/reachability.
+    No closure cells, generator resumption, decorators or class path interpreter.
+    """
+    nodes = list(ast.walk(tree))
+    scopes = {0: {"parent": None, "kind": "module", "locals": set(), "globals": set(), "nonlocals": set()}}
+    node_scopes = {}
+    default_scopes = {}
+    pending = [(tree, 0)]
+    while pending:
+        current, scope = pending.pop()
+        scope = default_scopes.get(id(current), scope)
+        node_scopes[id(current)] = scope
+        info = scopes[scope]
+        if isinstance(current, ast.Name) and isinstance(current.ctx, ast.Store):
+            info["locals"].add(current.id)
+        elif isinstance(current, ast.arg):
+            info["locals"].add(current.arg)
+        elif isinstance(current, ast.Global):
+            info["globals"].update(current.names)
+        elif isinstance(current, ast.Nonlocal):
+            info["nonlocals"].update(current.names)
+        elif isinstance(current, (ast.Import, ast.ImportFrom)):
+            info["locals"].update(entry.asname or (entry.name.split(".")[0] if isinstance(current, ast.Import) else entry.name) for entry in current.names)
+        elif isinstance(current, ast.ExceptHandler) and current.name:
+            info["locals"].add(current.name)
+        elif isinstance(current, (ast.MatchAs, ast.MatchStar)) and current.name:
+            info["locals"].add(current.name)
+        elif isinstance(current, ast.MatchMapping) and current.rest:
+            info["locals"].add(current.rest)
+        if isinstance(current, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+            child = len(scopes)
+            scopes[child] = {"parent": scope, "kind": "comprehension", "locals": set(), "globals": set(), "nonlocals": set()}
+            for field_name, value in ast.iter_fields(current):
+                for part in value if isinstance(value, list) else [value]:
+                    if isinstance(part, ast.AST):
+                        pending.append((part, child))
+            # Only the first iterable is evaluated in the outer scope.
+            if current.generators:
+                default_scopes[id(current.generators[0].iter)] = scope
+            continue
+        if isinstance(current, ast.NamedExpr) and info["kind"] == "comprehension":
+            owner = scope
+            while scopes[owner]["kind"] == "comprehension":
+                owner = scopes[owner]["parent"]
+            pending.extend([(current.target, owner), (current.value, scope)])
+            continue
+        if isinstance(current, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+            if not isinstance(current, ast.Lambda):
+                info["locals"].add(current.name)
+            child = len(scopes)
+            scopes[child] = {"parent": scope, "kind": "class" if isinstance(current, ast.ClassDef) else "function", "locals": set(), "globals": set(), "nonlocals": set()}
+            for field_name, value in ast.iter_fields(current):
+                children = value if isinstance(value, list) else [value]
+                for part in children:
+                    if isinstance(part, ast.AST):
+                        pending.append((part, child if field_name in ("body", "args") else scope))
+            # Defaults execute in the enclosing scope.
+            if hasattr(current, "args"):
+                default_scopes.update((id(part), scope) for part in [*current.args.defaults, *current.args.kw_defaults] if part is not None)
+            continue
+        pending.extend((part, scope) for part in ast.iter_child_nodes(current))
+
+    def binding_key(name, node):
+        scope = node_scopes.get(id(node), 0)
+        while scope:
+            info = scopes[scope]
+            if name in info["globals"]:
+                return (0, name)
+            if name in info["locals"] and name not in info["nonlocals"]:
+                return (scope, name)
+            scope = info["parent"]
+            # Methods do not close over class namespace bindings.
+            if info["kind"] in ("function", "comprehension") and scopes[scope]["kind"] == "class":
+                scope = scopes[scope]["parent"]
+        return (0, name)
+
+    def key(node):
+        return binding_key(node.id, node)
+
+    # Facts: general input influence, aliases, DB receiver, literal SQL, and
+    # input attributable to SQL text. Unknown unpacking keeps general influence
+    # without treating a mixed container's parameter as its SQL-text element.
+    empty = (False, frozenset(), False, False, False)
+    facts = {}
+    values = {}
+    functions = {}
+    returns = {}
+    assignments = []
+    non_static = set()
+    gaps = set()
+    opaque_effect = False
+    binding_work = 0
+    inputs = {"_query", "query"} if field.get("inputProfile") == "model_tool" else {"_json", "_input", "_items", "_item", "items"}
+    db_calls = {"sqlite3.connect", "psycopg2.connect", "psycopg.connect", "pymysql.connect", "MySQLdb.connect", "mysql.connector.connect", "pyodbc.connect", "duckdb.connect", "aiosqlite.connect", "asyncpg.connect", "sqlalchemy.create_engine"}
+    # Keep the finite reviewed APIs independently of the arbitrary-alias budget.
+    # Otherwise many local/opaque alternatives can hide a known sink or DB root.
+    api_calls = db_calls | {
+        "builtins.print", "builtins.open", "builtins.eval", "builtins.exec", "builtins.compile", "builtins.__import__",
+        "contextlib.nullcontext", "os.system", "os.popen", "importlib.import_module",
+        "urllib.request.urlopen", "urllib.request.urlretrieve", "pathlib.Path.read_text", "pathlib.Path.write_text",
+    } | {"subprocess." + name for name in ("run", "Popen", "call", "check_call", "check_output", "getoutput", "getstatusoutput")} | {
+        module + "." + name for module in ("requests", "httpx") for name in ("request", "get", "post", "put", "patch", "delete", "head", "options")
+    } | {"logging." + name for name in ("debug", "info", "warning", "warn", "error", "critical", "exception", "log")}
+    retained_aliases = api_calls | {alias.rsplit(".", count)[0] for alias in api_calls for count in range(1, alias.count(".") + 1)}
+
+    def gap(code):
+        gaps.add(code)
+        diagnostic(code, index)
+
+    def merge(left, right):
+        aliases = left[1] | right[1]
+        arbitrary = aliases - retained_aliases
+        if len(arbitrary) > 32:
+            gap("python_alias_value_limit")
+            aliases = (aliases & retained_aliases) | frozenset(sorted(arbitrary)[:32])
+        return (left[0] or right[0], aliases, left[2] or right[2], left[3] and right[3], left[4] or right[4])
+
+    def union(items):
+        out = None
+        for item in items:
+            out = item if out is None else merge(out, item)
+        return out or empty
+
+    def put(binding, fact):
+        if binding in non_static:
+            fact = (*fact[:3], False, fact[4])
+        prior = facts.get(binding)
+        joined = fact if prior is None else merge(prior, fact)
+        facts[binding] = joined
+        return joined != prior
+
+    def read(item):
+        binding = key(item)
+        fact = facts.get(binding, empty)
+        if binding in non_static:
+            fact = (*fact[:3], False, fact[4])
+        # A class may read a module name on paths where its local is unbound.
+        # Do not try to prove a particular class path or execution order.
+        if scopes[binding[0]]["kind"] == "class":
+            fact = merge(fact, facts.get((0, item.id), empty))
+        return fact
+
+    def pairs(target, value, assignment=False):
+        pending = [(target, value)]
+        while pending:
+            left, right = pending.pop()
+            if (isinstance(left, (ast.Tuple, ast.List)) and isinstance(right, (ast.Tuple, ast.List))
+                    and len(left.elts) == len(right.elts)
+                    and not any(isinstance(part, ast.Starred) for part in [*left.elts, *right.elts])):
+                pending.extend(zip(left.elts, right.elts))
+            else:
+                if assignment and isinstance(left, (ast.Tuple, ast.List, ast.Starred)):
+                    # Unknown positions cannot attribute a parameter to SQL text.
+                    # Keep general source influence and a dynamic SQL candidate.
+                    gap("python_call_effect_unresolved")
+                    right = (right,)  # Internal marker, not an uploaded AST node.
+                # Subscript/attribute targets do not bind the Names they read.
+                pending_names = [left]
+                while pending_names:
+                    part = pending_names.pop()
+                    if isinstance(part, ast.Name) and isinstance(part.ctx, ast.Store):
+                        yield key(part), right
+                    elif isinstance(part, (ast.Tuple, ast.List)):
+                        pending_names.extend(part.elts)
+                    elif isinstance(part, ast.Starred):
+                        pending_names.append(part.value)
+
+    for name in ("eval", "exec", "compile", "print", "open", "__import__"):
+        put((0, name), (False, frozenset({"builtins." + name}), False, False, False))
+    for name in inputs:
+        put((0, name), (True, frozenset(), False, False, True))
+        non_static.add((0, name))
+
+    for item in nodes:
+        scope = node_scopes[id(item)]
+        if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            gap("python_function_flow_unresolved")
+            child = node_scopes[id(item.args)]
+            reference = "@function:" + str(child)
+            functions[reference] = item
+            returns[reference] = [item.body] if isinstance(item, ast.Lambda) else []
+            if not isinstance(item, ast.Lambda):
+                put(binding_key(item.name, item), (False, frozenset({reference}), False, False, False))
+            for arg in [*item.args.posonlyargs, *item.args.args, *item.args.kwonlyargs, item.args.vararg, item.args.kwarg]:
+                if arg:
+                    non_static.add(binding_key(arg.arg, arg))
+        if isinstance(item, ast.ClassDef):
+            gap("python_class_flow_unresolved")
+            non_static.add(binding_key(item.name, item))
+        if isinstance(item, (ast.GeneratorExp, ast.Yield, ast.YieldFrom, ast.Await, ast.AsyncFunctionDef)):
+            gap("python_deferred_flow_unresolved")
+        if isinstance(item, (ast.If, ast.IfExp, ast.For, ast.AsyncFor, ast.While, ast.Try, ast.Match, ast.BoolOp, ast.ListComp, ast.SetComp, ast.DictComp)) or type(item).__name__ == "TryStar":
+            gap("python_control_flow_unresolved")
+        if isinstance(item, (ast.Import, ast.ImportFrom)):
+            for entry in item.names:
+                if entry.name == "*":
+                    gap("python_wildcard_import_unresolved")
+                    continue
+                binding = binding_key(entry.asname or (entry.name.split(".")[0] if isinstance(item, ast.Import) else entry.name), item)
+                non_static.add(binding)
+                if isinstance(item, ast.Import):
+                    alias = entry.name if entry.asname else entry.name.split(".")[0]
+                elif item.level or not item.module:
+                    gap("python_relative_import_binding_unresolved")
+                    continue
+                else:
+                    alias = item.module + "." + entry.name
+                put(binding, (False, frozenset({alias}), False, False, False))
+        elif isinstance(item, (ast.Assign, ast.AnnAssign, ast.NamedExpr)) and item.value is not None:
+            for target in item.targets if isinstance(item, ast.Assign) else [item.target]:
+                assignments.extend(pairs(target, item.value, assignment=True))
+        elif isinstance(item, ast.AugAssign):
+            for binding, value in pairs(item.target, item.value):
+                non_static.add(binding)
+                assignments.append((binding, value))
+        elif isinstance(item, (ast.For, ast.AsyncFor, ast.comprehension)):
+            for binding, value in pairs(item.target, item.iter):
+                non_static.add(binding)
+                assignments.append((binding, value))
+        elif isinstance(item, (ast.With, ast.AsyncWith)):
+            for entry in item.items:
+                if entry.optional_vars:
+                    for binding, value in pairs(entry.optional_vars, entry.context_expr):
+                        non_static.add(binding)
+                        assignments.append((binding, value))
+        elif isinstance(item, ast.ExceptHandler) and item.name:
+            non_static.add(binding_key(item.name, item))
+        elif isinstance(item, ast.Match):
+            for case in item.cases:
+                for capture in ast.walk(case.pattern):
+                    name = capture.name if isinstance(capture, (ast.MatchAs, ast.MatchStar)) else capture.rest if isinstance(capture, ast.MatchMapping) else None
+                    if name:
+                        binding = binding_key(name, capture)
+                        non_static.add(binding)
+                        assignments.append((binding, item.subject))
+        elif isinstance(item, ast.Delete):
+            gap("python_control_flow_unresolved")
+            for target in item.targets:
+                for part in ast.walk(target):
+                    if isinstance(part, ast.Name) and isinstance(part.ctx, ast.Del):
+                        non_static.add(key(part))
+
+    for item in nodes:
+        if isinstance(item, ast.Return) and item.value is not None:
+            reference = "@function:" + str(node_scopes[id(item)])
+            if reference in returns:
+                returns[reference].append(item.value)
+    assigned = set()
+    for binding, _ in assignments:
+        if binding in assigned:
+            gap("python_control_flow_unresolved")
+        assigned.add(binding)
+
+    def value(item):
+        if isinstance(item, tuple):
+            return (*value(item[0])[:3], False, False)
+        if isinstance(item, ast.Name):
+            return read(item)
+        return values.get(id(item), empty)
+
+    def known_call(alias):
+        return alias in functions or alias in api_calls - {
+            "builtins.eval", "builtins.exec", "builtins.__import__", "importlib.import_module",
+        }
+
+    def evaluate():
+        nonlocal opaque_effect
+        opaque_effect = False
+        return_facts = {ref: union(value(expr) for expr in expressions) for ref, expressions in returns.items()}
+        # ast.walk is breadth first; reversing it visits every child first.
+        for item in reversed(nodes):
+            children = union(value(part) for part in ast.iter_child_nodes(item))
+            fact = (children[0], frozenset(), False, False, children[4])
+            if isinstance(item, ast.Name):
+                fact = read(item)
+            elif isinstance(item, ast.Constant):
+                fact = (False, frozenset(), False, isinstance(item.value, str), False)
+            elif isinstance(item, ast.Attribute):
+                base = value(item.value)
+                fact = (base[0], frozenset(a + "." + item.attr for a in base[1] if not a.startswith("@") and len(a) + len(item.attr) < 512), False, False, base[4])
+            elif isinstance(item, ast.Lambda):
+                fact = (False, frozenset({"@function:" + str(node_scopes[id(item.args)])}), False, False, False)
+            elif isinstance(item, (ast.IfExp, ast.NamedExpr)):
+                fact = union(value(part) for part in ([item.body, item.orelse] if isinstance(item, ast.IfExp) else [item.value]))
+            elif isinstance(item, (ast.Starred, ast.Await)):
+                base = value(item.value)
+                fact = (*base[:3], False, base[4])
+            elif isinstance(item, ast.BinOp) and isinstance(item.op, ast.Add):
+                fact = (children[0], frozenset(), False, value(item.left)[3] and value(item.right)[3], children[4])
+            elif isinstance(item, (ast.Tuple, ast.List, ast.Set, ast.Dict)):
+                fact = (children[0], children[1], children[2], False, children[4])
+            elif isinstance(item, ast.Call):
+                callee = value(item.func)
+                arguments = union(value(arg) for arg in [*item.args, *(kw.value for kw in item.keywords)])
+                is_db = bool(callee[1] & db_calls) or isinstance(item.func, ast.Attribute) and item.func.attr in ("connect", "cursor") and value(item.func.value)[2]
+                possible_returns = union(return_facts.get(ref, empty) for ref in callee[1])
+                # Unknown calls cannot prove a sanitizer, constant or loss of a
+                # known input/API passed to them. This is a possible-flow fact.
+                fact = (arguments[0] or possible_returns[0], possible_returns[1], bool(is_db or possible_returns[2]), False, arguments[4] or possible_returns[4])
+                enter = item.args[0] if item.args else next((kw.value for kw in item.keywords if kw.arg == "enter_result"), None)
+                if callee[1] == frozenset({"contextlib.nullcontext"}) and enter is not None:
+                    entered = value(enter)
+                    fact = (*entered[:3], False, entered[4])
+                elif not is_db and (not callee[1] or any(not known_call(alias) for alias in callee[1])) and not (isinstance(item.func, ast.Attribute) and value(item.func.value)[2] and item.func.attr in ("execute", "executemany", "executescript", "commit", "rollback", "close")):
+                    opaque_effect = True
+            values[id(item)] = fact
+
+    def bind_calls():
+        nonlocal binding_work
+        changed = False
+        for item in nodes:
+            if not isinstance(item, ast.Call):
+                continue
+            for reference in value(item.func)[1]:
+                function = functions.get(reference)
+                if function is None:
+                    continue
+                args = [*function.args.posonlyargs, *function.args.args]
+                binding_work += len(item.args) + len(item.keywords) + len(args) + len(function.args.kwonlyargs) + len(function.args.defaults) + len(function.args.kw_defaults) + 1
+                if binding_work > 8192:
+                    gap("python_call_argument_limit")
+                    return changed
+                keyword_targets = {arg.arg: arg for arg in [*function.args.args, *function.args.kwonlyargs]}
+                # Join possible arguments once per lexical function. Deliberately
+                # no call-specific constants, capture instances or effect replay.
+                positional = []
+                pending_args = list(reversed(item.args))
+                while pending_args:
+                    binding_work += 1
+                    if binding_work > 8192:
+                        gap("python_call_argument_limit")
+                        return changed
+                    expr = pending_args.pop()
+                    if isinstance(expr, ast.Starred) and isinstance(expr.value, (ast.Tuple, ast.List)):
+                        pending_args.extend(reversed(expr.value.elts))
+                    else:
+                        positional.append(expr)
+                first_unknown = next((i for i, arg in enumerate(positional) if isinstance(arg, ast.Starred)), len(positional))
+                for arg, expr in zip(args, positional[:first_unknown]):
+                    changed |= put(binding_key(arg.arg, arg), value(expr))
+                for keyword in item.keywords:
+                    arg = keyword_targets.get(keyword.arg)
+                    if arg is not None:
+                        changed |= put(binding_key(arg.arg, arg), value(keyword.value))
+                if function.args.vararg:
+                    arg = function.args.vararg
+                    changed |= put(binding_key(arg.arg, arg), union(value(expr) for expr in positional[len(args):]))
+                if function.args.kwarg:
+                    arg = function.args.kwarg
+                    changed |= put(binding_key(arg.arg, arg), union(value(kw.value) for kw in item.keywords if kw.arg not in keyword_targets))
+                uncertain_positional = [value(arg) for arg in positional[first_unknown:]]
+                uncertain_keywords = [value(kw.value) for kw in item.keywords if kw.arg is None]
+                if uncertain_positional or uncertain_keywords:
+                    gap("python_call_effect_unresolved")
+                if uncertain_positional:
+                    possible = union(uncertain_positional)
+                    for arg in args[first_unknown:]:
+                        changed |= put(binding_key(arg.arg, arg), possible)
+                    if function.args.vararg:
+                        arg = function.args.vararg
+                        changed |= put(binding_key(arg.arg, arg), possible)
+                if uncertain_keywords:
+                    possible = union(uncertain_keywords)
+                    filled = {arg.arg for arg in args[:first_unknown]} | {kw.arg for kw in item.keywords if kw.arg is not None}
+                    for name, arg in keyword_targets.items():
+                        if name not in filled:
+                            changed |= put(binding_key(arg.arg, arg), possible)
+                for arg, expr in [*zip(args[-len(function.args.defaults):], function.args.defaults), *zip(function.args.kwonlyargs, function.args.kw_defaults)]:
+                    if expr is not None:
+                        changed |= put(binding_key(arg.arg, arg), value(expr))
+        return changed
+
+    for _ in range(8):
+        evaluate()
+        changed = False
+        for binding, expr in assignments:
+            changed |= put(binding, value(expr))
+        changed |= bind_calls()
+        # A constant is a separate must-fact: every lexical write must be a
+        # literal string. Do not freeze an initially unresolved alias as unsafe
+        # before its earlier literal assignment has reached the fixed point.
+        writes = {}
+        for binding, expr in assignments:
+            writes[binding] = writes.get(binding, True) and value(expr)[3]
+        for binding, static in writes.items():
+            prior = facts[binding]
+            fact = (*prior[:3], static and binding not in non_static and not prior[0], prior[4])
+            changed |= prior != fact
+            facts[binding] = fact
+        if not changed:
+            break
+    else:
+        gap("python_alias_analysis_limit")
+        non_static.update(facts)
+    evaluate()
+    if opaque_effect or "python_wildcard_import_unresolved" in gaps or any(isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and item.decorator_list for item in nodes):
+        gap("python_call_effect_unresolved")
+        # Opaque effects can overwrite a previously constant binding. A
+        # literal SQL argument is still a literal; names need a new proof.
+        non_static.update(facts)
+        evaluate()
+
+    # Preserve source-level provenance even when a supported sink cannot be
+    # connected through an unsupported factory/decorator/opaque call.
+    for item in nodes:
+        if not isinstance(item, ast.Call):
+            continue
+        calls = value(item.func)[1]
+        arguments = [*item.args, *(kw.value for kw in item.keywords)]
+        influenced = any(value(arg)[0] for arg in arguments)
+        if isinstance(item.func, ast.Attribute) and item.func.attr in ("execute", "executemany", "executescript") and value(item.func.value)[2]:
+            finding(index, "python_sql_execution_call", line=item.lineno)
+            pending = list(reversed(item.args))
+            sql = None
+            unresolved_unpacking = False
+            while pending:
+                arg = pending.pop()
+                if isinstance(arg, ast.Starred) and isinstance(arg.value, (ast.Tuple, ast.List)):
+                    pending.extend(reversed(arg.value.elts))
+                elif isinstance(arg, ast.Starred):
+                    unresolved_unpacking = True
+                    break
+                else:
+                    sql = arg
+                    break
+            if sql is None:
+                sql = next((kw.value for kw in item.keywords if kw.arg in ("sql", "query", "operation")), None)
+            if unresolved_unpacking:
+                gap("python_call_effect_unresolved")
+                finding(index, "python_dynamic_sql_call", line=item.lineno)
+            elif sql is not None and not value(sql)[3]:
+                finding(index, "python_external_input_sql_call" if value(sql)[4] else "python_dynamic_sql_call", line=item.lineno)
+            elif sql is None and any(kw.arg is None for kw in item.keywords):
+                finding(index, "python_dynamic_sql_call", line=item.lineno)
+        for call in calls:
+            if call in ("os.system", "os.popen", "subprocess.getoutput", "subprocess.getstatusoutput") or (call.startswith("subprocess.") and call.rsplit(".", 1)[1] in ("run", "Popen", "call", "check_call", "check_output")):
+                shell = call in ("os.system", "os.popen", "subprocess.getoutput", "subprocess.getstatusoutput") or any(kw.arg == "shell" and isinstance(kw.value, ast.Constant) and kw.value.value is True for kw in item.keywords)
+                finding(index, "python_process_execution_call", line=item.lineno)
+                if influenced:
+                    finding(index, "python_external_input_shell_call" if shell else "python_external_input_process_argument", line=item.lineno)
+            elif call in ("builtins.eval", "builtins.exec", "builtins.compile"):
+                finding(index, "python_dynamic_evaluation_call", line=item.lineno)
+                if influenced:
+                    finding(index, "python_external_input_evaluation", line=item.lineno)
+            elif call.startswith(("requests.", "httpx.")) and call.rsplit(".", 1)[1] in ("request", "get", "post", "put", "patch", "delete", "head", "options") or call in ("urllib.request.urlopen", "urllib.request.urlretrieve"):
+                finding(index, "python_outbound_request_call", line=item.lineno)
+                if influenced:
+                    finding(index, "python_external_input_request_call", line=item.lineno)
+            elif call == "builtins.print" or call.startswith("logging.") and call.rsplit(".", 1)[1] in ("debug", "info", "warning", "warn", "error", "critical", "exception", "log"):
+                finding(index, "python_log_call", line=item.lineno)
+                if influenced:
+                    finding(index, "python_external_input_log_call", line=item.lineno)
+            elif call in ("builtins.open", "pathlib.Path.read_text", "pathlib.Path.write_text"):
+                finding(index, "python_file_access_call", line=item.lineno)
+            elif call in ("builtins.__import__", "importlib.import_module"):
+                gap("python_dynamic_import_unresolved")
+
+    if gaps and any(isinstance(item, ast.Name) and isinstance(item.ctx, ast.Load) and key(item) == (0, item.id) and item.id in inputs for item in nodes):
+        finding(index, "python_external_input_reference", line=None)
+
+
+
 def run(mode, fields):
     result = {"mode": mode, "status": "completed", "findings": [], "diagnostics": [], "versions": dict(VERSIONS)}
     finding_chunks = []
@@ -82,8 +548,15 @@ def run(mode, fields):
             if result["diagnostics"][offset]["code"] in SCOPE_ONLY_CODES:
                 result["diagnostics"][offset] = item
                 return
+        marker = {"fieldIndex": None, "code": "native_input_scope_limit"}
+        if marker not in result["diagnostics"]:
+            result["diagnostics"][-1] = marker
 
     def finding(index, code, start=None, end=None, line=None, analysis=None, chunk_range=None):
+        # The public Python mapper reports one field/code observation. Dedup
+        # before budgeting so repeated calls cannot erase distinct risk codes.
+        if mode == "python" and any(previous["fieldIndex"] == index and previous["code"] == code for previous in result["findings"]):
+            return
         item = {"fieldIndex": index, "code": code, "start": start, "end": end, "line": line}
         if analysis is not None:
             item["analysis"] = analysis
@@ -120,7 +593,15 @@ def run(mode, fields):
                 finding_chunks.pop(position)
         if len(result["findings"]) >= MAX_FINDINGS:
             diagnostic("native_finding_limit")
-        elif item not in result["findings"]:
+            # Distinct risk codes must survive even when earlier fields filled
+            # the raw result with informational SQL-use observations.
+            replace = next((position for position in range(len(result["findings"]) - 1, -1, -1)
+                            if result["findings"][position]["code"] in ("python_sql_execution_call", "python_external_input_reference")), None) if mode == "python" and code not in ("python_sql_execution_call", "python_external_input_reference") else None
+            if replace is None:
+                return
+            result["findings"].pop(replace)
+            finding_chunks.pop(replace)
+        if item not in result["findings"]:
             result["findings"].append(item)
             finding_chunks.append(chunk_range)
 
@@ -311,87 +792,7 @@ def run(mode, fields):
                 if len(nodes) > 10000:
                     diagnostic("python_ast_limit", index)
                     continue
-                aliases = {name: "builtins." + name for name in ("eval", "exec", "compile", "print", "open", "__import__")}
-                tainted = {"_query"} if field.get("inputProfile") == "model_tool" else {"_json", "_input", "_items", "_item", "items"}
-                for item in nodes:
-                    if isinstance(item, ast.Import):
-                        for entry in item.names:
-                            aliases[entry.asname or entry.name.split(".")[0]] = entry.name if entry.asname else entry.name.split(".")[0]
-                    elif isinstance(item, ast.ImportFrom) and item.module:
-                        for entry in item.names:
-                            if entry.name == "*":
-                                diagnostic("python_wildcard_import_unresolved", index)
-                            else:
-                                aliases[entry.asname or entry.name] = item.module + "." + entry.name
-                    elif isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                        aliases.pop(item.name, None)
-
-                def name_of(item):
-                    # Iterative resolution prevents RecursionError on deep chains
-                    # (`a.a.a...`) from dropping downstream sink findings.
-                    attributes = []
-                    while isinstance(item, ast.Attribute):
-                        attributes.append(item.attr)
-                        item = item.value
-                    if not isinstance(item, ast.Name):
-                        return ""
-                    base = aliases.get(item.id, "")
-                    if not base:
-                        return ""
-                    return ".".join([base, *reversed(attributes)])
-
-                def external(item):
-                    return any(isinstance(part, ast.Name) and part.id in tainted for part in ast.walk(item))
-
-                # Bounded union dataflow: reassignment/control flow is conservative.
-                for _ in range(8):
-                    changed = False
-                    for item in nodes:
-                        if not isinstance(item, (ast.Assign, ast.AnnAssign, ast.NamedExpr)) or item.value is None:
-                            continue
-                        targets = item.targets if isinstance(item, ast.Assign) else [item.target]
-                        for target in targets:
-                            for binding in ast.walk(target):
-                                if isinstance(binding, ast.Name):
-                                    alias = name_of(item.value)
-                                    if alias and aliases.get(binding.id) != alias:
-                                        aliases[binding.id] = alias
-                                        changed = True
-                                    if external(item.value) and binding.id not in tainted:
-                                        tainted.add(binding.id)
-                                        changed = True
-                    if not changed:
-                        break
-                else:
-                    diagnostic("python_alias_analysis_limit", index)
-
-                for item in nodes:
-                    if not isinstance(item, ast.Call):
-                        continue
-                    call = name_of(item.func)
-                    arguments = list(item.args) + [entry.value for entry in item.keywords]
-                    influenced = any(external(argument) for argument in arguments)
-                    if call in ("os.system", "os.popen", "subprocess.getoutput", "subprocess.getstatusoutput") or (call.startswith("subprocess.") and call.rsplit(".", 1)[1] in ("run", "Popen", "call", "check_call", "check_output")):
-                        shell = call in ("os.system", "os.popen", "subprocess.getoutput", "subprocess.getstatusoutput") or any(entry.arg == "shell" and isinstance(entry.value, ast.Constant) and entry.value.value is True for entry in item.keywords)
-                        finding(index, "python_process_execution_call", line=item.lineno)
-                        if influenced:
-                            finding(index, "python_external_input_shell_call" if shell else "python_external_input_process_argument", line=item.lineno)
-                    elif call in ("builtins.eval", "builtins.exec", "builtins.compile"):
-                        finding(index, "python_dynamic_evaluation_call", line=item.lineno)
-                        if influenced:
-                            finding(index, "python_external_input_evaluation", line=item.lineno)
-                    elif call.startswith(("requests.", "httpx.")) and call.rsplit(".", 1)[1] in ("request", "get", "post", "put", "patch", "delete", "head", "options") or call in ("urllib.request.urlopen", "urllib.request.urlretrieve"):
-                        finding(index, "python_outbound_request_call", line=item.lineno)
-                        if influenced:
-                            finding(index, "python_external_input_request_call", line=item.lineno)
-                    elif call == "builtins.print" or call.startswith("logging.") and call.rsplit(".", 1)[1] in ("debug", "info", "warning", "warn", "error", "critical", "exception", "log"):
-                        finding(index, "python_log_call", line=item.lineno)
-                        if influenced:
-                            finding(index, "python_external_input_log_call", line=item.lineno)
-                    elif call in ("builtins.open", "pathlib.Path.read_text", "pathlib.Path.write_text"):
-                        finding(index, "python_file_access_call", line=item.lineno)
-                    elif call == "builtins.__import__" or call == "importlib.import_module":
-                        diagnostic("python_dynamic_import_unresolved", index)
+                inspect_python(tree, index, field, finding, diagnostic)
             except (SyntaxError, ValueError, RecursionError, MemoryError):
                 diagnostic("python_parse_unavailable", index)
             except Exception:

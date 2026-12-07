@@ -722,7 +722,7 @@ test("screenCodeEffects pureDataOnly approves pure formatting code and rejects a
   }
 });
 
-test("engine 0.12.0 groups per-node analysisGaps by cause while keeping raw diagnostics intact and 0.11.2 replay ungrouped", async () => {
+test("engine 0.12.x groups per-node analysisGaps by cause while keeping raw diagnostics intact and 0.11.2 replay ungrouped", async () => {
   const unsupportedNodeDoc = chain(
     node("Hook", "webhook", 2.1, { authentication: "none" }),
     node("Custom", "communityCustomNode", 1, {
@@ -730,7 +730,7 @@ test("engine 0.12.0 groups per-node analysisGaps by cause while keeping raw diag
     }),
   );
   const report = assessmentReportSchema.parse(await assess(unsupportedNodeDoc));
-  assert.equal(report.engineVersion, "0.12.0");
+  assert.equal(report.engineVersion, "0.12.3");
   assert.equal(report.assessmentVersion, "1.1.0");
 
   const customKey = report.files[0].functionSummary.nodes.find(
@@ -745,7 +745,7 @@ test("engine 0.12.0 groups per-node analysisGaps by cause while keeping raw diag
 
   const groupedService = serviceReportSchema.parse(buildServiceReport(report));
   assert.equal(groupedService.serviceReportVersion, "1.1.0");
-  assert.equal(groupedService.engineVersion, "0.12.0");
+  assert.equal(groupedService.engineVersion, "0.12.3");
   const groupedCards = groupedService.analysisGaps.filter(
     (card) =>
       card.location.nodeKey === customKey &&

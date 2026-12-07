@@ -17,7 +17,10 @@ import type {
 import { locationFor, stableId } from "../contracts/static-contract.js";
 import { inspectJavaScript } from "./static-settings.js";
 import { isStructuredPostgres } from "./definition-risks.js";
-import { localOrPrivateHost } from "./local-destination.js";
+import {
+  localOrPrivateHost,
+  resolvedHttpOriginPrefix,
+} from "./local-destination.js";
 import { isExtensionReviewedNode } from "../workflow/node-registry.js";
 import {
   buildValueFlow,
@@ -981,6 +984,7 @@ function httpRules(
   egress: RuleResult,
   ssrf: RuleResult,
 ): void {
+  const flow = buildValueFlow(context);
   for (const node of context.nodes.filter((item) => item.type === http)) {
     for (const result of [egress, ssrf]) {
       evaluate(
@@ -1001,7 +1005,7 @@ function httpRules(
           }
           // HTTP Request uses n8n's ordinary parameter evaluation. Unlike the
           // Postgres query parser, bare {{...}} is not expression mode.
-          const dynamic = value.startsWith("=");
+          const rawDynamic = value.startsWith("=");
           const declaredScheme = /^=?([a-z][a-z0-9+.-]*):/i
             .exec(value)?.[1]
             ?.toLowerCase();
@@ -1009,14 +1013,75 @@ function httpRules(
             diagnostic(result, location, "unsupported_request_scheme");
             return;
           }
-          const traced = dynamic
-            ? dynamicEvidence(context, result, node, value, "/parameters/url")
-            : undefined;
-          if (!dynamic && !URL.canParse(value)) {
+          if (!rawDynamic && !URL.canParse(value)) {
             diagnostic(result, location, "request_url_invalid");
             return;
           }
-          const literalUrl = dynamic ? fixedDestination(value) : new URL(value);
+          const resolvedPrefix = rawDynamic
+            ? resolvedHttpOriginPrefix(node.key, value, flow)
+            : {};
+          const constantUrl = resolvedPrefix.exactUrl;
+          const dynamic = rawDynamic && !constantUrl;
+          const literalUrl = !rawDynamic
+            ? new URL(value)
+            : (constantUrl ??
+              resolvedPrefix.fixedOrigin ??
+              fixedDestination(value));
+          const guard = flow.isBlockedByUpstreamGuard(node.key);
+          if (guard) {
+            if (result === egress) {
+              finding(
+                result,
+                location,
+                dynamic
+                  ? "dynamic_request_destination"
+                  : "configured_request_destination",
+                [
+                  {
+                    code: "code_guard_blocks_normal_path",
+                    location: locationFor(guard, "/parameters/jsCode"),
+                  },
+                ],
+                "configuration",
+                "info",
+              );
+              outboundBody(result, node);
+            } else {
+              if (literalUrl && localOrPrivateHost(literalUrl.hostname)) {
+                const configured = finding(
+                  result,
+                  location,
+                  "configured_nonpublic_destination",
+                  [],
+                  "configuration",
+                  "medium",
+                );
+                configured?.assumptions.push(
+                  "dns_redirects_and_network_unverified",
+                );
+              }
+              const added = finding(
+                result,
+                location,
+                "upstream_guard_blocks_normal_path",
+                [
+                  {
+                    code: "code_guard_blocks_normal_path",
+                    location: locationFor(guard, "/parameters/jsCode"),
+                  },
+                ],
+                "configuration",
+                "info",
+              );
+              added?.assumptions.push("dns_redirects_and_network_unverified");
+            }
+            if (!safeExecution(node))
+              diagnostic(result, location, "nonstandard_execution_semantics");
+            return;
+          }
+          const traced = dynamic
+            ? dynamicEvidence(context, result, node, value, "/parameters/url")
+            : undefined;
           if (
             literalUrl &&
             !["http:", "https:"].includes(literalUrl.protocol)

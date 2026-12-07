@@ -41,7 +41,8 @@ register(
    approval_subject_and_runtime_enforcement_unverified tool_effect_actual_permissions_unverified
    idempotency_server_enforcement_unverified memory_subject_boundary_unverified
    idempotency_scope_or_server_contract_unverified tool_approval_policy_or_path_unverified
-   retry_approval_scope_unresolved error_catch_and_storage_scope_unverified execution_cycle_limit_unverified`,
+   retry_approval_scope_unresolved error_catch_and_storage_scope_unverified execution_cycle_limit_unverified
+   code_guard_blocks_normal_path`,
   {
     kind: "environment_evidence",
     scopeOnly: false,
@@ -51,6 +52,13 @@ register(
       "사용 전에 실행 계정의 최소 권한과 승인 절차를 확인하세요. 서비스가 비밀키나 환경 자료 입력을 요구하는 항목은 아닙니다.",
   },
 );
+// The historical cause is retained above for immutable report replay.
+const currentCodeGuardCause: Cause = {
+  kind: "scope_boundary",
+  scopeOnly: true,
+  explanation: "상위 Code 가드가 정상 경로를 중단하는 것으로 분석됐습니다.",
+  nextStep: "가드 조건(jsCode)과 오류 처리·우회 경로를 확인하세요.",
+};
 register(
   `dns_redirect_and_network_access_unverified destination_access_unverified
    redirect_destination_unverified provider_endpoint_from_credentials_unverified
@@ -300,6 +308,7 @@ registerExtended(
    provider_error_payload_shape_unresolved retry_effect_operation_unresolved
    retry_settings_unresolved sheets_append_output_mode_unverified source_annotation_conflict
    source_annotation_limit tool_call_context_unresolved command_profile_unsupported
+   shell_supply_chain_analysis_partial
    database_mapping_unresolved database_operation_profile_unsupported file_operation_unsupported
    file_operation_version_unsupported http_destination_profile_unsupported
    inline_subworkflow_not_analyzed input_port_unsupported javascript_parse_unavailable
@@ -317,6 +326,10 @@ registerExtended(
    native_invalid_input native_invalid_report native_model_or_dependency_unavailable
    native_tool_unavailable nlp_field_analysis_failed nlp_field_role_unresolved
    python_analysis_failed python_dynamic_import_unresolved python_wildcard_import_unresolved
+   python_relative_import_binding_unresolved python_call_argument_limit
+   python_call_effect_unresolved python_alias_value_limit
+   python_function_flow_unresolved python_class_flow_unresolved
+   python_deferred_flow_unresolved python_control_flow_unresolved
    tool_invalid_report tool_unavailable disabled_node_not_executed`,
   {
     kind: "analyzer_extension",
@@ -354,7 +367,9 @@ register(
    binary_connection_unresolved ai_chat_message_type_unresolved binary_expression_effects_unresolved
    code_loop_carried_state_unverified tool_cross_field_match
    code_logging_scope_unresolved code_log_loop_summary code_log_alias_mutation_unresolved
-   code_log_call_unresolved code_log_scope_limit code_log_async_resumption_unresolved`,
+   code_log_call_unresolved code_log_scope_limit code_log_async_resumption_unresolved
+   code_static_data_unverified node_parameter_reference_unresolved
+   subworkflow_self_reentry_static_only subworkflow_self_reentry_unverified subworkflow_self_trigger_missing`,
   {
     kind: "analyzer_extension",
     scopeOnly: false,
@@ -470,9 +485,11 @@ const unknownCause: Cause = {
 };
 export const classifyCoverageCause = (
   code: string,
-  options?: { extended?: boolean },
+  options?: { extended?: boolean; current?: boolean },
 ): Cause => ({
-  ...(causes.get(code) ??
-    (options?.extended !== false ? extendedCauses.get(code) : undefined) ??
-    unknownCause),
+  ...(code === "code_guard_blocks_normal_path" && options?.current !== false
+    ? currentCodeGuardCause
+    : (causes.get(code) ??
+      (options?.extended !== false ? extendedCauses.get(code) : undefined) ??
+      unknownCause)),
 });

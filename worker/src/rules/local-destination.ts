@@ -1,3 +1,6 @@
+import { parameterTemplate } from "../workflow/parameter-template.js";
+import type { AbstractValue, ValueFlow } from "../workflow/value-flow.js";
+
 /** Cloud instance metadata services reached by hostname instead of IP. */
 const metadataHosts = new Set([
   "metadata",
@@ -64,4 +67,68 @@ export function fixedHttpOriginPrefix(rawUrl: string): URL | undefined {
   const literal = text.slice(0, open);
   const match = /^(https?:\/\/[^/?#{}\\\s]+)[/?#]/i.exec(literal);
   return match ? (URL.parse(match[1]!) ?? undefined) : undefined;
+}
+
+export function isFlowConstantString(
+  value: AbstractValue,
+): value is AbstractValue & {
+  constant: string;
+} {
+  return (
+    value.status === "resolved" &&
+    typeof value.constant === "string" &&
+    value.origins.every((origin) => origin.kind === "literal")
+  );
+}
+
+/**
+ * Resolves a fixed HTTP(S) origin prefix when leading literal text and/or
+ * flow-proven literal constant interpolations establish the scheme + authority
+ * followed by a literal `/`, `?`, or `#` delimiter before any non-constant hole.
+ */
+export function resolvedHttpOriginPrefix(
+  nodeKey: string,
+  rawUrl: string,
+  flow: ValueFlow,
+): { exactUrl?: URL; fixedOrigin?: URL } {
+  const direct = flow.resolve(nodeKey, rawUrl);
+  if (isFlowConstantString(direct)) {
+    const parsed = URL.parse(direct.constant);
+    if (parsed && ["http:", "https:"].includes(parsed.protocol)) {
+      return { exactUrl: parsed, fixedOrigin: parsed };
+    }
+  }
+  if (!rawUrl.startsWith("=")) {
+    const fixed = fixedHttpOriginPrefix(rawUrl);
+    return fixed ? { exactUrl: fixed, fixedOrigin: fixed } : {};
+  }
+  const template = parameterTemplate(rawUrl);
+  if (template.malformed) return {};
+  const text = template.text;
+  let cursor = 0;
+  let prefix = "";
+  let allHolesConstant = template.holes.length > 0;
+  for (const hole of template.holes) {
+    prefix += text.slice(cursor, hole.offset);
+    const resolved = flow.resolve(nodeKey, "=" + hole.expression);
+    if (!isFlowConstantString(resolved)) {
+      allHolesConstant = false;
+      break;
+    }
+    prefix += resolved.constant;
+    cursor = hole.end;
+  }
+  if (template.holes.length === 0 || allHolesConstant) {
+    prefix += text.slice(cursor);
+    const fullParsed = URL.parse(prefix);
+    if (fullParsed && ["http:", "https:"].includes(fullParsed.protocol)) {
+      return { exactUrl: fullParsed, fixedOrigin: fullParsed };
+    }
+  }
+  const match = /^(https?:\/\/[^/?#{}\\\s]+)[/?#]/i.exec(prefix);
+  if (!match) return {};
+  const parsed = URL.parse(match[1]!);
+  return parsed && ["http:", "https:"].includes(parsed.protocol)
+    ? { fixedOrigin: parsed }
+    : {};
 }

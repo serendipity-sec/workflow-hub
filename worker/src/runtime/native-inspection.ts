@@ -137,6 +137,10 @@ const findingCode = z.enum([
   "python_log_call",
   "python_external_input_log_call",
   "python_file_access_call",
+  "python_sql_execution_call",
+  "python_dynamic_sql_call",
+  "python_external_input_sql_call",
+  "python_external_input_reference",
 ]);
 const diagnosticCode = z.enum([
   "native_tool_unavailable",
@@ -166,6 +170,14 @@ const diagnosticCode = z.enum([
   "python_static_profile_limited",
   "python_ast_limit",
   "python_wildcard_import_unresolved",
+  "python_relative_import_binding_unresolved",
+  "python_call_argument_limit",
+  "python_call_effect_unresolved",
+  "python_function_flow_unresolved",
+  "python_class_flow_unresolved",
+  "python_deferred_flow_unresolved",
+  "python_control_flow_unresolved",
+  "python_alias_value_limit",
   "python_alias_analysis_limit",
   "python_dynamic_import_unresolved",
   "python_parse_unavailable",
@@ -741,7 +753,23 @@ export function analyzeNativeInspection(
     )
       for (const target of rules)
         addDiagnostic(target, "native_python_source_missing", null);
-    for (const item of mode.findings) {
+    // Informational SQL observations must not evict already known risk
+    // candidates at the public per-rule cap. Ties keep source order.
+    for (const item of [...mode.findings].sort(
+      (a, b) =>
+        Number(
+          [
+            "python_sql_execution_call",
+            "python_external_input_reference",
+          ].includes(a.code),
+        ) -
+        Number(
+          [
+            "python_sql_execution_call",
+            "python_external_input_reference",
+          ].includes(b.code),
+        ),
+    )) {
       const target =
         mode.mode === "nlp" || !item.code.includes("log_call")
           ? rules[0]!
@@ -795,15 +823,20 @@ export function analyzeNativeInspection(
         addDiagnostic(target, "native_finding_limit", null);
         continue;
       }
+      const isInfoConfig = [
+        "python_sql_execution_call",
+        "python_external_input_reference",
+      ].includes(item.code);
       const finding: Finding = {
         id,
         ruleId: target.ruleId,
         category: target.category,
-        severity:
-          mode.mode === "nlp" || target.category === "output"
+        severity: isInfoConfig
+          ? "info"
+          : mode.mode === "nlp" || target.category === "output"
             ? "medium"
             : "high",
-        claim: "candidate",
+        claim: isInfoConfig ? "configuration" : "candidate",
         location: field.location,
         evidence: [{ code: item.code, location: field.location }],
         assumptions: [
@@ -812,6 +845,26 @@ export function analyzeNativeInspection(
           mode.mode === "nlp"
             ? "english_model_only"
             : "bounded_python_ast_only",
+          ...(mode.mode === "python" &&
+          mode.diagnostics.some(
+            (d) =>
+              (d.fieldIndex === null &&
+                d.code === "native_input_scope_limit") ||
+              (d.fieldIndex === item.fieldIndex &&
+                [
+                  "python_function_flow_unresolved",
+                  "python_class_flow_unresolved",
+                  "python_deferred_flow_unresolved",
+                  "python_control_flow_unresolved",
+                  "python_call_effect_unresolved",
+                  "python_relative_import_binding_unresolved",
+                  "python_alias_value_limit",
+                  "python_alias_analysis_limit",
+                  "python_call_argument_limit",
+                ].includes(d.code)),
+          )
+            ? ["python_flow_alternatives_uncorrelated"]
+            : []),
           ...(field.location.nodeKey !== null &&
           context.nodeByKey.get(field.location.nodeKey)?.disabled
             ? ["node_disabled_in_file"]

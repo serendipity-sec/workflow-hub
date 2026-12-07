@@ -256,6 +256,9 @@ const header = {
     "0.11.1",
     "0.11.2",
     "0.12.0",
+    "0.12.1",
+    "0.12.2",
+    "0.12.3",
   ]),
   inputSha256: hash,
   execution: z.literal("not_run"),
@@ -297,9 +300,15 @@ export const assessmentReportSchema = z
     )
       return false;
     if (
-      ["0.11.0", "0.11.1", "0.11.2", "0.12.0"].includes(
-        report.engineVersion,
-      ) !==
+      [
+        "0.11.0",
+        "0.11.1",
+        "0.11.2",
+        "0.12.0",
+        "0.12.1",
+        "0.12.2",
+        "0.12.3",
+      ].includes(report.engineVersion) !==
       (report.assessmentVersion === "1.1.0")
     )
       return false;
@@ -392,7 +401,9 @@ export const assessmentReportSchema = z
                   file.inputSha256 === link.childInputSha256 &&
                   file.parentAnalysisKey === link.parentAnalysisKey &&
                   file.caller?.nodeKey === link.caller.nodeKey &&
-                  (!["0.11.2", "0.12.0"].includes(report.engineVersion) ||
+                  (!["0.11.2", "0.12.0", "0.12.1", "0.12.2", "0.12.3"].includes(
+                    report.engineVersion,
+                  ) ||
                     !link.callSummary ||
                     link.callSummary.effectFindingCount ===
                       countEffectFindings(file)),
@@ -414,7 +425,7 @@ export function assessmentError(
 ): AssessmentReport {
   return {
     assessmentVersion: "1.1.0",
-    engineVersion: "0.12.0",
+    engineVersion: "0.12.3",
     inputSha256,
     execution: "not_run",
     boundary,

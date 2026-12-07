@@ -1,4 +1,5 @@
 import { parse } from "acorn";
+import type { Context } from "./static-context.js";
 
 /** Definition text only, never executed. Boundaries match n8n's pinned
  * extensions/expression-parser.ts: the first unescaped closer ends code even
@@ -127,4 +128,28 @@ export function parameterTemplate(
     malformed,
     ...(malformed ? { syntaxMalformed: true as const } : {}),
   };
+}
+
+export function isSelfWorkflowReference(
+  reference: unknown,
+  context: Context,
+): boolean {
+  if (typeof reference !== "string" || !reference.length) return false;
+  if (reference.startsWith("=")) {
+    const template = parameterTemplate(reference);
+    if (template.malformed || template.holes.length !== 1) return false;
+    const hole = template.holes[0]!;
+    if (
+      template.text.slice(0, hole.offset).trim().length > 0 ||
+      template.text.slice(hole.end).trim().length > 0 ||
+      template.text.trim() !== hole.expression
+    )
+      return false;
+    return hole.expression.slice(2, -2).trim() === "$workflow.id";
+  }
+  return (
+    typeof context.document.id === "string" &&
+    context.document.id.length > 0 &&
+    reference === context.document.id
+  );
 }

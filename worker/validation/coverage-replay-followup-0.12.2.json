@@ -1,0 +1,142 @@
+{
+  "parentCommit": "284839af7281e13adb66c78f564b92d97e1f3fb2",
+  "integratedMain": "3c73a41",
+  "engineVersion": "0.12.2",
+  "scope": "saved artifact parsing and coverage explanations; no workflow, tool or LLM execution",
+  "piiEvaluationExcluded": true,
+  "checkedAt": "2026-12-06T16:59:02.102Z",
+  "before": {
+    "original-56": {
+      "total": 56,
+      "inspectionAccepted": 56,
+      "coverageAccepted": 56,
+      "failed": []
+    },
+    "precision-56": {
+      "total": 56,
+      "inspectionAccepted": 56,
+      "coverageAccepted": 51,
+      "failed": [
+        "control-10.inspection.json",
+        "github-01.inspection.json",
+        "github-03.inspection.json",
+        "github-08.inspection.json",
+        "n8n-6216.inspection.json"
+      ]
+    },
+    "new-45": {
+      "total": 45,
+      "inspectionAccepted": 45,
+      "coverageAccepted": 45,
+      "failed": []
+    }
+  },
+  "after": {
+    "original-56": {
+      "total": 56,
+      "inspectionAccepted": 56,
+      "coverageAccepted": 56,
+      "failed": []
+    },
+    "precision-56": {
+      "total": 56,
+      "inspectionAccepted": 56,
+      "coverageAccepted": 56,
+      "failed": []
+    },
+    "new-45": {
+      "total": 45,
+      "inspectionAccepted": 45,
+      "coverageAccepted": 45,
+      "failed": []
+    }
+  },
+  "coverageCli": [
+    {
+      "group": "original-56",
+      "file": "github-01.inspection.json",
+      "exitCode": 0,
+      "expectedExit": 0,
+      "accepted": true,
+      "stdoutSha256": "2d67f63c0b62adf343f18b737d568a4d19109f4b896210c7df3e511d55e8c1e8",
+      "stderr": ""
+    },
+    {
+      "group": "precision-56",
+      "file": "github-01.inspection.json",
+      "exitCode": 0,
+      "expectedExit": 0,
+      "accepted": true,
+      "stdoutSha256": "35dbc24d98ae16e20fd169970d6ff516f1872d3aa89281f87f53c6f9e64282f7",
+      "stderr": ""
+    },
+    {
+      "group": "new-45",
+      "file": "invalid-community-original.inspection.json",
+      "exitCode": 1,
+      "expectedExit": 1,
+      "accepted": true,
+      "stdoutSha256": "307849aa2d1e90cf970e3238e50f98fae559aa6a6d35bc4dcbcc748d503eecaf",
+      "stderr": ""
+    },
+    {
+      "group": "new-45",
+      "file": "n8n-23583.inspection.json",
+      "exitCode": 0,
+      "expectedExit": 0,
+      "accepted": true,
+      "stdoutSha256": "a1e8a08a66474a9daf9e5fc08eb4d8f28a0e93b5f2ff2d172f3a35e158dc2273",
+      "stderr": ""
+    }
+  ],
+  "total": {
+    "savedArtifacts": 157,
+    "inspectionAcceptedBefore": 157,
+    "coverageAcceptedBefore": 152,
+    "inspectionAcceptedAfter": 157,
+    "coverageAcceptedAfter": 157,
+    "originalBytesUnchanged": 157
+  },
+  "sourceHashes": {
+    "worker/src/service/coverage-causes.ts": "7176eb16e3b1882609452cae7ff0a25e4e5603a4f5397b2e32d5b834320985bc",
+    "worker/src/service/service-report.ts": "044a87d263b0c9b308e518d9d5143efac8da47683a701e8c6111208d0bdd03b3",
+    "worker/src/service/llm-review.ts": "9344c4d9a0426c5e1b5e90c221ce0b16995e657dbe852d02429a753c63b0fc07",
+    "worker/src/service/inspection.ts": "edcbef9a57e86d085d99100db41455c44a8e10f3066889701fe84ad821cf10a1"
+  },
+  "artifactSetSha256": "003734054959603a4f4a21bdf16479c8f213ce2d110b65adcfbc0eb9865f5783",
+  "evidenceHashes": {
+    "before.json": "5dae36abaf3b27856bdc2cc5037118eea0e69851dea3a269dc03dd186b2859cf",
+    "after.json": "ea495f833a9b4d617ae6df45e90a3b2287bed3cb86fce122503e02ccc5b3e42a",
+    "replay.mjs": "a556c0d91eaa3a2603acf024172f6f00426fee30da1fbd6944ce633592f70575",
+    "tests-before-corrected.log": "2c765ecb842edbfa094f2819f56b6d60d686c3af5b48464828edacb5a794f777",
+    "worker-verify-final.log": "45b926100a44acb682e57b8b9e25259e9073a69b20fa2ce1e24d5939bd4ce5c1",
+    "frontend-verify.log": "b2a33fb7adf0285302bd6bd496f163133ceab790fbf03207a615b62369649955",
+    "tooling.log": "87374426b2e2f53a7530e0858ec09c9b98e0c4d51fbd7948b7a09fe673a32d82",
+    "holdout-receipt-format-proof.json": "3c1571c856df261253f670099422655edf7732e8c8d3ff18627c0dab4f2689b8"
+  },
+  "checks": {
+    "workerTests": 1180,
+    "workerFailures": 0,
+    "workerSkipped": 0,
+    "frontendTests": 186,
+    "frontendTestFiles": 19,
+    "toolingTests": 6,
+    "coverageCliCases": 4,
+    "newRegressionTests": 3
+  },
+  "historicalEvaluation": {
+    "baseline": "284839a",
+    "receipt": "replay-holdout-0.12.2.json",
+    "semanticContentUnchanged": true,
+    "nativeToolRerun": false,
+    "newOriginalWorkflows": 24,
+    "falsePositiveChecks": 1,
+    "riskChecksWithOnlyAnalysisGaps": 7
+  },
+  "limitations": [
+    "This follow-up replays saved reports; it is not a fresh Gitleaks/AST scan.",
+    "Historical native measurements remain tied to their original commit and image.",
+    "No GitHub review, CI, issue or PR state was changed.",
+    "No AWS deployment or team API integration was performed."
+  ]
+}
