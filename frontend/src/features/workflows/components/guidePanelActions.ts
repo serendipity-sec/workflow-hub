@@ -136,6 +136,7 @@ export async function executeGuideCopy({
   version,
   sourceVersionId,
   updateState,
+  refreshGuide,
   onStale,
   api = defaultApi,
 }: {
@@ -143,6 +144,7 @@ export async function executeGuideCopy({
   version: Pick<VersionMetadata, 'versionId' | 'versionLabel'>;
   sourceVersionId: string;
   updateState: StateUpdater;
+  refreshGuide: () => Promise<unknown>;
   onStale: (error: unknown) => Promise<void>;
   api?: GuidePanelApi;
 }): Promise<{ ran: boolean; focusTarget: GuideFocusTarget }> {
@@ -178,9 +180,11 @@ export async function executeGuideCopy({
     }
     updateState((current) => ({
       ...current,
+      savedGuide: undefined,
       actionError: describeGuideError(error),
       statusNotice: '',
     }));
+    await refreshGuide();
     return { ran: true, focusTarget: 'panel' };
   }
 }

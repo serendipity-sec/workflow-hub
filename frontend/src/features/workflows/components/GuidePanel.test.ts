@@ -1,6 +1,9 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../../shared/api/client';
 import type { VersionGuide } from '../api/types';
+import { GUIDE_OVERWRITE_WARNING } from '../lib/guide';
 import {
   executeGuideCopy,
   executeGuideGenerate,
@@ -8,6 +11,7 @@ import {
   initialGuidePanelState,
 } from './guidePanelActions';
 import type { GuidePanelApi, GuidePanelState } from './guidePanelActions';
+import { GuideConsentSection, GuideViewerSection } from './GuidePanelSections';
 
 const VERSION = { versionId: 'v-2', versionLabel: 'v2' };
 
@@ -142,6 +146,7 @@ describe('GuidePanel interactions (consent, copy, save)', () => {
       version: VERSION,
       sourceVersionId: 'v-1',
       updateState: h.updateState,
+      refreshGuide: h.refreshGuide,
       onStale: h.onStale,
       api: h.api,
     });
@@ -154,7 +159,30 @@ describe('GuidePanel interactions (consent, copy, save)', () => {
     expect(h.getState().savedGuide).toEqual(COPIED_GUIDE);
   });
 
-  it('delegates stale version errors during copy to onStale', async () => {
+  it('refreshes target guide on non-stale copy errors so an already-copied guide can appear', async () => {
+    const h = makeHarness({ mode: 'view', savedGuide: null });
+    vi.mocked(h.api.copyVersionGuide).mockRejectedValueOnce(
+      new ApiError(409, 'GUIDE_COPY_UNAVAILABLE'),
+    );
+
+    const result = await executeGuideCopy({
+      workflowId: 'wf-1',
+      version: VERSION,
+      sourceVersionId: 'v-1',
+      updateState: h.updateState,
+      refreshGuide: h.refreshGuide,
+      onStale: h.onStale,
+      api: h.api,
+    });
+
+    expect(result.focusTarget).toBe('panel');
+    expect(h.onStale).not.toHaveBeenCalled();
+    expect(h.refreshGuide).toHaveBeenCalledTimes(1);
+    expect(h.getState().savedGuide).toBeUndefined();
+    expect(h.getState().actionError).toMatch(/복사할 수 없습니다/);
+  });
+
+  it('delegates stale version errors during copy to onStale without calling refreshGuide', async () => {
     const staleErr = new ApiError(404, 'WORKFLOW_VERSION_NOT_FOUND');
     const h = makeHarness({ mode: 'view' });
     vi.mocked(h.api.copyVersionGuide).mockRejectedValueOnce(staleErr);
@@ -164,11 +192,13 @@ describe('GuidePanel interactions (consent, copy, save)', () => {
       version: VERSION,
       sourceVersionId: 'v-1',
       updateState: h.updateState,
+      refreshGuide: h.refreshGuide,
       onStale: h.onStale,
       api: h.api,
     });
 
     expect(h.onStale).toHaveBeenCalledWith(staleErr);
+    expect(h.refreshGuide).not.toHaveBeenCalled();
   });
 
   it('keeps edit mode and preserves draft when saving fails with a server error', async () => {
@@ -316,5 +346,75 @@ describe('GuidePanel interactions (consent, copy, save)', () => {
 
     expect(h.onStale).toHaveBeenCalledWith(staleErr);
     expect(h.onSaved).not.toHaveBeenCalled();
+  });
+});
+
+describe('GuidePanel presentation sections (overwrite warning & generationUsed)', () => {
+  const noop = () => {};
+
+  it('shows GUIDE_OVERWRITE_WARNING in consent view only when an existing guide will be overwritten', () => {
+    const overwriteHtml = renderToStaticMarkup(
+      createElement(GuideConsentSection, {
+        existingGuide: true,
+        blockReason: null,
+        consentChecked: false,
+        locked: false,
+        generating: false,
+        onConsentChange: noop,
+        onGenerate: noop,
+        onCancel: noop,
+      }),
+    );
+    expect(overwriteHtml).toContain(GUIDE_OVERWRITE_WARNING);
+
+    const freshHtml = renderToStaticMarkup(
+      createElement(GuideConsentSection, {
+        existingGuide: false,
+        blockReason: null,
+        consentChecked: false,
+        locked: false,
+        generating: false,
+        onConsentChange: noop,
+        onGenerate: noop,
+        onCancel: noop,
+      }),
+    );
+    expect(freshHtml).not.toContain(GUIDE_OVERWRITE_WARNING);
+  });
+
+  it('shows AI regeneration and scan-refresh controls when generationUsed is false, and hides them when true', () => {
+    const copiedHtml = renderToStaticMarkup(
+      createElement(GuideViewerSection, {
+        guide: COPIED_GUIDE,
+        blockReason: '보안 검사가 진행 중입니다.',
+        blockReasonId: 'block-v2',
+        canRefreshScan: true,
+        locked: false,
+        onEdit: noop,
+        onOpenConsent: noop,
+        onRefreshScan: noop,
+      }),
+    );
+    expect(copiedHtml).toContain('적용 안내 편집');
+    expect(copiedHtml).toContain('AI로 새로 생성');
+    expect(copiedHtml).toContain('검사 상태 다시 확인');
+    expect(copiedHtml).toContain('보안 검사가 진행 중입니다.');
+
+    const generatedHtml = renderToStaticMarkup(
+      createElement(GuideViewerSection, {
+        guide: GENERATED_GUIDE,
+        blockReason: '보안 검사가 진행 중입니다.',
+        blockReasonId: 'block-v2',
+        canRefreshScan: true,
+        locked: false,
+        onEdit: noop,
+        onOpenConsent: noop,
+        onRefreshScan: noop,
+      }),
+    );
+    expect(generatedHtml).toContain('적용 안내 편집');
+    expect(generatedHtml).not.toContain('AI로 새로 생성');
+    expect(generatedHtml).not.toContain('검사 상태 다시 확인');
+    expect(generatedHtml).not.toContain('보안 검사가 진행 중입니다.');
   });
 });

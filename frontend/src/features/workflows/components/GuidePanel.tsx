@@ -1,22 +1,12 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useRequest } from '../../../shared/api/useRequest';
-import { formatDateTime } from '../../../shared/format';
 import { Button } from '../../../shared/ui/Button';
-import { Tag } from '../../../shared/ui/Tag';
 import { scanApi } from '../../security/api/scanApi';
 import { getVersionGuide } from '../api/guideApi';
 import type { VersionMetadata } from '../api/types';
 import { canRetryLoad } from '../lib/errorMessages';
-import {
-  GUIDE_CONSENT_ITEMS,
-  GUIDE_OVERWRITE_WARNING,
-  describeGuideError,
-  guideGenerationBlockReason,
-  guideProvenanceTags,
-  guidePublicWarning,
-  isOwnerGuideAiGenerated,
-} from '../lib/guide';
+import { describeGuideError, guideGenerationBlockReason } from '../lib/guide';
 import {
   executeGuideCopy,
   executeGuideGenerate,
@@ -24,6 +14,7 @@ import {
   initialGuidePanelState,
 } from './guidePanelActions';
 import type { GuideFocusTarget, GuidePanelState } from './guidePanelActions';
+import { GuideConsentSection, GuideViewerSection } from './GuidePanelSections';
 import { SafeMarkdown } from './SafeMarkdown';
 import '../workflows.css';
 
@@ -200,6 +191,7 @@ export function GuidePanel({
         version,
         sourceVersionId: selectedCopySourceId,
         updateState: updateFlow,
+        refreshGuide: guideReq.refresh,
         onStale,
       });
       applyFocus(result.focusTarget);
@@ -344,131 +336,41 @@ export function GuidePanel({
           )}
 
           {mode === 'consent' && (guide === null || !guide.generationUsed) && (
-            <div
-              className="guide-consent"
-              role="group"
-              aria-label="적용 안내 생성 전 동의"
-            >
-              <p className="confirm-warning">
-                생성하기 전에 아래 내용을 확인하고 동의해 주세요.
-              </p>
-              <ul className="guide-consent-list">
-                {GUIDE_CONSENT_ITEMS.map((item) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
-              {guide !== null && (
-                <p className="confirm-warning" role="note">
-                  {GUIDE_OVERWRITE_WARNING}
-                </p>
-              )}
-              {blockReason && (
-                <p className="confirm-warning" role="alert">
-                  {blockReason}
-                </p>
-              )}
-              <label className="guide-consent-check">
-                <input
-                  type="checkbox"
-                  checked={consentChecked}
-                  disabled={locked}
-                  onChange={(event) =>
-                    updateFlow((current) => ({
-                      ...current,
-                      consentChecked: event.target.checked,
-                    }))
-                  }
-                />
-                외부 AI 전송, AI 안내의 오류 가능성, 검사 결과 우선 원칙을 모두
-                확인했으며 적용 안내 생성에 동의합니다.
-              </label>
-              <div className="confirm-actions">
-                <Button
-                  size="sm"
-                  disabled={locked || !consentChecked || blockReason !== null}
-                  onClick={() => void handleGenerate()}
-                >
-                  {busyAction === 'generate'
-                    ? '적용 안내 생성 중…'
-                    : '동의하고 적용 안내 생성'}
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={locked}
-                  onClick={() =>
-                    updateFlow((current) => ({
-                      ...current,
-                      actionError: '',
-                      statusNotice: '',
-                      mode: 'view',
-                    }))
-                  }
-                >
-                  취소
-                </Button>
-              </div>
-            </div>
+            <GuideConsentSection
+              existingGuide={guide !== null}
+              blockReason={blockReason}
+              consentChecked={consentChecked}
+              locked={locked}
+              generating={busyAction === 'generate'}
+              onConsentChange={(checked) =>
+                updateFlow((current) => ({
+                  ...current,
+                  consentChecked: checked,
+                }))
+              }
+              onGenerate={() => void handleGenerate()}
+              onCancel={() =>
+                updateFlow((current) => ({
+                  ...current,
+                  actionError: '',
+                  statusNotice: '',
+                  mode: 'view',
+                }))
+              }
+            />
           )}
 
           {mode === 'view' && guide !== null && (
-            <div className="guide-viewer">
-              <div className="guide-meta">
-                {guideProvenanceTags({
-                  aiGenerated: isOwnerGuideAiGenerated(guide),
-                  authorEdited: guide.authorEdited,
-                }).map((label) => (
-                  <Tag key={label} tone="outline">
-                    {label}
-                  </Tag>
-                ))}
-                <span className="muted">
-                  최종 수정 {formatDateTime(guide.updatedAt)}
-                </span>
-              </div>
-              <p className="public-caution" role="note">
-                {guidePublicWarning({
-                  aiGenerated: isOwnerGuideAiGenerated(guide),
-                })}
-              </p>
-              <SafeMarkdown content={guide.content} />
-              <div className="confirm-actions">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={locked}
-                  onClick={() => openEditor(guide.content)}
-                >
-                  적용 안내 편집
-                </Button>
-                {!guide.generationUsed && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={locked || blockReason !== null}
-                    aria-describedby={blockReason ? blockReasonId : undefined}
-                    onClick={openConsent}
-                  >
-                    AI로 새로 생성
-                  </Button>
-                )}
-                {!guide.generationUsed && canRefreshScan && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={locked}
-                    onClick={scanReq.retry}
-                  >
-                    검사 상태 다시 확인
-                  </Button>
-                )}
-              </div>
-              {!guide.generationUsed && blockReason && (
-                <p id={blockReasonId} className="field-hint" role="note">
-                  {blockReason}
-                </p>
-              )}
-            </div>
+            <GuideViewerSection
+              guide={guide}
+              blockReason={blockReason}
+              blockReasonId={blockReasonId}
+              canRefreshScan={canRefreshScan}
+              locked={locked}
+              onEdit={() => openEditor(guide.content)}
+              onOpenConsent={openConsent}
+              onRefreshScan={scanReq.retry}
+            />
           )}
 
           {mode === 'edit' && (
