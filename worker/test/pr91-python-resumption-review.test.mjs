@@ -3,8 +3,8 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { pythonExecutable } from "../test-support/python-executable.mjs";
-const python = (sources) =>
-  JSON.parse(
+const python = (sources) => {
+  const result = JSON.parse(
     execFileSync(
       pythonExecutable(),
       [
@@ -27,6 +27,16 @@ const python = (sources) =>
       },
     ),
   );
+  assert.equal(result.status, "completed");
+  assert.equal(
+    result.diagnostics.some((d) =>
+      ["python_analysis_failed", "python_parse_unavailable"].includes(d.code),
+    ),
+    false,
+    JSON.stringify(result.diagnostics),
+  );
+  return result;
+};
 const has = (r, index, code) =>
   r.findings.some((f) => f.fieldIndex === index && f.code === code);
 

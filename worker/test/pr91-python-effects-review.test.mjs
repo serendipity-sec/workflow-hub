@@ -8,8 +8,8 @@ import {
   runNativeInspection,
   analyzeNativeInspection,
 } from "../dist/runtime/native-inspection.js";
-const python = (sources) =>
-  JSON.parse(
+const python = (sources) => {
+  const result = JSON.parse(
     execFileSync(
       pythonExecutable(),
       [
@@ -31,6 +31,16 @@ const python = (sources) =>
       },
     ),
   );
+  assert.equal(result.status, "completed");
+  assert.equal(
+    result.diagnostics.some((d) =>
+      ["python_analysis_failed", "python_parse_unavailable"].includes(d.code),
+    ),
+    false,
+    JSON.stringify(result.diagnostics),
+  );
+  return result;
+};
 const has = (result, index, code) =>
   result.findings.some((f) => f.fieldIndex === index && f.code === code);
 
@@ -284,8 +294,11 @@ test("PR91 Python effects review consumed deferred calls withdraw stale SQL proo
 
 test("PR91 Python effects review alias alternatives stay bounded and retain independent candidates", async () => {
   const pythonCode =
-    "import os\nx=os\nif _json:\n pass\n" +
-    Array.from({ length: 28 }, (_, i) => `x=x.a${i}`).join("\n") +
+    "import os\nx=os\n" +
+    Array.from(
+      { length: 28 },
+      (_, i) => `if _json["flag${i}"]:\n x=x.a${i}`,
+    ).join("\n") +
     "\nos.system(_json['cmd'])";
   const ctx = createContext(
     Buffer.from(
