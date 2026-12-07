@@ -122,11 +122,32 @@ Python의 알려진 연결·커서 종류는 대입과 with 바인딩이 같은 
 
 최신 검증은 후속 회귀 **63/63**, Node 24 worker verify **1,250/1,250 (실패·skip 0)**, 루트·tooling 6/6·제목, 정적 코퍼스 27/27·legacy/current 12/12, 저장 결과 157/157·CLI 4/4 및 원본 바이트 불변이 모두 통과했다. 같은 최종 불변 이미지에서 실제 도구 8개 사례/9개 파일·격리 9개·실패 경로 4개와 native 프로필 47개 단언도 통과했다.
 
+### `69fb187` 재리뷰 후속
+
+추가 Major 2건·Minor 4건·outside-diff 1건을 대조했다. 새 7개 회귀 그룹의 최초 실행에서는 6개가 실패했다. 루프의 초기 단순 대조는 중복 합류의 형상 한도 영향을 재현하지 못했다. 첫 회차에 건너뛴 40개 필드 객체 대입이 후속 회차의 정상·continue 경로에서 발생하는 사례로 보강했다. 별도 메모리 모듈에서 이름별 합류 중복 제거만 원복하면 `code_value_shape_limit`이 재현된다. 업로드 Code를 실행한 실험이 아니라 신뢰된 분석 모듈에 합성 문자열을 전달한 대조다.
+
+확인된 명시적 필드 맵은 그 필드의 오래된 투영 대안보다 먼저 조회한다. 다른 필드는 기존 대안을 사용한다. 일반 진입과 자기 호출을 함께 둔 `a ← b ← c ← d ← e` 대조에서 `a`의 보강된 credential 출처와 전송 후보가 보존되고, 공개 label 및 일반 진입 전용 필드도 구별된다. 제거 표시된 매핑과 확인된 필드에 속하지 않는 항목은 의존성 128개 한도를 적용하기 전에 제외한다.
+
+루프 한 회차의 같은 이름은 후보 경로 전체를 한 번만 합류한다. 쓰기 기록과 새로 발견한 쓰기의 전파는 유지한다. 셸 리디렉션의 피연산자는 argv에서 제외하며, stdin에 마지막으로 연결된 다운로드와 일반 위치 인자를 구분한다. `$0`·`$N`·`${N}`·`$@`·`$*`의 실제 위치를 추적하고 인용·이스케이프 및 중첩 `-c`의 인자 스코프를 구별한다. 원격 스크립트 후보는 실행 입력에 출처가 도달할 때 유지하며 리디렉션을 포함한 미지원 문법은 여전히 partial이다.
+
+Python의 리터럴 튜플·리스트 펼침은 실제 첫 인자를 SQL로 선택한다. 바인딩 튜플의 외부 입력을 SQL 텍스트의 외부 입력으로 올리지 않는다. 순서가 미확인인 펼침은 동적 SQL 후보로 남기며 외부 SQL 출처를 확정하지 않는다. 원시 결과 256개가 차면 새 후보를 위해 정보성 SQL 관찰을 먼저 제외하고 한도 진단은 유지한다. 86개 앞선 필드 뒤의 외부 SQL 후보와 남는 정보성 관찰을 함께 확인한다.
+
+전체 Codex `/review`의 추가 여섯 사례도 수정 전 실패로 확인했다. 자기 호출 의존성은 임시 Trigger 필드 표지를 넣은 별도의 제한 분석기를 통해 호출자 앞의 Set 등 실제 그래프를 거쳐 구한다. 이름이 같다는 이유로 Trigger의 같은 필드라고 가정하지 않는다. 미지원·한도 상태에서는 보수적 출처를 유지하고 공백을 표시한다.
+
+Python의 알려진 직접 함수 호출은 실제 인자의 출처·DB 종류·API 별칭을 해당 어휘 스코프의 매개변수로 전달한다. 위치·키워드·기본값과 미확인 펼침의 가능한 대상을 구별하며 무관한 동명 매개변수는 오염시키지 않는다. 호출 인자 작업 한도는 `python_call_argument_limit`으로 기록하고 실행기 스키마·coverage·서비스 설명에도 등록했다. 실제 native 실행 경로의 한도 진단과 셸 후보 보존도 대조했다.
+
+실행되는 here-document는 소유 셸의 인자로 `$0`·`$1`을 바인딩한다. 따옴표로 감싼 `$@`는 개별 인자로 펼쳐 스크립트와 데이터의 경계를 유지한다. 확인된 위치 인자의 파일 이름은 실제 스크립트 위치에 사용한다. 다운로드는 curl·wget의 출력 옵션과 stdout 리디렉션을 확인하며 파일에 저장한 응답을 파이프의 스크립트라고 표시하지 않는다. 미지원 옵션과 복수 URL은 완전 분석으로 보고하지 않는다.
+
+최종 Node 24 worker verify는 **1,264/1,264 (실패·skip 0)**, 리뷰 후속 회귀는 **77/77** 통과했다. 루트·tooling 6/6·PR 제목, 정적 코퍼스 27/27·legacy/current 12/12, 저장 결과 157/157·CLI 4/4 및 바이트 불변을 다시 확인했다. 최종 불변 이미지의 실제 도구 8개 사례/9개 파일·격리 9개·실패 경로 4개와 native 프로필 47개 단언도 통과했다. 최초 예제에서 재현되지 않은 영향과 기존 지원 범위의 한계는 앞선 기록대로 유지한다.
+
 ## 의미 확인 출처
 
 - [Node.js 24 Hash.update](https://nodejs.org/docs/latest-v24.x/api/crypto.html#hashupdatedata-inputencoding): 수신 해시의 입력을 갱신하고 같은 Hash를 반환한다.
 - [Python with 문](https://docs.python.org/3.12/reference/compound_stmts.html#the-with-statement), [대입 문](https://docs.python.org/3.12/reference/simple_stmts.html#assignment-statements): 컨텍스트 진입값 대입과 원소별 분해 대입 의미.
 - [Python 3.12 명령행](https://docs.python.org/3.12/using/cmdline.html): stdin·`-c`·`-m` 입력 인터페이스와 `-u` 등 별도 설정 옵션을 구분한다.
+- [Python 호출의 인자 펼침](https://docs.python.org/3.12/reference/expressions.html#calls): 리터럴 iterable의 원소는 순서대로 위치 인자가 되며 키워드보다 먼저 처리된다.
+- [Bash 호출](https://www.gnu.org/software/bash/manual/html_node/Invoking-Bash.html), [Bash 참조 설명서](https://www.gnu.org/software/bash/manual/bash.pdf): `-c` 뒤의 `$0`·위치 인자와 왼쪽부터 적용하는 리디렉션의 의미를 대조했다.
+- [GNU Wget 출력 옵션](https://www.gnu.org/software/wget/manual/html_node/Download-Options.html), [curl 출력 옵션](https://curl.se/docs/manpage.html): 기본 파일 저장과 stdout·이름 지정 파일 출력의 차이를 대조했다.
 - [Psycopg cursor 컨텍스트 매니저](https://www.psycopg.org/docs/cursor.html), [SQLite 연결 컨텍스트 매니저](https://docs.python.org/3.12/library/sqlite3.html#how-to-use-the-connection-context-manager): 알려진 DB 객체의 with 별칭 대조에 사용한 API 의미.
 - [고정 n8n nodeParameterGetter](https://github.com/n8n-io/n8n/blob/86dff76e10efba250a4d3e57760e4eb5d2bbea25/packages/workflow/src/workflow-data-proxy.ts): 현재 실행 인덱스·소비자 노드·입력으로 파라미터 식을 평가한다.
 - [n8n 핀 데이터](https://docs.n8n.io/build/work-with-data/pin-and-mock-data.md): 개발/수동 실행과 운영 실행의 구분.

@@ -1322,6 +1322,40 @@ export function buildSubworkflowFlows(
                 const dependencies = new Map(
                   [...names].map((name) => [name, new Set([name])]),
                 );
+                const dependencyContext =
+                  "self_input_dependencies:" + input.analysisKey;
+                const symbolicFields = Object.fromEntries(
+                  [...names].map((name) => [
+                    name,
+                    {
+                      ...incompleteArgumentValue(
+                        unionValues([], key),
+                        "subworkflow_self_reentry_unverified",
+                      ),
+                      origins: [
+                        {
+                          kind: "subworkflow" as const,
+                          contextId: dependencyContext,
+                          nodeKey: key,
+                          fieldPath: name,
+                          includesDescendants: true as const,
+                          descendantPath: [],
+                        },
+                      ],
+                      valueId: sha256(Buffer.from(dependencyContext + name)),
+                      fullObject: true,
+                    },
+                  ]),
+                );
+                const symbolicInput = mappedValue(symbolicFields, key);
+                const symbolicBindings = new Map(
+                  input.context.nodes
+                    .filter(
+                      (node) =>
+                        node.type === "n8n-nodes-base.executeWorkflowTrigger",
+                    )
+                    .map((node) => [node.key, symbolicInput]),
+                );
                 for (const link of selfLinks) {
                   const caller = input.context.nodeByKey.get(
                     link.caller.nodeKey ?? "",
@@ -1349,15 +1383,49 @@ export function buildSubworkflowFlows(
                           )
                       : [],
                   );
-                  for (const [name, raw] of Object.entries(mapper.value).slice(
-                    0,
-                    128,
-                  )) {
+                  const entries = Object.entries(mapper.value).filter(
+                    ([name]) =>
+                      names.has(fieldPointer(name)) &&
+                      !removed.has(fieldPointer(name)),
+                  );
+                  // Resolve through the caller's real predecessor graph using
+                  // symbolic Trigger fields, rather than assuming $json names
+                  // still denote the same Trigger fields after Set/Code nodes.
+                  const dependencyFlow = buildValueFlow(input.context, {
+                    inputBindings: symbolicBindings,
+                  });
+                  for (const [name, raw] of entries.slice(0, 128)) {
                     const field = fieldPointer(name);
-                    if (!names.has(field) || removed.has(field)) continue;
-                    for (const dependency of inputFieldDependencies(raw) ??
-                      names)
+                    const direct = inputFieldDependencies(raw);
+                    const resolved = dependencyFlow.resolve(caller.key, raw, {
+                      fieldName: name,
+                    });
+                    const limited = resolved.diagnosticCodes.some(
+                      (code) =>
+                        /budget|limit|unsupported|unresolved/.test(code) &&
+                        code !== "subworkflow_self_reentry_unverified",
+                    );
+                    const inferred = resolved.origins
+                      .filter(
+                        (origin) => origin.contextId === dependencyContext,
+                      )
+                      .map((origin) => origin.fieldPath);
+                    for (const dependency of direct === undefined || limited
+                      ? names
+                      : inferred)
                       dependencies.get(field)!.add(dependency);
+                  }
+                  if (
+                    dependencyFlow.diagnostics.some(
+                      (diagnostic) =>
+                        diagnostic.code === "flow_budget_exceeded",
+                    )
+                  ) {
+                    gap(link, "subworkflow_argument_flow_budget_exceeded");
+                    markBindingPartial(
+                      input.analysisKey,
+                      "subworkflow_argument_flow_budget_exceeded",
+                    );
                   }
                 }
                 const widened: Record<string, AbstractValue> =

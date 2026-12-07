@@ -4996,10 +4996,19 @@ class ValueFlowAnalyzer implements ValueFlow {
     depth: number,
   ): AbstractValue {
     if (!path.length) return value;
+    // An explicit mapped field overrides older structural alternatives only
+    // for that field. Other paths still project through the original choices.
+    const mapped = value.fields?.[pointer([path[0]!])];
     const alternatives =
-      value.projectionAlternatives ??
+      (mapped ? undefined : value.projectionAlternatives) ??
       (value.projectionDependencies?.length
-        ? [{ ...value, projectionDependencies: undefined }]
+        ? [
+            {
+              ...value,
+              projectionDependencies: undefined,
+              projectionAlternatives: undefined,
+            },
+          ]
         : undefined);
     if (alternatives) {
       if (!this.bounded(nodeKey, depth))

@@ -124,7 +124,15 @@ def run(mode, fields):
                 finding_chunks.pop(position)
         if len(result["findings"]) >= MAX_FINDINGS:
             diagnostic("native_finding_limit")
-        elif item not in result["findings"]:
+            # Distinct risk codes must survive even when earlier fields filled
+            # the raw result with informational SQL-use observations.
+            replace = next((position for position in range(len(result["findings"]) - 1, -1, -1)
+                            if result["findings"][position]["code"] == "python_sql_execution_call"), None) if mode == "python" and code != "python_sql_execution_call" else None
+            if replace is None:
+                return
+            result["findings"].pop(replace)
+            finding_chunks.pop(replace)
+        if item not in result["findings"]:
             result["findings"].append(item)
             finding_chunks.append(chunk_range)
 
@@ -395,6 +403,7 @@ def run(mode, fields):
                 aliases = {(0, name): "builtins." + name for name in ("eval", "exec", "compile", "print", "open", "__import__")}
                 tainted = {(0, name) for name in ({"_query", "query"} if field.get("inputProfile") == "model_tool" else {"_json", "_input", "_items", "_item", "items"})}
                 non_static = set(tainted)
+                functions = {}
                 for item in nodes:
                     if isinstance(item, ast.Import):
                         for entry in item.names:
@@ -421,6 +430,7 @@ def run(mode, fields):
                         aliases.pop(binding_key(item.name, item), None)
                         non_static.add(binding_key(item.name, item))
                         if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                            functions.setdefault(binding_key(item.name, item), []).append(item)
                             for arg in [*item.args.posonlyargs, *item.args.args, *item.args.kwonlyargs]:
                                 non_static.add(binding_key(arg.arg, arg))
                             if item.args.vararg:
@@ -535,9 +545,66 @@ def run(mode, fields):
                         yield target, value
 
                 # Bounded union dataflow: reassignment/control flow is conservative.
+                call_argument_work = 0
                 for _ in range(8):
                     changed = False
                     for item in nodes:
+                        if isinstance(item, ast.Call) and isinstance(item.func, ast.Name):
+                            for function in functions.get(key(item.func), []):
+                                call_argument_work += 1
+                                if call_argument_work > 8192:
+                                    diagnostic("python_call_argument_limit", index)
+                                    break
+                                positional = [*function.args.posonlyargs, *function.args.args]
+                                named = {arg.arg: arg for arg in [*positional, *function.args.kwonlyargs]}
+                                arguments = []
+                                unknown_arguments = []
+                                position_uncertain = False
+                                pending_arguments = list(reversed(item.args))
+                                while pending_arguments and call_argument_work <= 8192:
+                                    call_argument_work += 1
+                                    argument = pending_arguments.pop()
+                                    if isinstance(argument, ast.Starred):
+                                        if isinstance(argument.value, (ast.Tuple, ast.List)):
+                                            pending_arguments.extend(reversed(argument.value.elts))
+                                        else:
+                                            unknown_arguments.append(argument.value)
+                                            position_uncertain = True
+                                    else:
+                                        (unknown_arguments if position_uncertain else arguments).append(argument)
+                                bound = [(formal, actual) for formal, actual in zip(positional, arguments)]
+                                bound.extend((named[entry.arg], entry.value) for entry in item.keywords if entry.arg in named)
+                                unknown_arguments.extend(entry.value for entry in item.keywords if entry.arg is None)
+                                if unknown_arguments:
+                                    possible_arguments = ast.Tuple(elts=unknown_arguments, ctx=ast.Load())
+                                    bound.extend((formal, possible_arguments) for formal in [*positional, *function.args.kwonlyargs, function.args.vararg, function.args.kwarg] if formal is not None)
+                                else:
+                                    supplied = {formal.arg for formal, _ in bound}
+                                    defaults = [*zip(positional[len(positional) - len(function.args.defaults):], function.args.defaults), *zip(function.args.kwonlyargs, function.args.kw_defaults)]
+                                    bound.extend((formal, default) for formal, default in defaults if default is not None and formal.arg not in supplied)
+                                if function.args.vararg:
+                                    bound.extend((function.args.vararg, actual) for actual in arguments[len(positional):])
+                                if function.args.kwarg:
+                                    bound.extend((function.args.kwarg, entry.value) for entry in item.keywords if entry.arg is not None and entry.arg not in named)
+                                for formal, actual in bound:
+                                    call_argument_work += 1
+                                    if call_argument_work > 8192:
+                                        diagnostic("python_call_argument_limit", index)
+                                        break
+                                    target = binding_key(formal.arg, formal)
+                                    if external(actual) and target not in tainted:
+                                        tainted.add(target)
+                                        changed = True
+                                    if is_connect_expr(actual) and target not in db_connections:
+                                        db_connections.add(target)
+                                        changed = True
+                                    if is_cursor_expr(actual) and target not in db_cursors:
+                                        db_cursors.add(target)
+                                        changed = True
+                                    alias = name_of(actual)
+                                    if alias and aliases.get(target) != alias:
+                                        aliases[target] = alias
+                                        changed = True
                         if isinstance(item, ast.comprehension) and external(item.iter):
                             for binding in ast.walk(item.target):
                                 if isinstance(binding, ast.Name) and key(binding) not in tainted:
@@ -635,10 +702,27 @@ def run(mode, fields):
                         )
                     ):
                         finding(index, "python_sql_execution_call", line=item.lineno)
-                        sql_arg = (
-                            item.args[0]
-                            if item.args
-                            else next(
+                        # Literal unpacking preserves argument order. Binding
+                        # values after the first actual argument are not SQL.
+                        pending_args = list(reversed(item.args))
+                        sql_arg, sql_unknown = None, False
+                        argument_work = 0
+                        while pending_args:
+                            argument_work += 1
+                            argument = pending_args.pop()
+                            if argument_work > 512:
+                                sql_unknown = True
+                                break
+                            if isinstance(argument, ast.Starred):
+                                if isinstance(argument.value, (ast.Tuple, ast.List)):
+                                    pending_args.extend(reversed(argument.value.elts))
+                                    continue
+                                sql_unknown = True
+                                break
+                            sql_arg = argument
+                            break
+                        if sql_arg is None and not sql_unknown:
+                            sql_arg = next(
                                 (
                                     entry.value
                                     for entry in item.keywords
@@ -646,8 +730,10 @@ def run(mode, fields):
                                 ),
                                 None,
                             )
-                        )
-                        if sql_arg is not None and not is_static_sql_expr(sql_arg):
+                            sql_unknown = sql_arg is None and any(entry.arg is None for entry in item.keywords)
+                        if sql_unknown:
+                            finding(index, "python_dynamic_sql_call", line=item.lineno)
+                        elif sql_arg is not None and not is_static_sql_expr(sql_arg):
                             finding(
                                 index,
                                 "python_external_input_sql_call"

@@ -304,6 +304,7 @@ describe(
     "python_wildcard_import_unresolved",
     "python_dynamic_import_unresolved",
     "python_relative_import_binding_unresolved",
+    "python_call_argument_limit",
   ],
   "analysisGaps",
   "코드 흐름의 일부가 미지원",

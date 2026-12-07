@@ -2944,10 +2944,13 @@ export function analyzeBoundedCode(
                 .filter((exit) => exit.repeats)
                 .map((exit) => exit.state),
             ];
+            const joinedNames = new Set<string>();
             for (const branch of possible) {
               for (const name of branch.writes) {
                 loopWrites.add(name);
                 state.writes.add(name);
+                if (joinedNames.has(name)) continue;
+                joinedNames.add(name);
                 const binding = state.env.get(name);
                 if (!binding) continue;
                 const nextValue = choice([

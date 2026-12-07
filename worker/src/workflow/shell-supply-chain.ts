@@ -3,8 +3,20 @@ type Command = {
   literals: boolean[];
   after: string;
   downloads: boolean[];
+  positions: number[][];
+  quotedVectors: boolean[];
+  stdinDownloaded: boolean;
+  stdinPositions: number[];
+  stdinRedirected: boolean;
+  stdoutRedirected: boolean;
+  stdinScript?: Parsed;
 };
-type Parsed = { commands: Command[]; nested: Parsed[]; complete: boolean };
+type Parsed = {
+  commands: Command[];
+  nested: Parsed[];
+  complete: boolean;
+  ownsPositions?: boolean;
+};
 
 const shells = ["sh", "bash", "zsh", "dash", "ash"];
 type ShellInvocation = {
@@ -68,29 +80,81 @@ function shellCommands(source: string, depth = 0): Parsed {
   let words: string[] = [],
     literals: boolean[] = [],
     downloads: boolean[] = [],
+    positions: number[][] = [],
+    wordPositions: number[] = [],
+    quotedVectors: boolean[] = [],
+    wordQuotedVector = false,
     word = "",
     literal = true,
     started = false,
     quote = "";
   let wordDownloaded = false;
+  let redirect: "stdin" | "stdout" | "other" | undefined;
+  let stdinDownloaded = false;
+  let stdinPositions: number[] = [];
+  let stdinRedirected = false;
+  let stdoutRedirected = false;
+  let stdinScript: Parsed | undefined;
   const flushWord = () => {
     if (started) {
-      words.push(word);
-      literals.push(literal);
-      downloads.push(wordDownloaded);
+      if (redirect) {
+        if (
+          redirect === "stdin" &&
+          !(literal && ["/dev/stdin", "/dev/fd/0"].includes(word))
+        ) {
+          stdinDownloaded = wordDownloaded;
+          stdinPositions = wordPositions;
+          stdinRedirected = true;
+          stdinScript = undefined;
+        }
+        if (
+          redirect === "stdout" &&
+          !(literal && ["/dev/stdout", "/dev/fd/1"].includes(word))
+        )
+          stdoutRedirected = literal;
+        redirect = undefined;
+      } else {
+        words.push(word);
+        literals.push(literal);
+        downloads.push(wordDownloaded);
+        positions.push(wordPositions);
+        quotedVectors.push(wordQuotedVector && /^(?:\$@|\$\{@\})$/.test(word));
+      }
     }
     word = "";
     started = false;
     literal = true;
     wordDownloaded = false;
+    wordPositions = [];
+    wordQuotedVector = false;
   };
   const flush = (after: string) => {
     flushWord();
     if (words.length)
-      result.commands.push({ words, literals, downloads, after });
+      result.commands.push({
+        words,
+        literals,
+        downloads,
+        positions,
+        quotedVectors,
+        stdinDownloaded,
+        stdinPositions,
+        stdinRedirected,
+        stdoutRedirected,
+        stdinScript,
+        after,
+      });
     words = [];
     literals = [];
     downloads = [];
+    positions = [];
+    quotedVectors = [];
+    stdinDownloaded = false;
+    stdinPositions = [];
+    stdinRedirected = false;
+    stdoutRedirected = false;
+    stdinScript = undefined;
+    redirect = undefined;
   };
   for (let i = 0; i < source.length; i++) {
     if (result.commands.length + words.length > 512) {
@@ -137,6 +201,9 @@ function shellCommands(source: string, depth = 0): Parsed {
       result.nested.push(nested);
       result.complete &&= end < source.length && nested.complete;
       wordDownloaded ||= nested.commands.some(isDownload);
+      wordPositions.push(
+        ...nested.commands.flatMap((command) => command.positions.flat()),
+      );
       word += "$(...)";
       literal = false;
       started = true;
@@ -153,11 +220,31 @@ function shellCommands(source: string, depth = 0): Parsed {
       result.nested.push(nested);
       result.complete &&= end < source.length && nested.complete;
       wordDownloaded ||= nested.commands.some(isDownload);
+      wordPositions.push(
+        ...nested.commands.flatMap((command) => command.positions.flat()),
+      );
       word += "$(...)";
       literal = false;
       started = true;
       i = end;
       continue;
+    }
+    if (ch === "$") {
+      const reference = /^\$(?:([0-9])|\{([0-9]+)\}|([@*])|\{([@*])\})/.exec(
+        source.slice(i),
+      );
+      if (reference)
+        wordPositions.push(
+          reference[3] || reference[4]
+            ? -1
+            : Number(reference[1] ?? reference[2]),
+        );
+      if (
+        quote === '"' &&
+        word === "" &&
+        (reference?.[3] === "@" || reference?.[4] === "@")
+      )
+        wordQuotedVector = true;
     }
     if (quote === '"') {
       if (ch === '"') quote = "";
@@ -229,14 +316,56 @@ function shellCommands(source: string, depth = 0): Parsed {
         result.complete = false;
       if (
         !descriptor &&
-        shellInvocation({ words, literals, downloads, after: "" })?.mode ===
-          "stdin"
-      )
-        result.nested.push(
-          shellCommands(source.slice(bodyStart, lineStart), depth + 1),
-        );
+        shellInvocation({
+          words,
+          literals,
+          downloads,
+          positions,
+          quotedVectors,
+          stdinDownloaded,
+          stdinPositions,
+          stdinRedirected,
+          stdoutRedirected,
+          after: "",
+        })?.mode === "stdin"
+      ) {
+        stdinScript = {
+          ...shellCommands(source.slice(bodyStart, lineStart), depth + 1),
+          ownsPositions: true,
+        };
+        stdinDownloaded = false;
+        stdinPositions = [];
+        stdinRedirected = true;
+        result.nested.push(stdinScript);
+      }
       flush("\n");
       i = end;
+      continue;
+    }
+    if (ch === "<" || ch === ">") {
+      // Keep redirects out of argv. Descriptor routing and expansion remain
+      // partial; only the last supported stdin redirect feeds the script.
+      let descriptor: string | undefined;
+      if (
+        started &&
+        literal &&
+        /^\d+$/.test(word) &&
+        source.slice(i - word.length, i) === word &&
+        (i === word.length || /[\s;&|]/.test(source[i - word.length - 1]!))
+      ) {
+        descriptor = word;
+        word = "";
+        started = false;
+      }
+      flushWord();
+      result.complete = false;
+      redirect =
+        ch === "<" && (descriptor === undefined || descriptor === "0")
+          ? "stdin"
+          : ch === ">" && (descriptor === undefined || descriptor === "1")
+            ? "stdout"
+            : "other";
+      if (ch === ">" && source[i + 1] === ">") i++;
       continue;
     }
     if (ch === ";" || ch === "|" || ch === "&" || ch === "\n") {
@@ -260,6 +389,7 @@ function shellCommands(source: string, depth = 0): Parsed {
   for (const command of result.commands) {
     const invocation = shellInvocation(command);
     if (interpreterInputMode(command) === "unknown") result.complete = false;
+    if (downloadOutput(command) === "unknown") result.complete = false;
     if (invocation?.mode === "unknown") result.complete = false;
     if (invocation?.mode === "command") {
       const scriptIndex = invocation.scriptIndex!;
@@ -268,6 +398,7 @@ function shellCommands(source: string, depth = 0): Parsed {
         continue;
       }
       const nested = shellCommands(command.words[scriptIndex]!, depth + 1);
+      nested.ownsPositions = true;
       result.nested.push(nested);
     }
     // Expansions can change command/argument grammar and positional scripts.
@@ -321,8 +452,103 @@ const executable = (command: Command): string => {
   const index = executableIndex(command);
   return index === undefined ? "" : command.words[index]!.split("/").at(-1)!;
 };
+const downloadOutput = (
+  command: Command,
+): "stdout" | "file" | "none" | "unknown" | undefined => {
+  const name = executable(command);
+  if (!["curl", "wget", "fetch"].includes(name)) return;
+  if (command.stdoutRedirected) return "file";
+  const start = executableIndex(command)!;
+  let output: "stdout" | "file" | "unknown" =
+    name === "curl" ? "stdout" : "file";
+  let urls = 0,
+    uncertain = false,
+    outputs = 0;
+  for (let i = start + 1; i < command.words.length; i++) {
+    const word = command.words[i]!;
+    if (!command.literals[i]) {
+      uncertain = true;
+      continue;
+    }
+    if (word === "--url" && name === "curl") {
+      const url = command.words[++i];
+      if (url && /^(?:https?|ftps?|sftp|scp):\/\//i.test(url)) urls++;
+      else uncertain = true;
+      continue;
+    }
+    const longOutput = name === "wget" ? "--output-document" : "--output";
+    const attached =
+      name === "wget"
+        ? /^-[qvc]*O(.*)$/.exec(word)
+        : /^-[fFsSlLkvIqN]*o(.*)$/.exec(word);
+    if (word === longOutput || word.startsWith(longOutput + "=") || attached) {
+      outputs++;
+      const file = word.startsWith(longOutput + "=")
+        ? word.slice(longOutput.length + 1)
+        : attached?.[1] || command.words[++i];
+      const known =
+        word.startsWith(longOutput + "=") ||
+        Boolean(attached?.[1]) ||
+        command.literals[i];
+      output =
+        !known || file === undefined
+          ? "unknown"
+          : file === "-"
+            ? "stdout"
+            : "file";
+      continue;
+    }
+    if (
+      name === "curl" &&
+      (word === "-O" ||
+        word === "--remote-name" ||
+        word === "--remote-name-all")
+    ) {
+      output = "file";
+      outputs++;
+      continue;
+    }
+    if (word === "--") continue;
+    if (
+      name === "curl" &&
+      /^-[fFsSlLkvIqNO]+$/.test(word) &&
+      word.includes("O")
+    ) {
+      output = "file";
+      outputs++;
+      continue;
+    }
+    if (
+      (name === "curl" &&
+        (/^-[fFsSlLkvIqN]+$/.test(word) ||
+          [
+            "--silent",
+            "--show-error",
+            "--location",
+            "--fail",
+            "--fail-with-body",
+            "--insecure",
+            "--no-progress-meter",
+          ].includes(word))) ||
+      (name === "wget" && /^-[qvc]+$/.test(word))
+    )
+      continue;
+    if (word.startsWith("-")) {
+      uncertain = true;
+      continue;
+    }
+    if (
+      /^(?:https?|ftps?|sftp|scp):\/\//i.test(word) ||
+      /^[\w.-]+\.[a-z]{2,}(?:[/:]|$)/i.test(word)
+    )
+      urls++;
+    else if (!/^file:\/\//i.test(word)) uncertain = true;
+  }
+  if (uncertain || urls > 1 || outputs > 1) return "unknown";
+  return urls ? output : "none";
+};
 const isDownload = (command: Command): boolean =>
-  ["curl", "wget", "fetch"].includes(executable(command));
+  ["stdout", "unknown"].includes(downloadOutput(command) ?? "none");
 const isInterpreter = (command: Command): boolean =>
   [
     "sh",
@@ -382,48 +608,124 @@ const interpreterInputMode = (
   command: Command,
 ): ShellInvocation["mode"] | undefined => interpreterInvocation(command)?.mode;
 const executesStdin = (command: Command): boolean =>
-  interpreterInputMode(command) === "stdin";
+  interpreterInputMode(command) === "stdin" && !command.stdinRedirected;
 
-const downloadedExecutableInput = (command: Command): boolean => {
+type PositionalBinding = { text?: string; downloaded: boolean };
+const expandPositions = (
+  command: Command,
+  inherited: PositionalBinding[],
+): Command => {
+  const words: string[] = [],
+    literals: boolean[] = [],
+    downloads: boolean[] = [];
+  const readsDownload = (positions: number[]) =>
+    positions.some((position) =>
+      position === -1
+        ? inherited.slice(1).some((binding) => binding.downloaded)
+        : inherited[position]?.downloaded === true,
+    );
+  for (let i = 0; i < command.words.length; i++) {
+    const word = command.words[i]!;
+    if (command.quotedVectors[i] && inherited.length) {
+      for (const binding of inherited.slice(1)) {
+        words.push(binding.text ?? "$(unresolved)");
+        literals.push(binding.text !== undefined);
+        downloads.push(binding.downloaded);
+      }
+      continue;
+    }
+    const exact =
+      command.positions[i]?.length === 1 &&
+      /^\$(?:([0-9])|\{([0-9]+)\})$/.exec(word);
+    const binding = exact ? inherited[Number(exact[1] ?? exact[2])] : undefined;
+    words.push(binding?.text ?? word);
+    literals.push(binding?.text !== undefined || command.literals[i]!);
+    downloads.push(
+      command.downloads[i]! ||
+        (binding
+          ? binding.downloaded
+          : readsDownload(command.positions[i] ?? [])),
+    );
+  }
+  return {
+    ...command,
+    words,
+    literals,
+    downloads,
+    positions: words.map(() => []),
+    quotedVectors: words.map(() => false),
+    stdinDownloaded:
+      command.stdinDownloaded || readsDownload(command.stdinPositions),
+    stdinPositions: [],
+  };
+};
+
+const scriptReadsDownloads = (
+  parsed: Parsed,
+  bindings: PositionalBinding[],
+  depth: number,
+): boolean => {
+  if (depth >= 8) return bindings.some((binding) => binding.downloaded);
+  const pending = [parsed];
+  let work = 0;
+  while (pending.length && work++ < 512) {
+    const group = pending.pop()!;
+    if (
+      group.commands.some((nested) =>
+        downloadedExecutableInput(nested, bindings, depth + 1),
+      )
+    )
+      return true;
+    pending.push(...group.nested.filter((nested) => !nested.ownsPositions));
+  }
+  return pending.length > 0;
+};
+
+const downloadedExecutableInput = (
+  original: Command,
+  inherited: PositionalBinding[] = [],
+  depth = 0,
+): boolean => {
+  const command = expandPositions(original, inherited);
+  const downloads = command.downloads;
+  const executableAt = executableIndex(command);
+  if (executableAt !== undefined && downloads[executableAt]) return true;
   if (!isInterpreter(command)) return false;
-  if (executable(command) === "eval") return command.downloads.some(Boolean);
+  if (executable(command) === "eval") return downloads.some(Boolean);
   const invocation = interpreterInvocation(command);
-  if (
-    !invocation ||
-    invocation.mode === "syntax" ||
-    invocation.mode === "stdin"
-  )
-    return false;
-  if (invocation.mode === "unknown") return command.downloads.some(Boolean);
-  if (command.downloads[invocation.scriptIndex ?? -1]) return true;
+  if (!invocation || invocation.mode === "syntax") return false;
+  if (invocation.mode === "stdin") {
+    if (command.stdinDownloaded) return true;
+    if (!command.stdinScript || !shells.includes(executable(command)))
+      return false;
+    const start = invocation.scriptIndex ?? command.words.length;
+    const bindings = [
+      { text: executable(command), downloaded: false },
+      ...command.words.slice(start).map((word, i) => ({
+        text: command.literals[start + i] ? word : undefined,
+        downloaded: downloads[start + i]!,
+      })),
+    ];
+    return scriptReadsDownloads(command.stdinScript, bindings, depth);
+  }
+  if (invocation.mode === "unknown") return downloads.some(Boolean);
+  if (downloads[invocation.scriptIndex ?? -1]) return true;
   if (invocation.mode !== "command" || !shells.includes(executable(command)))
     return false;
   const script = command.words[invocation.scriptIndex ?? -1];
   if (
     !script ||
-    !command.downloads.slice((invocation.scriptIndex ?? 0) + 1).some(Boolean)
+    !downloads.slice((invocation.scriptIndex ?? 0) + 1).some(Boolean)
   )
     return false;
-  // Literal shells can execute positional parameters; echo/data arguments do
-  // not become executable inputs merely because their value was downloaded.
-  const positional = /\$(?:[0-9@*]|\{[0-9@*]\})/;
-  return shellCommands(script).commands.some((nested) => {
-    const index = executableIndex(nested);
-    if (index === undefined)
-      return nested.words.some((word) => positional.test(word));
-    if (!nested.literals[index] && positional.test(nested.words[index]!))
-      return true;
-    if (executable(nested) === "eval")
-      return nested.words
-        .slice(index + 1)
-        .some((word) => positional.test(word));
-    const next = interpreterInvocation(nested);
-    return Boolean(
-      next &&
-      (next.mode === "unknown" ||
-        positional.test(nested.words[next.scriptIndex ?? -1] ?? "")),
-    );
-  });
+  // The first word after a -c script is $0; $@/$* begin at $1.
+  // Track expansions lexically, so single quotes and escapes stay data.
+  const start = invocation.scriptIndex! + 1;
+  const bindings = command.words.slice(start).map((word, i) => ({
+    text: command.literals[start + i] ? word : undefined,
+    downloaded: downloads[start + i]!,
+  }));
+  return scriptReadsDownloads(shellCommands(script), bindings, depth);
 };
 const effectiveWords = (command: Command): string[] => {
   const index = executableIndex(command);
