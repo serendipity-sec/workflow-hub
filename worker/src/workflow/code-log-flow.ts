@@ -1,6 +1,9 @@
 import type { AbstractValue } from "./value-flow.js";
 import type { BoundedCodeHost } from "./bounded-code.js";
-import { screenCodeEffects } from "./code-effect-screen.js";
+import {
+  hasNoLoggingSurface,
+  screenCodeEffects,
+} from "./code-effect-screen.js";
 import {
   candidateWrite,
   candidateWritesAt,
@@ -4028,5 +4031,20 @@ export function analyzeCodeLogs(
         currentHeap(completion.value, completion.env),
         "code_throw_value_limit",
       );
+  if (result.arguments.length === 0 && hasNoLoggingSurface(program)) {
+    const keepThrowDiagnostics = (result.throws?.length ?? 0) > 0;
+    result.diagnostics = result.diagnostics.filter((code) => {
+      if (
+        keepThrowDiagnostics &&
+        (code === "code_log_exception_state_limit" ||
+          code === "code_throw_value_limit")
+      )
+        return true;
+      return (
+        !code.startsWith("code_log_") &&
+        code !== "code_logging_scope_unresolved"
+      );
+    });
+  }
   return result;
 }

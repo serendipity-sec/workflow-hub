@@ -42,6 +42,13 @@ export type ReportNote = {
   action: string;
 };
 
+export type ReportNodeGapGroup = {
+  key: string;
+  heading: string;
+  totalCount: number;
+  items: ReportGroup[];
+};
+
 export type ReportDoc = {
   versionLabel: string;
   scannedAt: string | null;
@@ -51,9 +58,16 @@ export type ReportDoc = {
   /** What this result does and does not say, in plain words. */
   verdict: string;
   capabilities: string[];
-  counts: { findings: number; analysisGaps: number; environmentChecks: number };
+  counts: {
+    findings: number;
+    analysisGaps: number;
+    analysisGapNodes: number;
+    analysisGapSummary: string;
+    environmentChecks: number;
+  };
   findings: ReportGroup[];
   analysisGaps: ReportGroup[];
+  analysisGapNodes: ReportNodeGapGroup[];
   environmentChecks: ReportGroup[];
   scopeNotes: ReportNote[];
   /** Warnings about which file or rules the result belongs to. */
@@ -78,6 +92,85 @@ function sameText(card: Card): string {
 }
 
 const noExtra = (): Extra => ({ severity: null, evidence: [] });
+
+function pointerNodeKey(pointer: string): string | null {
+  const match = /^(\/nodes\/\d+)(?:\/|$)/.exec(pointer.trim());
+  return match?.[1] ?? null;
+}
+
+function nodeBucketOf(
+  location: Card['location'],
+  nodeKeyToPointer: Map<string, string>,
+): {
+  key: string;
+  heading: string;
+} {
+  const ptrNode = pointerNodeKey(location.pointer);
+  if (ptrNode) {
+    return { key: ptrNode, heading: `노드 ${ptrNode}` };
+  }
+  const trimmedKey = location.nodeKey?.trim() ?? '';
+  if (trimmedKey) {
+    const mappedPtr = nodeKeyToPointer.get(trimmedKey);
+    if (mappedPtr) {
+      return { key: mappedPtr, heading: `노드 ${mappedPtr}` };
+    }
+    return {
+      key: `node:${trimmedKey}`,
+      heading: `노드 (${trimmedKey.slice(0, 8)})`,
+    };
+  }
+  return { key: 'workflow', heading: '워크플로 전체' };
+}
+
+function groupGapsByNode(
+  cards: ServiceReport['analysisGaps'],
+): ReportNodeGapGroup[] {
+  // Pre-pass: map every nodeKey to its `/nodes/N` pointer when observed on any
+  // card so the same node is never split across pointer and nodeKey buckets.
+  const nodeKeyToPointer = new Map<string, string>();
+  for (const card of cards) {
+    const trimmedKey = card.location.nodeKey?.trim() ?? '';
+    const ptrNode = pointerNodeKey(card.location.pointer);
+    if (trimmedKey && ptrNode && !nodeKeyToPointer.has(trimmedKey)) {
+      nodeKeyToPointer.set(trimmedKey, ptrNode);
+    }
+  }
+  const byNode = new Map<
+    string,
+    { heading: string; cards: ServiceReport['analysisGaps'] }
+  >();
+  for (const card of cards) {
+    const bucket = nodeBucketOf(card.location, nodeKeyToPointer);
+    const existing = byNode.get(bucket.key);
+    if (existing) existing.cards.push(card);
+    else byNode.set(bucket.key, { heading: bucket.heading, cards: [card] });
+  }
+  return [...byNode].map(([key, { heading, cards: members }]) => ({
+    key,
+    heading,
+    totalCount: members.length,
+    items: group(members, sameText, noExtra),
+  }));
+}
+
+function describeAnalysisGapSummary(
+  totalGaps: number,
+  omittedGaps: number,
+  distinctNodeCount: number,
+  hasWorkflowGaps: boolean,
+): string {
+  if (totalGaps === 0 || distinctNodeCount === 0) {
+    return `${totalGaps}건`;
+  }
+  if (omittedGaps > 0) {
+    return `표시된 노드 ${distinctNodeCount}곳 이상 (전체 세부 항목 ${totalGaps}건)`;
+  }
+  if (hasWorkflowGaps) {
+    return `노드 ${distinctNodeCount}곳 + 워크플로 전체 (세부 항목 ${totalGaps}건)`;
+  }
+  return `노드 ${distinctNodeCount}곳 (세부 항목 ${totalGaps}건)`;
+}
 
 function group<T extends Card>(
   cards: T[],
@@ -180,6 +273,19 @@ export function buildReportDocument(
     seenNotes.add(text);
     return true;
   });
+  const analysisGapNodes = groupGapsByNode(report.analysisGaps);
+  const distinctNodeCount = analysisGapNodes.filter(
+    (node) => node.key !== 'workflow',
+  ).length;
+  const hasWorkflowGaps = analysisGapNodes.some(
+    (node) => node.key === 'workflow',
+  );
+  const analysisGapSummary = describeAnalysisGapSummary(
+    report.counts.analysisGaps,
+    report.omitted.analysisGaps,
+    distinctNodeCount,
+    hasWorkflowGaps,
+  );
   return {
     versionLabel: run.versionLabel,
     scannedAt: run.finishedAt ? formatDateTime(run.finishedAt) : null,
@@ -195,6 +301,8 @@ export function buildReportDocument(
     counts: {
       findings: report.counts.findings,
       analysisGaps: report.counts.analysisGaps,
+      analysisGapNodes: distinctNodeCount,
+      analysisGapSummary,
       environmentChecks: report.counts.environmentChecks,
     },
     findings: group(
@@ -203,6 +311,7 @@ export function buildReportDocument(
       ({ severity, evidence }) => ({ severity, evidence }),
     ),
     analysisGaps: group(report.analysisGaps, sameText, noExtra),
+    analysisGapNodes,
     environmentChecks: group(report.environmentChecks, sameText, noExtra),
     // Notes of one kind share a title: say it once, not on every line.
     scopeNotes: scopeNotes.map(
@@ -253,6 +362,28 @@ function groupLines(heading: string, groups: ReportGroup[]): string[] {
   return lines;
 }
 
+function nodeGapLines(groups: ReportNodeGapGroup[]): string[] {
+  if (groups.length === 0) return [];
+  const lines = ['## 분석하지 못한 곳', ''];
+  for (const node of groups) {
+    lines.push(`### ${node.heading} (세부 항목 ${node.totalCount}건)`, '');
+    for (const item of node.items) {
+      const locations = unique(
+        item.entries.flatMap((entry) => entry.locations),
+      );
+      const where =
+        locations.length > 0
+          ? ` — 위치 ${locations.map(codeSpan).join(', ')}`
+          : '';
+      lines.push(`- **${item.heading}** (${item.entries.length}건)${where}`);
+      lines.push(`  - ${item.explanation}`);
+      lines.push(`  - 조치: ${item.action}`);
+    }
+    lines.push('');
+  }
+  return lines;
+}
+
 /** The same document as Markdown text, for copying and saving. */
 export function toMarkdown(doc: ReportDoc): string {
   const lines = [
@@ -273,7 +404,7 @@ export function toMarkdown(doc: ReportDoc): string {
     doc.explanation,
     '',
     `- 위험 후보: ${doc.counts.findings}건`,
-    `- 분석하지 못한 곳: ${doc.counts.analysisGaps}건`,
+    `- 분석하지 못한 곳: ${doc.counts.analysisGapSummary}`,
     `- 사용 전 확인할 것: ${doc.counts.environmentChecks}건`,
     '',
   ];
@@ -283,7 +414,7 @@ export function toMarkdown(doc: ReportDoc): string {
     lines.push('');
   }
   lines.push(...groupLines('위험 후보', doc.findings));
-  lines.push(...groupLines('분석하지 못한 곳', doc.analysisGaps));
+  lines.push(...nodeGapLines(doc.analysisGapNodes));
   lines.push(...groupLines('사용 전 확인할 것', doc.environmentChecks));
   if (doc.scopeNotes.length > 0) {
     lines.push('## 검사 범위 안내', '');

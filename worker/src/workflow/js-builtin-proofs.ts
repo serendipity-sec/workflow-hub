@@ -458,6 +458,13 @@ export function builtinProofs(ast: unknown) {
           return { kind: "array" };
         if (prop === "join") return { kind: "string" };
       }
+      if (
+        receiver.kind === "regexp" &&
+        prop === "test" &&
+        (!hasMemberWrites ||
+          (owner.type === "Literal" && isObject(owner.regex)))
+      )
+        return { kind: "boolean" };
       if (receiver.kind === "string")
         if (prop === "split" && Array.isArray(node.arguments)) {
           const separator = node.arguments[0];

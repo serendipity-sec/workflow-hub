@@ -152,6 +152,18 @@ export function classifyFieldRole(
       ["keypair", "json"].includes(field.value)
     )
       return semantics("enum_or_selector", "http_kv_specifier");
+    if (
+      path === "/parameters/options/response/response/responseFormat" &&
+      ["autodetect", "file", "json", "text"].includes(field.value)
+    )
+      return semantics("enum_or_selector", "http_response_format");
+    if (
+      (path === "/parameters/options/response/response/neverError" ||
+        path === "/parameters/options/response/response/fullResponse" ||
+        path === "/parameters/options/allowUnauthorizedCerts") &&
+      ["true", "false"].includes(field.value)
+    )
+      return semantics("enum_or_selector", "http_option_toggle");
   }
   if (
     node.type === "n8n-nodes-base.rssFeedRead" &&
@@ -313,10 +325,8 @@ export function classifyFieldRole(
       return semantics("enum_or_selector", "merge_combine_mode");
   }
   if (
-    (node.type === "n8n-nodes-base.webhook" &&
-      [1, 1.1, 2, 2.1].includes(node.typeVersion)) ||
-    (node.type === "n8n-nodes-base.respondToWebhook" &&
-      [1, 1.1, 1.2, 1.3, 1.4, 1.5].includes(node.typeVersion))
+    node.type === "n8n-nodes-base.webhook" &&
+    [1, 1.1, 2, 2.1].includes(node.typeVersion)
   ) {
     if (
       path === "/parameters/httpMethod" &&
@@ -333,6 +343,18 @@ export function classifyFieldRole(
     )
       return semantics("enum_or_selector", "webhook_response_mode");
     if (
+      path === "/parameters/authentication" &&
+      ["none", "basicAuth", "headerAuth", "jwtAuth"].includes(field.value)
+    )
+      return semantics("enum_or_selector", "webhook_authentication_mode");
+    if (path === "/parameters/path")
+      return semantics("data_value", "webhook_route_path");
+  }
+  if (
+    node.type === "n8n-nodes-base.respondToWebhook" &&
+    [1, 1.1, 1.2, 1.3, 1.4, 1.5].includes(node.typeVersion)
+  ) {
+    if (
       path === "/parameters/respondWith" &&
       [
         "allIncomingItems",
@@ -346,11 +368,21 @@ export function classifyFieldRole(
       ].includes(field.value)
     )
       return semantics("enum_or_selector", "webhook_respond_with");
-    if (
-      path === "/parameters/authentication" &&
-      ["none", "basicAuth", "headerAuth", "jwtAuth"].includes(field.value)
-    )
-      return semantics("enum_or_selector", "webhook_authentication_mode");
+    if (path === "/parameters/responseBody")
+      return semantics("data_value", "webhook_response_body");
+    const headerPair =
+      /^\/parameters\/options\/responseHeaders\/entries\/\d+\/(name|value)$/.exec(
+        path,
+      );
+    if (headerPair)
+      return semantics(
+        headerPair[1] === "name" && !field.value.startsWith("=")
+          ? "schema_key"
+          : "data_value",
+        headerPair[1] === "name"
+          ? "webhook_response_header_name"
+          : "webhook_response_header_value",
+      );
   }
   if (field.value.startsWith("="))
     return semantics("template_text", "n8n_expression_marker");
