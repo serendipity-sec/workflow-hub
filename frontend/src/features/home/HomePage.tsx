@@ -119,8 +119,8 @@ export function HomePage() {
         </ul>
         <p className="about-note rise" style={riseOrder(ABOUT.length + 1)}>
           <Icon name="shield" size={18} />
-          등록한 버전은 실행하지 않고 파일 내용만 검사해 결과를 보여 줍니다.
-          발견된 항목이 없어도 안전하다는 보증은 아닙니다.
+          보안 검사 연동은 준비 중입니다. 검사 결과가 없거나 발견된 항목이
+          없어도 안전하다는 보증은 아닙니다.
         </p>
       </Panel>
 
