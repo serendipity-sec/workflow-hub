@@ -1,278 +1,222 @@
-/* Home screen only. Tokens live in app/styles.css, parts in shared/ui. */
-
 .home {
-  display: grid;
+  /* Height of the sticky top bar, which the hero sits under. */
+  --topbar-height: 65px;
+  --gutter: clamp(16px, 4vw, 32px);
+  --overlap: 32px;
+}
+/* The home blocks run edge to edge: drop the page padding around them, and
+   clip the extra width the scrollbar adds to 100vw. */
+.site:has(.home) {
+  overflow-x: clip;
+}
+.site-main:has(.home) {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.hero,
+.panel {
+  margin-inline: calc(50% - 50vw);
 }
 
-/* ---------- Hero: centered text, then the app window ---------- */
+/* ---------- Hero: a full screen of black over a moving node graph ---------- */
+/* As tall as the hero and under it, so it leaves the screen only once the hero
+   is fully scrolled past or covered. */
+.hero-mark {
+  height: calc(100vh - var(--topbar-height));
+  height: calc(100svh - var(--topbar-height));
+  margin-bottom: calc(-100vh + var(--topbar-height));
+  margin-bottom: calc(-100svh + var(--topbar-height));
+}
 .hero {
   position: relative;
+  isolation: isolate;
   display: grid;
+  place-content: center;
   justify-items: center;
-  gap: clamp(40px, 6vw, 72px);
-  padding-top: clamp(8px, 4vw, 40px);
+  min-height: calc(100vh - var(--topbar-height));
+  min-height: calc(100svh - var(--topbar-height));
+  padding: 48px 20px;
+  overflow: hidden;
+  background: var(--ink);
+  color: #fff;
   text-align: center;
+}
+.hero-graph {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+}
+.hero-graph-narrow {
+  display: none;
+}
+.hero-grid {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.07);
+}
+.hero-block {
+  fill: rgba(255, 255, 255, 0.035);
+  stroke: rgba(255, 255, 255, 0.24);
+  stroke-width: 1.5;
+}
+.hero-link,
+.hero-pulse {
+  fill: none;
+  stroke-width: 2;
+}
+.hero-link {
+  stroke: rgba(255, 255, 255, 0.18);
+}
+.hero-pulse {
+  stroke: #fff;
+  stroke-linecap: round;
+  stroke-dasharray: 18 82;
+}
+.hero-port {
+  fill: var(--ink);
+  stroke: rgba(255, 255, 255, 0.7);
+  stroke-width: 2;
 }
 .hero-copy {
   display: grid;
   justify-items: center;
 }
 .hero h1 {
-  max-width: 17em;
-  margin: 0 0 22px;
-  font-size: clamp(2.2rem, 5.6vw, 3.75rem);
-  font-weight: 652;
-  line-height: 1.16;
-  letter-spacing: -0.05em;
-}
-.hero h1 em {
-  font-style: normal;
-  color: var(--accent-text);
+  margin: 0 0 18px;
+  font-size: clamp(2.8rem, 10vw, 7.5rem);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.055em;
 }
 .hero-lead {
-  max-width: 32em;
-  margin: 0 0 34px;
-  font-size: clamp(1rem, 1.6vw, 1.15rem);
-  color: var(--ink-2);
+  margin: 0 0 38px;
+  font-size: clamp(1.05rem, 2.2vw, 1.5rem);
+  color: rgba(255, 255, 255, 0.75);
 }
-.hero-actions {
+.hero-actions,
+.cta-actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 12px;
 }
-.hero-actions .btn {
+.hero-actions .btn,
+.cta-actions .btn {
   padding: 15px 30px;
   font-size: 1rem;
 }
 
-/* App window: what the detail screen looks like */
-.preview {
-  width: 100%;
-  max-width: 920px;
-  text-align: left;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-lg);
-  background: var(--surface);
-  box-shadow:
-    0 1px 2px rgba(20, 20, 20, 0.05),
-    0 32px 72px rgba(20, 20, 20, 0.12);
+/* ---------- Panels ---------- */
+.panel {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  align-content: center;
+  min-height: calc(100vh - var(--topbar-height));
+  min-height: calc(100svh - var(--topbar-height));
+  padding-block: clamp(72px, 10vw, 120px);
+  border-radius: var(--overlap) var(--overlap) 0 0;
+}
+/* Each panel laps over the one above so its round corners show it. */
+.panel + .panel {
+  margin-top: calc(-1 * var(--overlap));
+}
+.panel-light {
+  background: var(--bg);
+}
+.panel-dark {
   overflow: hidden;
-}
-.preview-bar {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 14px 18px;
-  border-bottom: 1px solid var(--line);
-  background: var(--surface-2);
-}
-.preview-dots {
-  display: flex;
-  gap: 7px;
-}
-.preview-dots i {
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  background: var(--line-strong);
-}
-.preview-title {
-  flex: 1;
-  padding: 5px 14px;
-  border-radius: var(--r-pill);
-  background: rgba(64, 64, 64, 0.06);
-  color: var(--muted);
-  font-size: 0.8rem;
-  text-align: center;
-}
-.preview-body {
-  display: grid;
-  gap: 18px;
-  padding: clamp(16px, 3vw, 28px);
-}
-.preview-head {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-.preview-head > div {
-  display: grid;
-  flex: 1;
-  min-width: 0;
-}
-.preview-head strong {
-  font-size: 1.05rem;
-}
-.preview-head .muted {
-  font-size: 0.85rem;
-}
-.preview-file {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  background: var(--accent-soft);
-  color: var(--accent-text);
-}
-.preview-new,
-.preview-get {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  border-radius: var(--r-pill);
-  font-size: 0.82rem;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.preview-new {
-  padding: 8px 16px;
-  background: var(--accent);
+  background: var(--ink);
   color: #fff;
 }
-.preview-rows {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+/* Quieter than in the hero: there is more text over it here. */
+.panel .hero-graph {
+  opacity: 0.7;
+}
+.panel-inner {
   display: grid;
-  gap: 10px;
-}
-.preview-rows li {
-  display: grid;
-  grid-template-columns: 56px 1fr auto auto;
-  align-items: center;
-  gap: 14px;
-  padding: 14px 18px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: var(--surface-2);
-}
-.preview-rows li.is-latest {
-  border-color: var(--accent-line);
-  background: var(--accent-soft);
-}
-.preview-version {
-  font-size: 1.05rem;
-}
-.preview-get {
-  padding: 7px 14px;
-  border: 1px solid var(--line-strong);
-  color: var(--ink-2);
-}
-
-/* ---------- Sections ---------- */
-.section {
-  display: grid;
-  gap: clamp(24px, 4vw, 40px);
-  padding-top: clamp(80px, 11vw, 140px);
+  gap: clamp(32px, 5vw, 56px);
+  width: calc(100% - 2 * var(--gutter));
+  max-width: calc(var(--page-width) - 2 * var(--gutter));
+  margin-inline: auto;
 }
 .section-title {
   margin: 0;
-  font-size: clamp(1.75rem, 3.6vw, 2.75rem);
+  font-size: clamp(2.2rem, 5.5vw, 4.25rem);
   font-weight: 800;
   letter-spacing: -0.045em;
 }
 
-/* Feature bento: different sizes, not a grid of equal cards */
-.bento {
+/* Buttons on black are inverted. */
+.hero .btn-primary,
+.hero .btn-primary:hover,
+.panel-dark .btn-primary,
+.panel-dark .btn-primary:hover {
+  background: #fff;
+  color: var(--ink);
+}
+.hero .btn-secondary,
+.panel-dark .btn-secondary {
+  background: var(--ink);
+  border-color: rgba(255, 255, 255, 0.45);
+  color: #fff;
+}
+.hero .btn-secondary:hover,
+.panel-dark .btn-secondary:hover {
+  background: var(--ink);
+  border-color: #fff;
+}
+.hero :focus-visible,
+.panel-dark :focus-visible {
+  outline-color: #fff;
+}
+
+/* ---------- Public workflows ---------- */
+.preview-more {
+  justify-self: center;
+}
+
+/* ---------- About the service ---------- */
+.about {
+  list-style: none;
+  margin: 0;
+  padding: 0;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-template-areas:
-    'versions versions download'
-    'restore original original'
-    'pending pending pending';
-  gap: 16px;
+  gap: 32px;
 }
-.feature-versions {
-  grid-area: versions;
-}
-.feature-download {
-  grid-area: download;
-}
-.feature-restore {
-  grid-area: restore;
-}
-.feature-original {
-  grid-area: original;
-}
-.feature-pending {
-  grid-area: pending;
-}
-.feature {
+.about li {
   display: grid;
   align-content: start;
-  gap: 10px;
-  padding: clamp(22px, 3vw, 32px);
+  gap: 12px;
+  padding-top: 28px;
+  border-top: 1px solid rgba(255, 255, 255, 0.3);
 }
-.feature > .icon {
-  color: var(--accent-text);
-}
-.feature h3 {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
+.about h3 {
   margin: 8px 0 0;
-  font-size: 1.2rem;
-  letter-spacing: -0.03em;
+  font-size: 1.6rem;
 }
-.feature p {
+.about p,
+.about-note,
+.cta p {
   margin: 0;
-  max-width: 36em;
+  color: rgba(255, 255, 255, 0.72);
 }
-
-/* Small pictures inside two of the cards */
-.chain {
+.about-note {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 14px;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 0.95rem;
 }
-.chain span {
-  padding: 6px 16px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-pill);
-  background: var(--surface-2);
-  font-size: 0.9rem;
-  font-weight: 700;
-}
-.chain .is-last {
-  border-color: var(--accent-line);
-  background: var(--accent-soft);
-  color: var(--accent-text);
-}
-.chain i {
-  width: 28px;
-  height: 2px;
-  background: var(--line-strong);
-}
-.hash {
-  justify-self: start;
-  margin-top: 8px;
-  padding: 6px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  background: var(--bg);
-  color: var(--ink-2);
-  font-size: 0.82rem;
+.about-note .icon {
+  flex: none;
+  margin-top: 3px;
 }
 
-/* Security check: not available yet, one quiet row */
-.feature-pending {
-  grid-template-columns: auto 1fr;
-  align-items: center;
-  gap: 18px;
-}
-.feature-pending h3 {
-  margin-top: 0;
-}
-.feature-pending > .icon {
-  color: var(--muted);
-}
-
-/* Steps: title on the left, a plain numbered list on the right */
+/* ---------- Steps ---------- */
 .split {
+  display: grid;
   grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.4fr);
   align-items: start;
   gap: clamp(24px, 6vw, 80px);
@@ -287,7 +231,7 @@
   grid-template-columns: 44px minmax(0, 1fr);
   column-gap: 16px;
   row-gap: 4px;
-  padding: 24px 0;
+  padding: 28px 0;
   border-top: 1px solid var(--line);
 }
 .steps li:last-child {
@@ -307,106 +251,93 @@
 }
 .steps h3 {
   margin: 0;
-  font-size: 1.15rem;
+  font-size: 1.25rem;
 }
 .steps p {
   margin: 0;
 }
 
-/* Closing call to action: one large blue panel */
+/* ---------- Closing call to action ---------- */
 .cta {
   display: grid;
   justify-items: center;
-  gap: 8px;
-  padding: clamp(40px, 7vw, 80px) clamp(20px, 5vw, 48px);
+  gap: 20px;
   text-align: center;
-}
-.cta h2 {
-  margin: 0;
-  font-size: clamp(1.75rem, 3.6vw, 2.75rem);
-  font-weight: 800;
-  letter-spacing: -0.045em;
-}
-.cta p {
-  margin: 0 0 20px;
-  color: var(--ink-2);
-}
-.cta-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 12px;
-}
-.cta-actions .btn {
-  padding: 15px 30px;
-  font-size: 1rem;
 }
 
 /* ---------- Motion ---------- */
-/* The hero enters once on load. Nothing else moves. */
-.enter {
-  animation: enter 0.6s ease-out both;
+@media (prefers-reduced-motion: no-preference) {
+  .hero-pulse {
+    animation: hero-flow 3.6s linear infinite;
+  }
+  /* Never hide what has keyboard focus. */
+  .is-hidden .rise:not(:focus-within) {
+    opacity: 0;
+  }
+  .is-visible .rise {
+    animation: rise 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    animation-delay: calc(var(--i, 0) * 140ms);
+  }
 }
-.enter-late {
-  animation-delay: 0.12s;
+@media (prefers-reduced-motion: reduce) {
+  .hero-pulse {
+    display: none;
+  }
 }
-@keyframes enter {
+@keyframes hero-flow {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(56px);
   }
   to {
     opacity: 1;
     transform: none;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .enter {
-    animation: none;
+/* The next panel slides over the hero. Only where the hero surely fits. */
+@media (min-width: 961px) and (min-height: 600px) and (prefers-reduced-motion: no-preference) {
+  .hero {
+    position: sticky;
+    top: var(--topbar-height);
   }
 }
 
 /* ---------- Responsive ---------- */
 @media (max-width: 960px) {
-  .bento {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-areas:
-      'versions versions'
-      'download restore'
-      'original original'
-      'pending pending';
-  }
-  .split {
+  .split,
+  .about {
     grid-template-columns: 1fr;
   }
 }
 @media (max-width: 620px) {
-  .bento {
-    grid-template-columns: 1fr;
-    grid-template-areas:
-      'versions'
-      'download'
-      'restore'
-      'original'
-      'pending';
+  .home {
+    /* The menu wraps to three rows here. */
+    --topbar-height: 151px;
+    --overlap: 24px;
   }
-  .feature-pending {
-    grid-template-columns: 1fr;
-    gap: 10px;
+  .panel .hero-graph {
+    opacity: 0.4;
   }
-  .preview-rows li {
-    grid-template-columns: 48px 1fr auto;
-  }
-  .preview-rows li .tag {
+  .hero-graph-wide {
     display: none;
   }
-  .preview-get {
-    font-size: 0;
-    gap: 0;
-    padding: 8px;
+  .hero-graph-narrow {
+    display: block;
   }
-  .preview-new {
-    display: none;
+  /* One narrow drawing, turned so neighbouring blocks differ. */
+  .panel-about .hero-graph-narrow {
+    transform: scaleX(-1);
+  }
+  .panel-cta .hero-graph-narrow {
+    transform: scaleY(-1);
   }
   .hero-actions .btn,
   .cta-actions .btn {
