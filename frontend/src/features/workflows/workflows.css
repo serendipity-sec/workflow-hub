@@ -152,13 +152,19 @@
 .version-actions .btn {
   white-space: nowrap;
 }
+/* Always as wide as its button: the panel hangs out to the left, so opening it
+   never pushes the button onto another line. */
 .more-menu {
   display: grid;
+  grid-template-columns: 100%;
   justify-items: end;
+  width: 52px;
   margin-left: auto;
 }
 .more-menu summary {
-  padding: 5px 16px;
+  justify-self: stretch;
+  padding: 5px 0;
+  text-align: center;
   border: 1px solid var(--line-strong);
   border-radius: var(--r-pill);
   background: var(--surface);
@@ -177,7 +183,8 @@
   display: grid;
   justify-items: end;
   gap: 8px;
-  max-width: 100%;
+  width: max-content;
+  max-width: 260px;
   margin-top: 6px;
   padding: 12px 14px;
   border: 1px solid var(--line-strong);

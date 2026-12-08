@@ -459,7 +459,11 @@ function VersionRows({
                     className={deleted ? 'is-deleted' : undefined}
                   >
                     <tr>
-                      <th scope="row" className="version-label">
+                      <th
+                        scope="row"
+                        id={`version-${version.versionId}`}
+                        className="version-label"
+                      >
                         {version.versionLabel}
                         {deleted && <Tag tone="outline">삭제됨</Tag>}
                       </th>
@@ -511,10 +515,11 @@ function VersionRows({
                       </td>
                     </tr>
                     <tr className="version-action-row">
-                      <td colSpan={5}>
+                      <td colSpan={5} headers={`version-${version.versionId}`}>
                         <div className="version-actions">
                           {deleted ? (
                             <Button
+                              aria-describedby={`version-${version.versionId}`}
                               variant="secondary"
                               size="sm"
                               disabled={!idle}
@@ -528,6 +533,7 @@ function VersionRows({
                           ) : (
                             <>
                               <Button
+                                aria-describedby={`version-${version.versionId}`}
                                 variant="secondary"
                                 size="sm"
                                 disabled={!idle || !version.downloadEnabled}
@@ -539,6 +545,7 @@ function VersionRows({
                                   : 'JSON 다운로드'}
                               </Button>
                               <Button
+                                aria-describedby={`version-${version.versionId}`}
                                 variant="secondary"
                                 size="sm"
                                 disabled={!idle}
@@ -551,6 +558,7 @@ function VersionRows({
                               </Button>
                               {published ? (
                                 <Button
+                                  aria-describedby={`version-${version.versionId}`}
                                   variant="ghost"
                                   size="sm"
                                   disabled={!idle}
@@ -565,6 +573,7 @@ function VersionRows({
                                 </Button>
                               ) : (
                                 <Button
+                                  aria-describedby={`version-${version.versionId}`}
                                   variant="secondary"
                                   size="sm"
                                   disabled={!idle}
@@ -772,8 +781,24 @@ function DeleteConfirm({
 }) {
   const allowWorkflowDelete = allowsWorkflowDelete(risk);
   const warning = RISK_WARNINGS[risk];
+  // Choosing delete closes the menu that had focus, so the question takes it.
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    box.current?.focus();
+  }, []);
+
+  function cancel() {
+    box.current
+      ?.closest('tbody')
+      ?.querySelector<HTMLElement>('.more-menu > summary')
+      ?.focus();
+    onCancel();
+  }
+
   return (
     <div
+      ref={box}
+      tabIndex={-1}
       className="confirm-box"
       role="group"
       aria-label={`${versionLabel} 삭제 확인`}
@@ -791,12 +816,7 @@ function DeleteConfirm({
         >
           {deleting ? '삭제하는 중…' : `${versionLabel} 삭제`}
         </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={disabled}
-          onClick={onCancel}
-        >
+        <Button variant="ghost" size="sm" disabled={disabled} onClick={cancel}>
           취소
         </Button>
       </div>

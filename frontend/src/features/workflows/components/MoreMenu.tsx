@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { KeyboardEvent, FocusEvent, ReactNode } from 'react';
+import type { FocusEvent, ReactNode } from 'react';
 import '../workflows.css';
 
 /**
@@ -26,16 +26,20 @@ export function MoreMenu({
         element.open = false;
       }
     }
+    // On the document: some browsers do not focus what was clicked.
+    function closeOnEscape(event: KeyboardEvent) {
+      const element = menu.current;
+      if (event.key !== 'Escape' || !element) return;
+      element.open = false;
+      element.querySelector('summary')?.focus();
+    }
     document.addEventListener('pointerdown', closeOutside);
-    return () => document.removeEventListener('pointerdown', closeOutside);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
   }, [open]);
-
-  function closeOnEscape(event: KeyboardEvent<HTMLDetailsElement>) {
-    const element = menu.current;
-    if (event.key !== 'Escape' || !element?.open) return;
-    element.open = false;
-    element.querySelector('summary')?.focus();
-  }
 
   // Only when focus really goes somewhere else: a press inside the panel can
   // blur without a new target in some browsers.
@@ -51,7 +55,6 @@ export function MoreMenu({
       ref={menu}
       className="more-menu"
       onToggle={(event) => setOpen(event.currentTarget.open)}
-      onKeyDown={closeOnEscape}
       onBlur={closeOnLeave}
     >
       <summary aria-label={label} title="더보기">
