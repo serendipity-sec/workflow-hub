@@ -39,6 +39,7 @@ import { formatBytes } from '../lib/fileIdentityView';
 import { publicationLabel, publicationNotice } from '../lib/publication';
 import { HashCopyButton } from './FileIdentity';
 import { GuidePanel } from './GuidePanel';
+import { MoreMenu } from './MoreMenu';
 import { PublishPanel } from './PublishPanel';
 import type {
   DeletionResult,
@@ -305,12 +306,7 @@ export function VersionList({
           삭제된 버전 보기
         </label>
       </div>
-      <p className="muted">
-        각 버전은 등록 당시의 원본 그대로 내려받을 수 있습니다. 버전별 "SHA-256
-        복사"로 복사한 값과 내려받은 파일의 SHA-256을 비교하면 같은 파일인지
-        확인할 수 있습니다(해시가 기록되기 전에 등록된 버전은 제외). 삭제한
-        버전은 복구 기한까지 되살릴 수 있습니다.
-      </p>
+      <p className="muted">버전마다 원본 파일을 그대로 내려받을 수 있습니다.</p>
       <VersionRows
         key={`${includeDeleted}-${reloadKey}-${reloadSignal}`}
         workflowId={workflowId}
@@ -445,7 +441,6 @@ function VersionRows({
                   <th scope="col">크기</th>
                   <th scope="col">공개</th>
                   <th scope="col">다운로드 허용</th>
-                  <th scope="col">작업</th>
                 </tr>
               </thead>
               {state.items.map((version) => {
@@ -464,7 +459,11 @@ function VersionRows({
                     className={deleted ? 'is-deleted' : undefined}
                   >
                     <tr>
-                      <th scope="row" className="version-label">
+                      <th
+                        scope="row"
+                        id={`version-${version.versionId}`}
+                        className="version-label"
+                      >
                         {version.versionLabel}
                         {deleted && <Tag tone="outline">삭제됨</Tag>}
                       </th>
@@ -514,10 +513,13 @@ function VersionRows({
                           />
                         )}
                       </td>
-                      <td>
+                    </tr>
+                    <tr className="version-action-row">
+                      <td colSpan={5} headers={`version-${version.versionId}`}>
                         <div className="version-actions">
                           {deleted ? (
                             <Button
+                              aria-describedby={`version-${version.versionId}`}
                               variant="secondary"
                               size="sm"
                               disabled={!idle}
@@ -531,6 +533,7 @@ function VersionRows({
                           ) : (
                             <>
                               <Button
+                                aria-describedby={`version-${version.versionId}`}
                                 variant="secondary"
                                 size="sm"
                                 disabled={!idle || !version.downloadEnabled}
@@ -541,11 +544,8 @@ function VersionRows({
                                   ? '내려받는 중…'
                                   : 'JSON 다운로드'}
                               </Button>
-                              <HashCopyButton
-                                name={version.versionLabel}
-                                sha256={version.sha256}
-                              />
                               <Button
+                                aria-describedby={`version-${version.versionId}`}
                                 variant="secondary"
                                 size="sm"
                                 disabled={!idle}
@@ -558,6 +558,7 @@ function VersionRows({
                               </Button>
                               {published ? (
                                 <Button
+                                  aria-describedby={`version-${version.versionId}`}
                                   variant="ghost"
                                   size="sm"
                                   disabled={!idle}
@@ -572,6 +573,7 @@ function VersionRows({
                                 </Button>
                               ) : (
                                 <Button
+                                  aria-describedby={`version-${version.versionId}`}
                                   variant="secondary"
                                   size="sm"
                                   disabled={!idle}
@@ -585,19 +587,31 @@ function VersionRows({
                                   공개하기
                                 </Button>
                               )}
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                disabled={!idle}
-                                aria-expanded={
-                                  confirmingId === version.versionId
-                                }
-                                onClick={() =>
-                                  onConfirmToggle(version.versionId)
-                                }
+                              <MoreMenu
+                                label={`${version.versionLabel} 더보기`}
                               >
-                                삭제
-                              </Button>
+                                <HashCopyButton
+                                  name={version.versionLabel}
+                                  sha256={version.sha256}
+                                />
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  disabled={!idle}
+                                  aria-expanded={
+                                    confirmingId === version.versionId
+                                  }
+                                  onClick={(event) => {
+                                    // The confirmation below takes the focus.
+                                    const menu =
+                                      event.currentTarget.closest('details');
+                                    if (menu) menu.open = false;
+                                    onConfirmToggle(version.versionId);
+                                  }}
+                                >
+                                  삭제
+                                </Button>
+                              </MoreMenu>
                             </>
                           )}
                         </div>
@@ -605,7 +619,7 @@ function VersionRows({
                     </tr>
                     {(deadline || confirming || open) && (
                       <tr className="version-detail">
-                        <td colSpan={6}>
+                        <td colSpan={5}>
                           {deadline && (
                             <p className="muted version-note">{deadline}</p>
                           )}
@@ -767,8 +781,24 @@ function DeleteConfirm({
 }) {
   const allowWorkflowDelete = allowsWorkflowDelete(risk);
   const warning = RISK_WARNINGS[risk];
+  // Choosing delete closes the menu that had focus, so the question takes it.
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    box.current?.focus();
+  }, []);
+
+  function cancel() {
+    box.current
+      ?.closest('tbody')
+      ?.querySelector<HTMLElement>('.more-menu > summary')
+      ?.focus();
+    onCancel();
+  }
+
   return (
     <div
+      ref={box}
+      tabIndex={-1}
       className="confirm-box"
       role="group"
       aria-label={`${versionLabel} 삭제 확인`}
@@ -786,12 +816,7 @@ function DeleteConfirm({
         >
           {deleting ? '삭제하는 중…' : `${versionLabel} 삭제`}
         </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={disabled}
-          onClick={onCancel}
-        >
+        <Button variant="ghost" size="sm" disabled={disabled} onClick={cancel}>
           취소
         </Button>
       </div>

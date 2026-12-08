@@ -138,14 +138,59 @@
 .version-table-wrap {
   overflow-x: auto;
 }
+/* The actions sit on their own line under the version they belong to. */
+.version-table .version-action-row td {
+  padding-top: 0;
+  padding-bottom: 14px;
+}
 .version-actions {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
+  align-items: flex-start;
+  gap: 8px;
 }
 .version-actions .btn {
   white-space: nowrap;
+}
+/* Always as wide as its button: the panel hangs out to the left, so opening it
+   never pushes the button onto another line. */
+.more-menu {
+  display: grid;
+  grid-template-columns: 100%;
+  justify-items: end;
+  width: 52px;
+  margin-left: auto;
+}
+.more-menu summary {
+  justify-self: stretch;
+  padding: 5px 0;
+  text-align: center;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  font-weight: 800;
+  list-style: none;
+  cursor: pointer;
+}
+.more-menu summary::-webkit-details-marker {
+  display: none;
+}
+.more-menu summary:hover,
+.more-menu[open] summary {
+  background: var(--surface-3);
+}
+.more-menu-panel {
+  display: grid;
+  justify-items: end;
+  gap: 8px;
+  width: max-content;
+  max-width: 260px;
+  margin-top: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow: var(--shadow);
 }
 .version-detail td {
   padding-top: 0;
@@ -947,4 +992,21 @@
     opacity: 1;
     transform: none;
   }
+}
+
+/* The file field has a wide natural size; without this it stretches the whole
+   column past a phone screen. */
+.register-form,
+.register-form .field {
+  grid-template-columns: minmax(0, 1fr);
+}
+.detail-grid .stack,
+.detail-grid .stack > *,
+.register-form,
+.register-form .field,
+.register-form input[type='file'] {
+  min-width: 0;
+}
+.register-form input[type='file'] {
+  width: 100%;
 }
