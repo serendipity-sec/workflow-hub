@@ -57,7 +57,7 @@ AWS ap-northeast-2 리전에 배포되어 있습니다.
 
 ### 외부 서비스
 
-- S3: Private 버킷에 원본과 검사 결과를 저장합니다. EC2는 VPC S3 Gateway Endpoint로 접근합니다.
+- S3: 비공개 버킷입니다. EC2는 VPC S3 Gateway Endpoint로 접근합니다.
 - Supabase PostgreSQL: 백엔드 전용 `workflow_hub` 스키마를 Session Pooler(`:5432`)로 연결하며, Data API에는 노출하지 않습니다.
 - OpenAI API: 버전 적용 안내를 AI로 생성할 때 Spring Boot가 호출합니다. 안내를 수정하면 EC2 안에서 Gitleaks로 비밀값을 검사합니다.
 
@@ -99,7 +99,7 @@ CloudWatch Alarms를 보조 감시 수단으로 설정해 두었습니다. 대�
 
 ### 데이터 보관·삭제
 
-- 원본·검사 결과는 비공개 S3에, 메타데이터와 검사 요약은 Supabase PostgreSQL에 저장합니다.
+- 원본과 상세 검사 결과(리포트·assessment)는 비공개 S3에, 메타데이터와 검사 요약은 Supabase PostgreSQL에 저장합니다.
 - 삭제한 버전·워크플로는 기본 7일(`WORKFLOW_DELETE_GRACE`)의 유예 기간 안에 복구할 수 있고, 이후 S3 원본을 지웁니다.
 
 ### 현재 운영 한계
@@ -124,7 +124,6 @@ CloudWatch Alarms를 보조 감시 수단으로 설정해 두었습니다. 대�
 - 업로드한 워크플로·Code 노드·표현식을 서버에서 실행하지 않습니다.
 - 사용자 ID는 검증된 토큰에서만 얻습니다. Spring Boot는 Supabase JWT만 검증하며 자체 JWT·세션을 발급하지 않습니다.
 - 서비스 데이터 요청은 백엔드를 거칩니다. 브라우저에는 DB 비밀번호, S3 키, service-role 키를 주지 않습니다.
-- 원본은 비공개 S3에, 메타데이터·검사 요약은 PostgreSQL에, 상세 리포트와 assessment는 비공개 S3에 저장합니다.
 - 검사 결과에도 비밀정보가 있을 수 있어 마스킹과 접근 권한을 함께 설계합니다. 공개는 특정 버전과 공개용 결과만 대상으로 하며 다른 비공개 자료를 자동 공개하지 않습니다.
 - 검사 결과는 확인한 범위의 근거이며 안전 보증이 아닙니다. 사용자가 수정한 파일이나 실제 n8n 실행 환경 전체의 안전은 보증하지 않습니다.
 - 브라우저에 저장된 토큰은 JavaScript에서 접근할 수 있고, 로그아웃 후에도 이미 발급된 Access Token은 만료 시점까지 유효할 수 있습니다.
@@ -220,14 +219,14 @@ npm run test:tooling
 npm --prefix worker ci
 npm --prefix worker run verify
 
-# frontend
-npm run lint
-npm run format:check
-npm run typecheck
-npm test
-npm run build
+# 프론트엔드 (lint·format·typecheck·test·build)
+cd frontend
+npm ci
+npm run verify
+cd ..
 
-# backend (Windows는 gradlew.bat)
+# 백엔드 (Windows는 .\gradlew.bat)
+cd backend
 ./gradlew spotlessCheck test bootJar
 ```
 
