@@ -1,5 +1,7 @@
 # Workflow Security Worker
 
+0.12.4는 공개 n8n 워크플로에서 반복되는 표준 설정 필드와 n8n이 실행에 쓰지 않는 노드 속성의 필드 역할을 분류해 `nlp_field_role_unresolved` 분석 공백을 줄입니다. 선택값은 고정한 n8n 소스의 옵션과 정확히 일치할 때만 인정하고, 사용자가 적은 값은 데이터로 두어 기존 탐지 범위를 유지합니다. Code 노드가 `json` 키 없는 일반 객체를 반환하면 n8n처럼 그 객체를 출력 `json`으로 보고 필드별로 추적합니다. 그래서 코드가 읽기만 하고 반환하지 않은 비밀정보는 더 이상 다음 노드로 전달된 것으로 보지 않습니다. 0.12.3으로 저장된 결과의 표시와 진단 분류는 그대로 재현합니다. [변경과 전후 검증](docs/field-roles-0.12.4.md)을 확인하세요.
+
 0.12.3은 PR #91 리뷰에서 확인한 가드·해시 분기 상태·하위 호출·셸·Python SQL 분석과 설정 관찰을 보완합니다. 가드 설명은 별도로 안내하며 기존 버전의 저장 보고서와 LLM 문맥은 보존합니다. [리뷰 후속 검증](docs/pr91-review-followup.md)에 수정·반증과 회귀 범위를 기록했습니다.
 
 0.12.2는 저장된 검사 결과의 표시 형식과 LLM 문맥을 버전별로 검증해 기존 결과의 재생 호환성을 복구합니다. 괄호만 있는 비밀번호를 자리표시자로 낮추는 미탐과 빈 객체를 빈 배열 차단 조건으로 오인하는 미탐도 수정했습니다. [저장 결과 재생·신규 표본 검증](docs/saved-replay-0.12.2.md)에 개인정보를 제외한 평가와 남은 오탐·미탐 범위를 구분했습니다.
@@ -46,7 +48,7 @@ node dist/cli.js compare-static .\before-report.json .\after-report.json
 
 Linux에서는 `WORKER_GITLEAKS_PATH=/absolute/path/to/gitleaks node dist/cli.js scan workflow.json`으로 실행합니다. 경로가 없거나 도구 실행에 실패하면 해당 검사의 누락을 `partial`과 진단 코드로 남깁니다. 보고서의 `analyzed`는 선언된 프로파일의 검사 완료이며 안전 판정이 아닙니다. CLI 종료 코드 0도 경고 없음이나 안전을 의미하지 않습니다. `rules[].coverage`와 `findings`, `diagnostics`를 함께 확인해야 합니다.
 
-[기본 구현 명세](docs/implementation-plan.md), [기본 흐름 지원표](docs/flow-profiles.md), [설정·코드 지원표](docs/settings-profiles.md), [오픈소스 선택과 실제 검증](docs/oss-decisions.md), [기본 10개 항목 검증 기록](docs/static-validation.md)을 보존합니다. `scan` 계약은 `2.0.0`, 현재 엔진 `0.12.3`의 통합 `assess` 계약은 `assessmentVersion: 1.1.0`이며 기존 `1.0.0` 결과도 읽습니다. 구현된 백엔드 계약은 [SCAN_API_CONTRACT](../docs/SCAN_API_CONTRACT.md)를 따릅니다. 로컬 연결 검증과 팀 배포·VPC·IAM·SQS 검증은 구분합니다.
+[기본 구현 명세](docs/implementation-plan.md), [기본 흐름 지원표](docs/flow-profiles.md), [설정·코드 지원표](docs/settings-profiles.md), [오픈소스 선택과 실제 검증](docs/oss-decisions.md), [기본 10개 항목 검증 기록](docs/static-validation.md)을 보존합니다. `scan` 계약은 `2.0.0`, 현재 엔진 `0.12.4`의 통합 `assess` 계약은 `assessmentVersion: 1.1.0`이며 기존 `1.0.0` 결과도 읽습니다. 구현된 백엔드 계약은 [SCAN_API_CONTRACT](../docs/SCAN_API_CONTRACT.md)를 따릅니다. 로컬 연결 검증과 팀 배포·VPC·IAM·SQS 검증은 구분합니다.
 
 이전 SQL 계약과 모의 API 경로는 검증 이력과 함께 유지합니다. 다음 명령은 기존 `1.0.0` SQL 계약의 합성 작업을 분석합니다.
 

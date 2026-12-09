@@ -9,9 +9,11 @@
 ```powershell
 npm --prefix worker ci
 npm --prefix worker run verify
-docker build --platform linux/amd64 --provenance=false -f worker/Dockerfile.assessment-runtime -t workflow-worker-assessment-runtime:0.11.2 worker
-docker build --platform linux/amd64 --provenance=false -f worker/Dockerfile.lambda -t workflow-worker-lambda:0.11.2 worker
+docker build --platform linux/amd64 --provenance=false -f worker/Dockerfile.assessment-runtime -t workflow-worker-assessment-runtime:0.12.4 worker
+docker build --platform linux/amd64 --provenance=false -f worker/Dockerfile.lambda --build-arg RUNTIME_IMAGE=workflow-worker-assessment-runtime:0.12.4 -t workflow-worker-lambda:0.12.4 worker
 ```
+
+`Dockerfile.lambda`의 기본 `RUNTIME_IMAGE`는 과거 태그 `0.11.2`를 가리키므로 위처럼 방금 빌드한 런타임을 명시한다. 이미지 태그는 이름일 뿐이며, 실제 엔진 버전은 배포 후 새 검사 결과의 `versions.engineVersion`으로 확인한다.
 
 `Dockerfile.lambda`는 lock 파일의 공식 `aws-lambda-ric` 3.3.0을 설치하고 `dist/lambda/handler.handler`를 시작한다. 분석은 별도 Node 프로세스(힙 256 MiB, 최대 180초)에서 수행하며 native Gitleaks·Presidio·Python AST를 순차 실행한다. 읽기 전용 root와 `/tmp` 쓰기를 전제로 한다. Docker 데몬이나 소켓이 필요하지 않다.
 
@@ -37,7 +39,7 @@ BackendOrigin은 private IP 여부와 관계없이 HTTPS만 허용한다. 백엔
 
 배포 주체는 secret 동적 참조와 ECR/IAM/CloudFormation 작업 권한이 필요하다. 워커 실행 역할에는 DB·S3·OpenRouter 권한을 주지 않는다. 파일은 할당된 내부 API에서 받고 결과도 그 API에 제출한다. `WORKER_API_TOKENS`는 큐·테넌트·시도에 한정되지 않은 기존 서비스 전역 백엔드 워커 자격 증명이므로, 이 자격 증명이 유출되면 네트워크 도달성과 작업·시도 식별자·상태 검사가 맞는 동일 백엔드의 적격 시도에 접근할 수 있다. Lambda 자격 증명은 분석 자식 환경에 전달하지 않지만 프로세스 분리를 독립된 보안 샌드박스로 표현하지 않는다. 배포 경계는 VPC·IAM과 함께 검증해야 한다.
 
-백엔드에서 현재 검사 버전 표시를 활성화할 때는 이 이미지의 실제 출력에 맞춰 `SCAN_CURRENT_ENGINE_VERSION=0.11.2`, `SCAN_CURRENT_RULES_VERSION=0.2.0`을 설정한다. 이는 결과의 `freshness` 표시 기준이며 기존 결과를 새 버전으로 재해석하지 않는다.
+백엔드에서 현재 검사 버전 표시를 활성화할 때는 이 이미지의 실제 출력에 맞춰 `SCAN_CURRENT_ENGINE_VERSION=0.12.4`, `SCAN_CURRENT_RULES_VERSION=0.2.0`을 설정한다. 이는 결과의 `freshness` 표시 기준이며 기존 결과를 새 버전으로 재해석하지 않는다.
 
 ### 워커 토큰 교체
 
