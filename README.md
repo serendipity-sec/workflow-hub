@@ -87,7 +87,7 @@ AWS ap-northeast-2 리전에 배포되어 있습니다.
 
 ### 배포
 
-수동으로 배포합니다. 자동 배포 파이프라인은 없습니다.
+수동으로 배포합니다. 자동 배포 파이프라인은 없습니다. 배포 순서, 배포 후 확인, 되돌리기는 [수동 배포와 되돌리기](docs/DEPLOY.md)를 따릅니다.
 
 ### 비밀값
 
@@ -130,6 +130,8 @@ CloudWatch Alarms를 보조 감시 수단으로 설정해 두었습니다. 대�
 - 실제 workflow JSON, 토큰, 비밀키, 개인정보는 샘플·로그·커밋에 넣지 않습니다.
 
 자세한 내용은 [기능별 동작 규칙](docs/FEATURES.md)과 [구조와 인증·데이터 정책](docs/ARCHITECTURE.md)을 참고하세요.
+
+보안 취약점은 공개 이슈에 올리지 말고 [보안 정책](SECURITY.md)의 비공개 제보 절차로 알려 주세요.
 
 ## 로컬 개발
 
@@ -242,6 +244,8 @@ cd backend
 - [보안 워커의 지원 범위·실행·검증 기록](worker/README.md)
 - [차별화 근거와 검증 계획](docs/DIFFERENTIATION.md)
 - [외부 연동과 배포 준비](docs/SETUP.md)
+- [수동 배포와 되돌리기](docs/DEPLOY.md)
+- [보안 정책과 취약점 제보](SECURITY.md)
 - [n8n JSON 입력 한도와 측정 기록](docs/INPUT_LIMITS.md)
 - [합성 워크플로 샘플](backend/src/test/resources/samples/minimal-workflow.json)
 
