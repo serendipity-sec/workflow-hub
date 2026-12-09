@@ -201,6 +201,54 @@ function sourceScopeBindings(node: Ast): Set<string> {
   return names;
 }
 
+/**
+ * Top-level n8n item keys (`REQUIRED_N8N_ITEM_KEYS` in
+ * packages/nodes-base/nodes/Code/result-validation.ts at the pinned revision).
+ */
+const n8nItemKeys = new Set([
+  "/json",
+  "/binary",
+  "/pairedItem",
+  "/error",
+  "/index",
+]);
+
+/**
+ * A returned object with fully known keys and no n8n item key. n8n stores it
+ * as the item's `json` unchanged: `normalizeItems` (Run Once for All Items) and
+ * the task runners' `extractJsonData` / `_extract_json_data_per_item` (Run Once
+ * for Each Item) at the pinned revision. Objects with an item key, unknown
+ * keys or any index key keep the unresolved path: index keys may come from an
+ * array merged with an object on another branch. So does an object holding
+ * item-shaped values, which more likely is a malformed item list.
+ */
+function plainItemObject(value: AbstractValue | undefined): boolean {
+  if (value?.fields === undefined || value.fieldsComplete !== true)
+    return false;
+  const keys = Object.keys(value.fields);
+  return (
+    keys.length > 0 &&
+    !keys.some((key) => /^\/\d+$/.test(key)) &&
+    !keys.some((key) => n8nItemKeys.has(key)) &&
+    !Object.values(value.fields).some(
+      (field) => field.fields?.["/json"] !== undefined,
+    )
+  );
+}
+
+/**
+ * An item key beside other keys. Branches that return `{json: ...}` and a
+ * plain object merge into this shape, and reading only `json` would drop the
+ * plain branch, so it keeps the unresolved path.
+ */
+function mixedItemKeys(value: AbstractValue): boolean {
+  const keys = Object.keys(value.fields ?? {});
+  return (
+    keys.some((key) => n8nItemKeys.has(key)) &&
+    keys.some((key) => !n8nItemKeys.has(key))
+  );
+}
+
 /** These are observations, never a binding, execution, shape or guard proof. */
 export function opaqueCodeObservation(
   host: BoundedCodeHost,
@@ -3152,18 +3200,37 @@ export function analyzeBoundedCode(
       ...[...initial.env.values()].map((binding) => binding.value),
     ]);
   let output: AbstractValue;
-  if (returned.fields?.["/json"]) output = returned.fields["/json"];
-  else if (returned.representativeElement?.fields?.["/json"])
+  if (returned.fields?.["/json"] && !mixedItemKeys(returned))
+    output = returned.fields["/json"];
+  else if (
+    returned.representativeElement?.fields?.["/json"] &&
+    !mixedItemKeys(returned.representativeElement)
+  )
     output = returned.representativeElement.fields["/json"];
   else if (
     returned.fields &&
     Object.keys(returned.fields).length &&
     Object.keys(returned.fields).every((key) => /^\/\d+$/.test(key)) &&
-    Object.values(returned.fields).every((value) => value.fields?.["/json"])
+    Object.values(returned.fields).every(
+      (value) => value.fields?.["/json"] && !mixedItemKeys(value),
+    )
   )
     output = choice(
       Object.values(returned.fields).map((value) => value.fields!["/json"]!),
     );
+  else if (plainItemObject(returned)) output = returned;
+  else if (plainItemObject(returned.representativeElement))
+    output = returned.representativeElement!;
+  else if (
+    returned.fields &&
+    returned.fieldsComplete === true &&
+    Object.keys(returned.fields).length &&
+    Object.keys(returned.fields).every((key) => /^\/\d+$/.test(key)) &&
+    Object.values(returned.fields).every(plainItemObject)
+  )
+    // Index keys may also come from an object literal such as `{0: {...}}`,
+    // which n8n keeps whole as `json`, so both readings stay possible.
+    output = choice([...Object.values(returned.fields), returned]);
   else
     return opaqueCodeObservation(host, "code_return_shape_unresolved", [
       returned,
