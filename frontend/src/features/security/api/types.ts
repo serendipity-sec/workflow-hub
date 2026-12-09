@@ -116,9 +116,17 @@ export type FindingCard = {
   omittedRemediation: number;
 };
 
+export type DiagnosticReference = {
+  analysisKey?: string;
+  inputSha256?: string;
+  kind?: string;
+  id?: string;
+};
+
 /** An analysis gap, an environment check or a scope note. */
 export type DiagnosticCard = {
   id: string;
+  reference?: DiagnosticReference;
   location: ReportLocation;
   code: string;
   title: string;

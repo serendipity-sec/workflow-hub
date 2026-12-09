@@ -40,6 +40,222 @@ describe('buildReportDocument', () => {
     expect(doc.scopeNotes).toHaveLength(1);
   });
 
+  it('groups analysis gaps by node and counts distinct affected nodes', () => {
+    const sampleGap = report.analysisGaps[0]!;
+    const multiNode: ServiceReport = {
+      ...report,
+      analysisGaps: [
+        {
+          ...sampleGap,
+          id: 'g1',
+          code: 'code_a',
+          title: '코드 흐름 미지원',
+          location: { nodeKey: 'n5', pointer: '/nodes/5/parameters' },
+        },
+        {
+          ...sampleGap,
+          id: 'g2',
+          code: 'code_b',
+          title: '코드 흐름 미지원',
+          location: { nodeKey: 'n5', pointer: '/nodes/5/parameters/jsCode' },
+        },
+        {
+          ...sampleGap,
+          id: 'g3',
+          code: 'http_a',
+          title: '요청 목적지 미확인',
+          location: { nodeKey: 'n6', pointer: '/nodes/6/parameters/url' },
+        },
+        {
+          ...sampleGap,
+          id: 'g4',
+          code: 'wf_a',
+          title: '전체 공백',
+          location: { nodeKey: null, pointer: '' },
+        },
+      ],
+      counts: { ...report.counts, analysisGaps: 4 },
+    };
+    const doc = buildReportDocument(multiNode, run);
+    expect(doc.counts.analysisGaps).toBe(4);
+    expect(doc.counts.analysisGapNodes).toBe(2);
+    expect(
+      doc.analysisGapNodes.map((node) => ({
+        key: node.key,
+        totalCount: node.totalCount,
+      })),
+    ).toEqual([
+      { key: '/nodes/5', totalCount: 2 },
+      { key: '/nodes/6', totalCount: 1 },
+      { key: 'workflow', totalCount: 1 },
+    ]);
+    const md = toMarkdown(doc);
+    expect(md).toContain(
+      '- 분석하지 못한 곳: 노드 2곳 + 워크플로 전체 (세부 항목 4건)',
+    );
+    expect(md).toContain('### 노드 /nodes/5 (세부 항목 2건)');
+  });
+
+  it('merges same nodeKey with missing pointer and reflects truncated gap counts accurately', () => {
+    const sampleGap = report.analysisGaps[0]!;
+    const mergedAndTruncated: ServiceReport = {
+      ...report,
+      analysisGaps: [
+        {
+          ...sampleGap,
+          id: 'g1',
+          code: 'code_a',
+          location: { nodeKey: 'node-5-key', pointer: '/nodes/5/parameters' },
+        },
+        {
+          ...sampleGap,
+          id: 'g2',
+          code: 'code_b',
+          location: { nodeKey: ' node-5-key ', pointer: '' },
+        },
+      ],
+      counts: { ...report.counts, analysisGaps: 12 },
+      omitted: { ...report.omitted, analysisGaps: 10 },
+      truncated: true,
+    };
+    const doc = buildReportDocument(mergedAndTruncated, run);
+    expect(doc.counts.analysisGapNodes).toBe(1);
+    expect(doc.analysisGapNodes).toHaveLength(1);
+    expect(doc.analysisGapNodes[0]?.key).toBe('/nodes/5');
+    expect(doc.analysisGapNodes[0]?.totalCount).toBe(2);
+    expect(doc.counts.analysisGapSummary).toBe(
+      '표시된 노드 1곳 이상 (전체 세부 항목 12건)',
+    );
+  });
+
+  it('keeps identical node pointers from different workflow files separate', () => {
+    const sampleGap = report.analysisGaps[0]!;
+    const multiFile: ServiceReport = {
+      ...report,
+      analysisGaps: [
+        {
+          ...sampleGap,
+          id: 'p1',
+          code: 'code_a',
+          reference: { analysisKey: 'parent11aaaa', inputSha256: 'sha-p' },
+          location: { nodeKey: 'n0', pointer: '/nodes/0/parameters' },
+        },
+        {
+          ...sampleGap,
+          id: 'p2',
+          code: 'code_b',
+          reference: { analysisKey: 'parent11aaaa', inputSha256: 'sha-p' },
+          location: { nodeKey: 'n0', pointer: '/nodes/0/parameters/jsCode' },
+        },
+        {
+          ...sampleGap,
+          id: 'c1',
+          code: 'code_c',
+          reference: { analysisKey: 'child222bbbb', inputSha256: 'sha-c' },
+          location: { nodeKey: 'n0', pointer: '/nodes/0/parameters' },
+        },
+        {
+          ...sampleGap,
+          id: 'c2',
+          code: 'wf_c',
+          reference: { analysisKey: 'child222bbbb', inputSha256: 'sha-c' },
+          location: { nodeKey: null, pointer: '' },
+        },
+      ],
+      counts: { ...report.counts, analysisGaps: 4 },
+    };
+    const doc = buildReportDocument(multiFile, run);
+    expect(doc.counts.analysisGapNodes).toBe(2);
+    expect(doc.counts.analysisGapSummary).toBe(
+      '노드 2곳 + 워크플로 전체 (세부 항목 4건)',
+    );
+    expect(
+      doc.analysisGapNodes.map((node) => ({
+        key: node.key,
+        heading: node.heading,
+        totalCount: node.totalCount,
+      })),
+    ).toEqual([
+      {
+        key: 'parent11aaaa:/nodes/0',
+        heading: '파일 parent11 · 노드 /nodes/0',
+        totalCount: 2,
+      },
+      {
+        key: 'child222bbbb:/nodes/0',
+        heading: '파일 child222 · 노드 /nodes/0',
+        totalCount: 1,
+      },
+      {
+        key: 'child222bbbb:workflow',
+        heading: '파일 child222 · 워크플로 전체',
+        totalCount: 1,
+      },
+    ]);
+    const md = toMarkdown(doc);
+    expect(md).toContain('### 파일 parent11 · 노드 /nodes/0 (세부 항목 2건)');
+    expect(md).toContain('### 파일 child222 · 노드 /nodes/0 (세부 항목 1건)');
+  });
+
+  it('handles cards missing reference consistently in single-file and multi-file reports', () => {
+    const sampleGap = report.analysisGaps[0]!;
+    const singleMixed: ServiceReport = {
+      ...report,
+      analysisGaps: [
+        {
+          ...sampleGap,
+          id: 's1',
+          reference: { analysisKey: 'onlyfile1111', inputSha256: 'sha-1' },
+          location: { nodeKey: 'n0', pointer: '/nodes/0/parameters' },
+        },
+        {
+          ...sampleGap,
+          id: 's2',
+          reference: undefined,
+          location: { nodeKey: 'n0', pointer: '' },
+        },
+      ],
+      counts: { ...report.counts, analysisGaps: 2 },
+    };
+    const singleDoc = buildReportDocument(singleMixed, run);
+    expect(singleDoc.counts.analysisGapNodes).toBe(1);
+    expect(singleDoc.analysisGapNodes).toHaveLength(1);
+    expect(singleDoc.analysisGapNodes[0]?.key).toBe('/nodes/0');
+    expect(singleDoc.analysisGapNodes[0]?.totalCount).toBe(2);
+
+    const multiMixed: ServiceReport = {
+      ...report,
+      analysisGaps: [
+        {
+          ...sampleGap,
+          id: 'm1',
+          reference: { analysisKey: 'parent11aaaa', inputSha256: 'sha-p' },
+          location: { nodeKey: 'n0', pointer: '/nodes/0/parameters' },
+        },
+        {
+          ...sampleGap,
+          id: 'm2',
+          reference: { analysisKey: 'child222bbbb', inputSha256: 'sha-c' },
+          location: { nodeKey: 'n0', pointer: '/nodes/0/parameters' },
+        },
+        {
+          ...sampleGap,
+          id: 'm3',
+          reference: undefined,
+          location: { nodeKey: 'n0', pointer: '/nodes/0/parameters' },
+        },
+      ],
+      counts: { ...report.counts, analysisGaps: 3 },
+    };
+    const multiDoc = buildReportDocument(multiMixed, run);
+    expect(multiDoc.counts.analysisGapNodes).toBe(3);
+    expect(multiDoc.analysisGapNodes.map((n) => n.heading)).toEqual([
+      '파일 parent11 · 노드 /nodes/0',
+      '파일 child222 · 노드 /nodes/0',
+      '파일 미지정 · 노드 /nodes/0',
+    ]);
+  });
+
   it('lists what the workflow does', () => {
     expect(buildReportDocument(report, run).capabilities).toEqual([
       '웹 요청으로 시작',
