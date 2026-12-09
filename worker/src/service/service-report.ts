@@ -129,7 +129,7 @@ describe(
     "remote_host_permissions_and_directory_unverified",
     "ai_runtime_invocation_and_permissions_unverified",
     "model_tool_query_and_execution_unverified",
-    // Historical description only; 0.12.3 selects the dedicated guard guidance.
+    // Historical description only; 0.12.3 and later select the dedicated guard guidance.
     "code_guard_blocks_normal_path",
   ],
   "environmentChecks",
@@ -1511,12 +1511,17 @@ const legacyServiceReportVersions = new Set([
 
 export type ServiceReportRenderingProfile = "original" | "precision";
 
+/** Engines whose diagnostics use the current cause and disposition profile. */
+export function currentDiagnosticEngine(engineVersion: string): boolean {
+  return ["0.12.3", "0.12.4"].includes(engineVersion);
+}
+
 /** Two historical builds used 0.12.1; both exact presentations remain readable. */
 export function serviceReportRenderingProfiles(
   report: AssessmentReport,
 ): readonly ServiceReportRenderingProfile[] {
   if (report.engineVersion === "0.12.1") return ["original", "precision"];
-  return ["0.12.2", "0.12.3"].includes(report.engineVersion)
+  return ["0.12.2", "0.12.3", "0.12.4"].includes(report.engineVersion)
     ? ["precision"]
     : ["original"];
 }
@@ -1535,9 +1540,13 @@ export function buildServiceReport(
   // Reproduce historical artifacts and their LLM binding with their old semantics.
   const scoped = !legacyServiceReportVersions.has(report.engineVersion);
   const reachabilityScoped = scoped && report.engineVersion !== "0.9.0";
-  const extendedDiagnostics = ["0.12.0", "0.12.1", "0.12.2", "0.12.3"].includes(
-    report.engineVersion,
-  );
+  const extendedDiagnostics = [
+    "0.12.0",
+    "0.12.1",
+    "0.12.2",
+    "0.12.3",
+    "0.12.4",
+  ].includes(report.engineVersion);
   const groupAnalysisGaps = extendedDiagnostics;
   const output: ServiceReport = {
     serviceReportVersion: scoped ? "1.1.0" : "1.0.0",
@@ -1789,7 +1798,7 @@ export function buildServiceReport(
       }
       for (const diagnostic of rule.diagnostics) {
         const legacyDescription =
-          (report.engineVersion === "0.12.3" &&
+          (currentDiagnosticEngine(report.engineVersion) &&
           diagnostic.code === "code_guard_blocks_normal_path"
             ? extendedDiagnosticDescriptions.get(diagnostic.code)
             : undefined) ??
@@ -1799,7 +1808,7 @@ export function buildServiceReport(
             : undefined);
         const cause = classifyCoverageCause(diagnostic.code, {
           extended: extendedDiagnostics,
-          current: report.engineVersion === "0.12.3",
+          current: currentDiagnosticEngine(report.engineVersion),
         });
         const known =
           legacyDescription !== undefined ||
@@ -1807,7 +1816,7 @@ export function buildServiceReport(
         const group = scoped
           ? serviceDiagnosticDisposition(diagnostic.code, {
               extended: extendedDiagnostics,
-              current: report.engineVersion === "0.12.3",
+              current: currentDiagnosticEngine(report.engineVersion),
             })
           : (legacyDescription ?? unknownDiagnostic).group;
         const description =

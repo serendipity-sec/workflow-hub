@@ -20,6 +20,7 @@ import { stableId } from "../contracts/static-contract.js";
 import { serviceDiagnosticDisposition } from "../service/service-scope.js";
 import {
   classifyFieldRole,
+  fullTextDataReasonCodes,
   programLiteralSegments,
   templateLiteralSegments,
 } from "../workflow/field-semantics.js";
@@ -353,7 +354,7 @@ export function nativeNlpScope(
     if (role.role === "template_text" || field.value.startsWith("="))
       return "template";
     if (role.role === "data_value") {
-      if (role.reasonCode !== "webhook_route_path") {
+      if (!fullTextDataReasonCodes.has(role.reasonCode)) {
         try {
           if (
             field.value.trim().startsWith("{") ||

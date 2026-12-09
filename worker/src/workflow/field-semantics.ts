@@ -6,7 +6,7 @@ import { builtinProofs } from "./js-builtin-proofs.js";
 import { screenCodeEffects } from "./code-effect-screen.js";
 import { isObject } from "./static-context.js";
 
-export const fieldSemanticsVersion = "1.0.0";
+export const fieldSemanticsVersion = "1.1.0";
 export const fieldSourceRevision = "86dff76e10efba250a4d3e57760e4eb5d2bbea25";
 export type FieldRole =
   | "schema_key"
@@ -41,7 +41,499 @@ function semantics(
   };
 }
 
-/** Roles come from a pinned node schema, never from uploaded labels or comments. */
+/** Top-level properties of the n8n node interface at the pinned revision. */
+const nodeInterfaceProperties = new Set([
+  "id",
+  "name",
+  "typeVersion",
+  "type",
+  "position",
+  "disabled",
+  "notes",
+  "notesInFlow",
+  "retryOnFail",
+  "maxTries",
+  "waitBetweenTries",
+  "alwaysOutputData",
+  "executeOnce",
+  "onError",
+  "continueOnFail",
+  "customTelemetryTags",
+  "parameters",
+  "credentials",
+  "webhookId",
+  "extendsCredential",
+  "rewireOutputLogTo",
+  "forceCustomOperation",
+]);
+
+type StandardFieldRule = {
+  node: (node: NormalizedNode) => boolean;
+  path: RegExp;
+  role: "schema_key" | "enum_or_selector" | "data_value";
+  reasonCode: string;
+  /** Selector values must match the pinned option list exactly. */
+  values?: readonly string[];
+  /** Values with a fixed generated form; any other value keeps its old role. */
+  pattern?: RegExp;
+};
+
+function nodeOf(
+  types: readonly string[],
+  versions: readonly number[],
+  when: (node: NormalizedNode) => boolean = () => true,
+) {
+  return (node: NormalizedNode) =>
+    types.includes(node.type) &&
+    versions.includes(node.typeVersion) &&
+    when(node);
+}
+
+const postgresNode = nodeOf(
+  ["n8n-nodes-base.postgres", "n8n-nodes-base.postgresTool"],
+  [2, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8],
+);
+const emailSendNode = nodeOf(["n8n-nodes-base.emailSend"], [2, 2.1]);
+const ifFilterNode = nodeOf(["n8n-nodes-base.if"], [2, 2.1, 2.2, 2.3, 2.4]);
+const scheduleNode = nodeOf(
+  ["n8n-nodes-base.scheduleTrigger"],
+  [1, 1.1, 1.2, 1.3, 1.4],
+);
+const formTriggerNode = nodeOf(["n8n-nodes-base.formTrigger"], [2.2, 2.3]);
+const chatTriggerNode = nodeOf(
+  ["@n8n/n8n-nodes-langchain.chatTrigger"],
+  [1, 1.1],
+);
+const telegramNode = nodeOf(["n8n-nodes-base.telegram"], [1, 1.1, 1.2]);
+const telegramMessageNode = nodeOf(
+  ["n8n-nodes-base.telegram"],
+  [1, 1.1, 1.2],
+  (node) =>
+    node.parameters.resource === undefined ||
+    node.parameters.resource === "message",
+);
+const youTubeNode = nodeOf(["n8n-nodes-base.youTube"], [1]);
+const youTubeVideoNode = nodeOf(
+  ["n8n-nodes-base.youTube"],
+  [1],
+  (node) => node.parameters.resource === "video",
+);
+/**
+ * n8n's tool generation (`convertNodeToAiTool` in
+ * packages/cli/src/tool-generation/ai-tools.ts) appends `Tool` to a
+ * usableAsTool node and adds `descriptionType` and `toolDescription` with one
+ * definition for every type and version, so this matcher is not version-pinned.
+ * At the pinned revision no n8n-nodes-base node is natively named `*Tool`.
+ */
+const generatedToolNode = (node: NormalizedNode) =>
+  /^n8n-nodes-base\.[A-Za-z0-9]+Tool$/.test(node.type);
+const filterOperandTypes = [
+  "string",
+  "number",
+  "boolean",
+  "array",
+  "object",
+  "dateTime",
+  "any",
+];
+const filterOperations = [
+  "exists",
+  "notExists",
+  "empty",
+  "notEmpty",
+  "equals",
+  "notEquals",
+  "contains",
+  "notContains",
+  "startsWith",
+  "notStartsWith",
+  "endsWith",
+  "notEndsWith",
+  "regex",
+  "notRegex",
+  "gt",
+  "lt",
+  "gte",
+  "lte",
+  "after",
+  "before",
+  "afterOrEquals",
+  "beforeOrEquals",
+  "true",
+  "false",
+  "lengthEquals",
+  "lengthNotEquals",
+  "lengthGt",
+  "lengthLt",
+  "lengthGte",
+  "lengthLte",
+];
+const formFieldTypes = [
+  "checkbox",
+  "html",
+  "date",
+  "dropdown",
+  "email",
+  "file",
+  "hiddenField",
+  "number",
+  "password",
+  "radio",
+  "text",
+  "textarea",
+];
+
+/**
+ * Standard fields seen in public workflows, checked against the pinned n8n
+ * source. Data fields keep every recognizer; selectors only match exact options.
+ */
+const standardFieldRules: readonly StandardFieldRule[] = [
+  {
+    node: nodeOf(["n8n-nodes-base.stickyNote"], [1]),
+    path: /^\/parameters\/color$/,
+    role: "enum_or_selector",
+    reasonCode: "sticky_note_color",
+    // Presets 1-7 or a custom #RRGGBB colour.
+    pattern: /^(?:[1-7]|#[0-9A-Fa-f]{6})$/,
+  },
+  {
+    node: postgresNode,
+    path: /^\/parameters\/operation$/,
+    role: "enum_or_selector",
+    reasonCode: "postgres_operation_enum",
+    values: [
+      "deleteTable",
+      "executeQuery",
+      "insert",
+      "upsert",
+      "select",
+      "update",
+    ],
+  },
+  {
+    node: postgresNode,
+    path: /^\/parameters\/(?:schema|table)\/mode$/,
+    role: "enum_or_selector",
+    reasonCode: "postgres_locator_mode",
+    values: ["list", "name"],
+  },
+  {
+    node: postgresNode,
+    path: /^\/parameters\/(?:schema|table)\/(?:value|cachedResultName)$/,
+    role: "data_value",
+    reasonCode: "postgres_table_reference",
+  },
+  {
+    node: postgresNode,
+    path: /^\/parameters\/(?:columns\/mappingMode|dataMode)$/,
+    role: "enum_or_selector",
+    reasonCode: "postgres_mapping_mode",
+    values: ["defineBelow", "autoMapInputData"],
+  },
+  {
+    node: postgresNode,
+    path: /^\/parameters\/options\/queryReplacement$/,
+    role: "data_value",
+    reasonCode: "postgres_query_parameters",
+  },
+  {
+    node: generatedToolNode,
+    path: /^\/parameters\/descriptionType$/,
+    role: "enum_or_selector",
+    reasonCode: "ai_tool_description_type",
+    values: ["auto", "manual"],
+  },
+  {
+    node: generatedToolNode,
+    path: /^\/parameters\/toolDescription$/,
+    role: "data_value",
+    reasonCode: "ai_tool_description",
+  },
+  {
+    node: emailSendNode,
+    path: /^\/parameters\/operation$/,
+    role: "enum_or_selector",
+    reasonCode: "email_operation_enum",
+    values: ["send", "sendAndWait"],
+  },
+  {
+    node: emailSendNode,
+    path: /^\/parameters\/emailFormat$/,
+    role: "enum_or_selector",
+    reasonCode: "email_format_enum",
+    values: ["text", "html", "both"],
+  },
+  {
+    node: emailSendNode,
+    path: /^\/parameters\/(?:fromEmail|toEmail|subject|text|html|options\/ccEmail|options\/bccEmail)$/,
+    role: "data_value",
+    reasonCode: "email_message_data",
+  },
+  {
+    node: ifFilterNode,
+    path: /^\/parameters\/conditions\/combinator$/,
+    role: "enum_or_selector",
+    reasonCode: "filter_combinator",
+    values: ["and", "or"],
+  },
+  {
+    node: ifFilterNode,
+    path: /^\/parameters\/conditions\/options\/typeValidation$/,
+    role: "enum_or_selector",
+    reasonCode: "filter_type_validation",
+    values: ["strict", "loose"],
+  },
+  {
+    node: ifFilterNode,
+    path: /^\/parameters\/conditions\/conditions\/\d+\/id$/,
+    role: "schema_key",
+    reasonCode: "filter_condition_id",
+    // n8n generates UUIDs; hand-written templates number them (condition-1).
+    pattern:
+      /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|condition[-_]\d{1,4})$/,
+  },
+  {
+    node: ifFilterNode,
+    path: /^\/parameters\/conditions\/conditions\/\d+\/operator\/(?:type|rightType)$/,
+    role: "enum_or_selector",
+    reasonCode: "filter_operand_type",
+    values: filterOperandTypes,
+  },
+  {
+    node: ifFilterNode,
+    path: /^\/parameters\/conditions\/conditions\/\d+\/operator\/operation$/,
+    role: "enum_or_selector",
+    reasonCode: "filter_operation",
+    values: filterOperations,
+  },
+  {
+    node: ifFilterNode,
+    path: /^\/parameters\/conditions\/conditions\/\d+\/(?:leftValue|rightValue)$/,
+    role: "data_value",
+    reasonCode: "filter_operand",
+  },
+  {
+    node: scheduleNode,
+    path: /^\/parameters\/rule\/interval\/\d+\/field$/,
+    role: "enum_or_selector",
+    reasonCode: "schedule_interval_unit",
+    values: [
+      "seconds",
+      "minutes",
+      "hours",
+      "days",
+      "weeks",
+      "months",
+      "cronExpression",
+    ],
+  },
+  {
+    node: scheduleNode,
+    path: /^\/parameters\/rule\/interval\/\d+\/expression$/,
+    role: "data_value",
+    reasonCode: "schedule_cron_expression",
+  },
+  {
+    node: formTriggerNode,
+    path: /^\/parameters\/formFields\/values\/\d+\/fieldType$/,
+    role: "enum_or_selector",
+    reasonCode: "form_field_type",
+    values: formFieldTypes,
+  },
+  {
+    node: formTriggerNode,
+    path: /^\/parameters\/responseMode$/,
+    role: "enum_or_selector",
+    reasonCode: "form_response_mode",
+    values: ["onReceived", "lastNode"],
+  },
+  {
+    node: formTriggerNode,
+    path: /^\/parameters\/authentication$/,
+    role: "enum_or_selector",
+    reasonCode: "form_authentication_mode",
+    values: ["basicAuth", "none"],
+  },
+  {
+    node: formTriggerNode,
+    path: /^\/parameters\/(?:formTitle|formDescription|formFields\/values\/\d+\/(?:fieldLabel|placeholder|acceptFileTypes|fieldOptions\/values\/\d+\/option))$/,
+    role: "data_value",
+    reasonCode: "form_definition_text",
+  },
+  {
+    node: nodeOf(["n8n-nodes-base.form"], [1, 2.3, 2.4, 2.5]),
+    path: /^\/parameters\/operation$/,
+    role: "enum_or_selector",
+    reasonCode: "form_page_operation",
+    values: ["page", "completion"],
+  },
+  {
+    node: chatTriggerNode,
+    path: /^\/parameters\/authentication$/,
+    role: "enum_or_selector",
+    reasonCode: "chat_authentication_mode",
+    values: ["basicAuth", "n8nUserAuth", "none"],
+  },
+  {
+    node: chatTriggerNode,
+    path: /^\/parameters\/mode$/,
+    role: "enum_or_selector",
+    reasonCode: "chat_trigger_mode",
+    values: ["hostedChat", "webhook"],
+  },
+  {
+    node: chatTriggerNode,
+    path: /^\/parameters\/options\/responseMode$/,
+    role: "enum_or_selector",
+    reasonCode: "chat_response_mode",
+    values: ["lastNode", "responseNode"],
+  },
+  {
+    node: chatTriggerNode,
+    path: /^\/parameters\/(?:initialMessages|options\/(?:title|subtitle|inputPlaceholder|customCss))$/,
+    role: "data_value",
+    reasonCode: "chat_interface_text",
+  },
+  {
+    node: telegramNode,
+    path: /^\/parameters\/resource$/,
+    role: "enum_or_selector",
+    reasonCode: "telegram_resource_enum",
+    values: ["chat", "callback", "file", "message"],
+  },
+  {
+    node: telegramMessageNode,
+    path: /^\/parameters\/operation$/,
+    role: "enum_or_selector",
+    reasonCode: "telegram_message_operation",
+    values: [
+      "deleteMessage",
+      "editMessageText",
+      "pinChatMessage",
+      "sendAnimation",
+      "sendAudio",
+      "sendChatAction",
+      "sendDocument",
+      "sendLocation",
+      "sendMediaGroup",
+      "sendMessage",
+      "sendMessageDraft",
+      "sendRichMessage",
+      "sendRichMessageDraft",
+      "sendAndWait",
+      "sendPhoto",
+      "sendSticker",
+      "sendVideo",
+      "unpinChatMessage",
+    ],
+  },
+  {
+    node: telegramNode,
+    path: /^\/parameters\/(?:chatId|text|additionalFields\/[^/]+)$/,
+    role: "data_value",
+    reasonCode: "telegram_message_data",
+  },
+  {
+    node: nodeOf(["@n8n/n8n-nodes-langchain.lmChatOpenAi"], [1.2]),
+    path: /^\/parameters\/model\/mode$/,
+    role: "enum_or_selector",
+    reasonCode: "ai_model_locator_mode",
+    values: ["list", "id"],
+  },
+  {
+    node: nodeOf(["@n8n/n8n-nodes-langchain.lmChatOpenAi"], [1.2]),
+    path: /^\/parameters\/model\/(?:value|cachedResultName)$/,
+    role: "data_value",
+    reasonCode: "ai_model_reference",
+  },
+  {
+    node: nodeOf(["@n8n/n8n-nodes-langchain.lmChatGoogleGemini"], [1]),
+    path: /^\/parameters\/modelName$/,
+    role: "data_value",
+    reasonCode: "ai_model_reference",
+  },
+  {
+    node: nodeOf(["@n8n/n8n-nodes-langchain.agent"], [2, 2.1, 2.2]),
+    path: /^\/parameters\/(?:text|options\/systemMessage)$/,
+    role: "data_value",
+    reasonCode: "ai_prompt_text",
+  },
+  {
+    node: nodeOf(["@n8n/n8n-nodes-langchain.toolCode"], [1, 1.1, 1.2, 1.3]),
+    path: /^\/parameters\/description$/,
+    role: "data_value",
+    reasonCode: "ai_tool_description",
+  },
+  {
+    node: nodeOf(["n8n-nodes-base.dropbox"], [1]),
+    path: /^\/parameters\/authentication$/,
+    role: "enum_or_selector",
+    reasonCode: "dropbox_authentication_mode",
+    values: ["accessToken", "oAuth2"],
+  },
+  {
+    node: youTubeNode,
+    path: /^\/parameters\/resource$/,
+    role: "enum_or_selector",
+    reasonCode: "youtube_resource_enum",
+    values: ["channel", "playlist", "playlistItem", "video", "videoCategory"],
+  },
+  {
+    node: youTubeVideoNode,
+    path: /^\/parameters\/operation$/,
+    role: "enum_or_selector",
+    reasonCode: "youtube_video_operation",
+    values: ["delete", "get", "getAll", "rate", "update", "upload"],
+  },
+  {
+    node: nodeOf(["n8n-nodes-base.httpRequest"], reviewedHttpVersions),
+    path: /^\/parameters\/bodyParameters\/parameters\/\d+\/parameterType$/,
+    role: "enum_or_selector",
+    reasonCode: "http_multipart_parameter_type",
+    values: ["formBinaryData", "formData"],
+  },
+  {
+    node: nodeOf(["n8n-nodes-base.httpRequest"], reviewedHttpVersions),
+    path: /^\/parameters\/bodyParameters\/parameters\/\d+\/inputDataFieldName$/,
+    role: "data_value",
+    reasonCode: "http_multipart_binary_field",
+  },
+];
+
+function standardNodeFieldSemantics(
+  node: NormalizedNode,
+  path: string,
+  value: string,
+): FieldSemantics | undefined {
+  // Expressions keep the template role, whatever field holds them.
+  if (value.startsWith("=")) return undefined;
+  for (const rule of standardFieldRules) {
+    if (!rule.node(node) || !rule.path.test(path)) continue;
+    if (rule.values && !rule.values.includes(value)) continue;
+    if (rule.pattern && !rule.pattern.test(value)) continue;
+    return semantics(rule.role, rule.reasonCode);
+  }
+  return undefined;
+}
+
+/**
+ * These data fields were unclassified before 0.12.4 and were scanned as whole
+ * text. They keep that scope even when the value parses as JSON, so object
+ * keys stay visible to named-entity recognition.
+ */
+export const fullTextDataReasonCodes: ReadonlySet<string> = new Set([
+  "webhook_route_path",
+  "node_unrecognized_property",
+  ...standardFieldRules
+    .filter((rule) => rule.role === "data_value")
+    .map((rule) => rule.reasonCode),
+]);
+
+/**
+ * Roles come from a pinned node schema, never from uploaded labels or comments.
+ * The only unversioned rules are the two fields n8n's tool generation adds to
+ * every generated `*Tool` node (see `generatedToolNode`).
+ */
 export function classifyFieldRole(
   context: Pick<Context, "nodes">,
   field: ScalarField,
@@ -71,6 +563,11 @@ export function classifyFieldRole(
       path === "/parameters/content")
   )
     return semantics("instruction_prose", "node_instruction_text");
+  // n8n never reads node properties outside its node interface. Keep them as
+  // data so every recognizer still runs, without reporting an unknown role.
+  const nodeProperty = /^\/([^/]+)/.exec(path)?.[1];
+  if (nodeProperty !== undefined && !nodeInterfaceProperties.has(nodeProperty))
+    return semantics("data_value", "node_unrecognized_property");
   if (
     node.type === "n8n-nodes-base.httpRequest" &&
     reviewedHttpVersions.includes(node.typeVersion)
@@ -279,7 +776,7 @@ export function classifyFieldRole(
   }
   if (
     (node.type === "n8n-nodes-base.if" &&
-      [1, 2, 2.1, 2.2, 2.3].includes(node.typeVersion)) ||
+      [1, 2, 2.1, 2.2, 2.3, 2.4].includes(node.typeVersion)) ||
     (node.type === "n8n-nodes-base.switch" &&
       [1, 2, 3, 3.1, 3.2, 3.3].includes(node.typeVersion))
   ) {
@@ -384,6 +881,8 @@ export function classifyFieldRole(
           : "webhook_response_header_value",
       );
   }
+  const standard = standardNodeFieldSemantics(node, path, field.value);
+  if (standard) return standard;
   if (field.value.startsWith("="))
     return semantics("template_text", "n8n_expression_marker");
   return semantics("unknown", "field_role_unresolved");

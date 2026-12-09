@@ -366,7 +366,7 @@ export async function assessBytes(
         );
     const report = {
       assessmentVersion: "1.1.0",
-      engineVersion: "0.12.3",
+      engineVersion: "0.12.4",
       inputSha256,
       execution: "not_run",
       boundary: { kind: "caller_managed", isolationVerified: false },

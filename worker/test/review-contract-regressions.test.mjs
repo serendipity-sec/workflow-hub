@@ -95,7 +95,7 @@ test("R13 public structured errors are not whole input; real whole origins and s
 test("R15 error headers use current versions and reject mismatched pairs without breaking legacy errors", () => {
   const current = assessmentError("0".repeat(64), "assessment_failed");
   assert.equal(current.assessmentVersion, "1.1.0");
-  assert.equal(current.engineVersion, "0.12.3");
+  assert.equal(current.engineVersion, "0.12.4");
   assert.equal(assessmentReportSchema.safeParse(current).success, true);
   assert.equal(
     assessmentReportSchema.safeParse({ ...current, engineVersion: "0.11.0" })
