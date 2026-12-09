@@ -18,7 +18,7 @@ Workflow Hub의 `worker/`에서 n8n JSON을 정적으로 분석합니다. 결과
 
 0.9.0은 실행 환경·권한·정책을 사용자 입력 대신 사용 전 주의사항으로 제공하고, 개인정보 문맥 모델의 언어·완전성만 서비스 미완료 사유에서 제외합니다. 기존 개인정보·비밀정보 탐지는 유지합니다. [Code 내장 함수](docs/code-builtins.md), [로컬 데이터 효과와 오류 출력](docs/data-effects.md), [AI 문서·임베딩·벡터 저장소 경로](docs/ai-flow.md)와 마지막 Code 노드의 부수 효과 검사를 보완합니다. 원시 `partial`은 보존하고, 실제 미해석 경로·고위험 후보·정책 차단은 서비스 1.1.0 결과의 검토 필요 상태로 전달합니다. [변경·검증 기록](docs/service-scope-0.9.0.md)을 확인하세요.
 
-검사 엔진의 **`assess`**는 계속 사용할 수 있습니다. 필드 흐름·커넥터 전송·실제 NLP/Python AST·SQL AST·정적 AI 연결·정책·환경/패키지 근거·자식 정의·수정안을 연결합니다. Docker에서 네트워크·파일 쓰기·자원을 제한합니다. [통합 검사 실행법과 지원 범위](docs/assessment.md), [0.6.0의 Code·커넥터·AI 확장](docs/static-expansion.md), [SEC 사례 25개 대응표](docs/assessment-evidence.md)를 확인하세요. 현재 백엔드 계약과의 검증 결과 및 Lambda 어댑터의 로컬 준비 상태는 [인계 문서](docs/integration-handoff.md)에서 확인합니다. 팀 AWS 배포·VPC·IAM·SQS 검증은 별도로 남습니다.
+검사 엔진의 **`assess`**는 계속 사용할 수 있습니다. 필드 흐름·커넥터 전송·실제 NLP/Python AST·SQL AST·정적 AI 연결·정책·환경/패키지 근거·자식 정의·수정안을 연결합니다. Docker에서 네트워크·파일 쓰기·자원을 제한합니다. [통합 검사 실행법과 지원 범위](docs/assessment.md), [0.6.0의 Code·커넥터·AI 확장](docs/static-expansion.md), [SEC 사례 25개 대응표](docs/assessment-evidence.md)를 확인하세요. 현재 백엔드 계약과의 검증 결과 및 Lambda 어댑터의 로컬 준비 상태는 [인계 문서](docs/integration-handoff.md)에서 확인합니다. 워커는 운영 환경(NAT 없는 Private Subnet의 컨테이너 이미지 Lambda, SQS 트리거)에 배포되어 동작을 확인했습니다. 상세 검증 기록은 인계 문서를 따릅니다.
 
 [엔진 0.3.0의 공개 템플릿 15개 검증](docs/public-service-validation.md), [0.4.0의 구현·검증 범위](docs/worker-completion.md)를 보존합니다. 0.5.0은 같은 15개 원본에서 알려진 노드 버전·표현식·제목 오탐·장문 검사와 분기 보호 조건을 보완했습니다. 15개 모두 남은 범위가 있어 `partial`이며, 실패나 전체 안전을 뜻하지 않습니다. [보완 결과와 원본별 남은 조건](docs/public-partial-followup.md), [전체 결과 비교 계약](docs/assessment-comparison.md)을 확인하세요.
 
@@ -46,7 +46,7 @@ node dist/cli.js compare-static .\before-report.json .\after-report.json
 
 Linux에서는 `WORKER_GITLEAKS_PATH=/absolute/path/to/gitleaks node dist/cli.js scan workflow.json`으로 실행합니다. 경로가 없거나 도구 실행에 실패하면 해당 검사의 누락을 `partial`과 진단 코드로 남깁니다. 보고서의 `analyzed`는 선언된 프로파일의 검사 완료이며 안전 판정이 아닙니다. CLI 종료 코드 0도 경고 없음이나 안전을 의미하지 않습니다. `rules[].coverage`와 `findings`, `diagnostics`를 함께 확인해야 합니다.
 
-[기본 구현 명세](docs/implementation-plan.md), [기본 흐름 지원표](docs/flow-profiles.md), [설정·코드 지원표](docs/settings-profiles.md), [오픈소스 선택과 실제 검증](docs/oss-decisions.md), [기본 10개 항목 검증 기록](docs/static-validation.md)을 보존합니다. `scan` 계약은 `2.0.0`, 현재 엔진 `0.12.3`의 통합 `assess` 계약은 `assessmentVersion: 1.1.0`이며 기존 `1.0.0` 결과도 읽습니다. 구현된 백엔드 계약은 [SCAN_API_CONTRACT](../docs/SCAN_API_CONTRACT.md)를 따릅니다. 로컬 연결 검증과 팀 배포·VPC·IAM·SQS 검증은 구분합니다.
+[기본 구현 명세](docs/implementation-plan.md), [기본 흐름 지원표](docs/flow-profiles.md), [설정·코드 지원표](docs/settings-profiles.md), [오픈소스 선택과 실제 검증](docs/oss-decisions.md), [기본 10개 항목 검증 기록](docs/static-validation.md)을 보존합니다. `scan` 계약은 `2.0.0`, 현재 엔진 `0.12.3`의 통합 `assess` 계약은 `assessmentVersion: 1.1.0`이며 기존 `1.0.0` 결과도 읽습니다. 구현된 백엔드 계약은 [SCAN_API_CONTRACT](../docs/SCAN_API_CONTRACT.md)를 따릅니다. 로컬 연결 검증과 팀 배포·VPC·IAM·SQS 검증은 구분하며, 운영 환경 배포는 동작을 확인했습니다.
 
 이전 SQL 계약과 모의 API 경로는 검증 이력과 함께 유지합니다. 다음 명령은 기존 `1.0.0` SQL 계약의 합성 작업을 분석합니다.
 
