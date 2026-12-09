@@ -3,7 +3,10 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { createContext } from "../dist/workflow/static-context.js";
 import { classifyFieldRole } from "../dist/workflow/field-semantics.js";
-import { nativeNlpScope } from "../dist/runtime/native-inspection.js";
+import {
+  analyzeNativeInspection,
+  nativeNlpScope,
+} from "../dist/runtime/native-inspection.js";
 import {
   buildServiceReport,
   currentDiagnosticEngine,
@@ -154,6 +157,83 @@ test("#106: filter condition ids are schema keys only in generated forms", () =>
     assert.equal(id(index).role, "unknown", String(index));
     assert.equal(id(index).scope, "data", String(index));
   }
+});
+
+test("#106: sticky notes leave no unresolved role and keep content candidates", () => {
+  const ctx = contextOf([
+    node(
+      "Note",
+      "n8n-nodes-base.stickyNote",
+      1,
+      {
+        content: "## Setup\nAsk Jane Smith (jane@example.com) for access.",
+        height: 240,
+        width: 320,
+        color: 5,
+      },
+      { cid: "Ikphbm", creator: "Jane Smith" },
+    ),
+    node("Custom", "n8n-nodes-base.stickyNote", 1, { color: "#FFFFFF" }),
+  ]);
+  // Same selection as the native helper input; an unknown role there is what
+  // raises nlp_field_role_unresolved.
+  const helperFields = ctx.fields.filter(
+    (field) =>
+      field.value.trim().length > 0 &&
+      (field.kind === "value" || /[@\d:]/.test(field.value)),
+  );
+  assert.ok(helperFields.length > 0);
+  for (const field of helperFields)
+    assert.notEqual(
+      classifyFieldRole(ctx, field).role,
+      "unknown",
+      field.pointer,
+    );
+  // The note body keeps the full prose scope, so every recognizer still runs.
+  const content = ctx.fields.find(
+    (field) =>
+      field.kind === "value" && field.pointer === "/nodes/0/parameters/content",
+  );
+  assert.equal(classifyFieldRole(ctx, content).role, "instruction_prose");
+  assert.equal(nativeNlpScope(content, ctx), "prose");
+  const start = content.value.indexOf("Jane Smith");
+  const [pii] = analyzeNativeInspection(ctx, {
+    tool: "native_inspection",
+    version: "2.0.0",
+    modes: [
+      {
+        mode: "nlp",
+        status: "completed",
+        findings: [
+          {
+            fieldIndex: content.index,
+            code: "nlp_person_candidate",
+            start,
+            end: start + "Jane Smith".length,
+            line: 2,
+            analysis: {
+              recognizerId: "SpacyRecognizer",
+              score: 0.85,
+              role: "instruction_prose",
+              disposition: "candidate",
+              reasonCode: "recognizer_candidate",
+              spanScope: "exact",
+              offsetEncoding: "unicode_code_points",
+            },
+          },
+        ],
+        diagnostics: [],
+        versions: {
+          python: "3.12.10",
+          presidio: "2.2.366",
+          spacy: "3.8.18",
+          model: "en_core_web_sm@3.8.0",
+        },
+      },
+    ],
+  });
+  assert.equal(pii.findings.length, 1);
+  assert.equal(pii.findings[0].location.nodeKey, ctx.nodes[0].key);
 });
 
 test("#106: sticky note colours are selectors only for presets and #RRGGBB", () => {
