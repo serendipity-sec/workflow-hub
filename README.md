@@ -1,59 +1,138 @@
 # Workflow Hub
 
-외부에서 구한 n8n 워크플로를 내 계정·데이터에 연결하기 전에 위험 근거와 사용 조건을 확인하고, 수정·재검사한 정확한 버전을 선택하도록 돕는 서비스를 목표로 합니다. 프론트엔드, 백엔드, 보안 워커는 이 저장소의 `frontend/`, `backend/`, `worker/`에서 관리합니다.
+외부에서 구한 n8n 워크플로를 내 계정·데이터에 연결하기 전에 위험 근거와 사용 조건을 확인하고, 수정·재검사한 정확한 버전을 고르도록 돕는 서비스입니다.
 
-> 보안 워커는 10개 범주의 정적 검사와 [통합 assess](worker/docs/assessment.md)를 구현했습니다. 필드 흐름·정책/환경 근거·수정·재검사를 지원 프로파일 안에서 검증하며, 실제 팀 API와 사용자 파일의 서비스 흐름은 별도 연동 대상입니다.
+- 운영 URL: https://app.workflow-hub.site
 
-## 제품 목표와 검토 중인 기능
+프론트엔드, 백엔드, 보안 워커는 이 저장소의 `frontend/`, `backend/`, `worker/`에서 관리합니다.
 
-- Google 계정 로그인과 개인 비공개 워크플로 관리
-- 원본과 수정본을 덮어쓰지 않는 버전 관리 및 다운로드
-- 버전별 보안 검사와 노드·필드·데이터 흐름에 연결된 근거 제공
-- 이전 버전과 비교한 새 위험, 해소된 위험, 분석하지 못한 부분 표시
-- 수정 안내, 수정본 업로드, 새 버전 생성, 재검사의 연결
-- 사용 조건과 검사 범위를 포함한 특정 버전 공개·재사용
+## 서비스 소개
 
-1차 서비스는 대표 위험 경로의 근거 표시, 수정본 재검사·비교, 특정 버전 공개·다운로드를 연결합니다. 워커의 [최초 SQL 범위](worker/docs/contract.md#지원-범위)는 보존했고, #14에서 [확장 정적 프로파일](worker/docs/assessment.md)과 제한된 수정 도구를 추가했습니다. 실제 환경·패키지 수집과 서비스 연결, AI 동적 평가는 별도 환경에서 검증해야 합니다. 공개 정책의 실제 집행은 서비스 구현 대상입니다. 제품 단계는 [개발 계획](docs/PLAN.md#5-단계별-구현-순서-제안)을 따릅니다.
+외부 워크플로는 어떤 노드·필드·데이터 흐름이 위험한지 눈에 잘 보이지 않고, 수정본이 다시 안전해졌는지 비교하기도 어렵습니다. Workflow Hub는 다음을 제공합니다.
 
-검사 결과는 확인한 범위의 근거를 제공하며, 모든 실행 환경에서의 안전성을 보증하는 표시로 사용하지 않습니다. 파일·검사 버전과 미지원·실패 상태는 처음부터 기록하고, 고급 기능의 미구현을 안전 판정으로 바꾸지 않습니다.
+- 워크플로를 버전별로 보관하고, 원본을 덮어쓰지 않으면서 수정본을 새 버전으로 등록합니다.
+- 버전마다 자동으로 보안 검사를 실행하고, 노드·필드·데이터 흐름에 연결된 근거를 보여 줍니다.
+- 검사한 정확한 버전만 골라 공개하고, 다른 사용자가 로그인 후 내려받게 합니다.
 
-n8n의 템플릿 심사·보안 감사·버전 리뷰, 제3자 공유 경로, 공개 검사기의 흐름 분석·보안 변경 비교를 비교 기준으로 삼습니다. 검증이 실제 작업 값과 경로에 적용되는지 분석하고, 사용자의 허용 목적지·데이터 정책과 수정 효과를 연결하는 것이 차별화 후보입니다. 기존 도구보다 정확하거나 악성 워크플로를 모두 막는다고 확인된 상태는 아닙니다. 조사 출처, 공개 취약 사례와 악성 패키지의 구분, 해결 범위 및 비교 계획은 [차별화 근거와 검증 계획](docs/DIFFERENTIATION.md)을 참고하세요.
+검사 결과는 확인한 범위의 근거이며 모든 실행 환경에서의 안전을 보증하는 표시가 아닙니다.
 
-## 현재 구현 상태
+## 주요 기능
 
-저장소의 코드와 백엔드의 OpenAPI 문서(Swagger UI) 기준입니다. 외부 서비스는 배포 환경에서 연결을 검증해야 합니다.
+운영 URL에서 동작을 확인한 기능입니다. 상세 규칙(버전 번호, 삭제·복구, 저장 위치 등)은 [기능별 동작 규칙](docs/FEATURES.md)에 있습니다.
 
-| 영역                         | 상태                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 프론트·백엔드 기반           | 실행 구조, Google 로그인(Supabase)·JWT 검증, 개발 도구·검사 설정이 있음. 개발 환경에서 실제 Google 로그인과 `/api/me`·토큰 갱신·로그아웃을 확인함([#13](https://github.com/serendipity-sec/workflow-hub/pull/13))                                                                                                                                                                                                                                                                                       |
-| 구현된 HTTP API              | 상태·사용자 확인, 최초 업로드, 소유자별 조회, 변경점 비교·버전 등록, 원본 다운로드·허용 상태 변경, 버전·워크플로 삭제와 복구, 보안 검사 요청·이력/최신/상세·리포트 지연 조회·수동 취소([#67](https://github.com/serendipity-sec/workflow-hub/issues/67)) 및 워커 내부 API([#57](https://github.com/serendipity-sec/workflow-hub/issues/57)), 버전 간 보안 변화 비교 요청·조회 및 워커 내부 API([#63](https://github.com/serendipity-sec/workflow-hub/issues/63)). 정확한 계약은 OpenAPI 참조            |
-| 프론트엔드 화면              | 로그인, 내 워크플로 목록·상세·등록(`/my`), 버전 이력 표·원본 다운로드, 수정본 비교·새 버전 등록([#40](https://github.com/serendipity-sec/workflow-hub/pull/40)), 삭제·복구와 다운로드 허용·차단([#42](https://github.com/serendipity-sec/workflow-hub/pull/42)), 검사 요청·결과·상세 보고서, 내 버전 공개·철회, 전체 공개 목록·상세·로그인 후 다운로드(#73). 공개 흐름은 모의 응답으로만 확인, 실제 서버·워커·S3 전체 흐름은 미검증                                                                     |
-| 워크플로·버전 DB 기반        | PostgreSQL 연결·Flyway 및 소유자/버전 메타데이터 스키마·제약 구현                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| 워크플로 서비스·S3 저장      | 비공개 원본·비교 파일 저장 및 소유자별 다운로드 구현. 개발용 S3에서 업로드·비교·등록·다운로드를 수동 확인함(#40 작성자 기록). 삭제 후 복구·원본 정리와 덮어쓰기 거부는 실제 S3에서 미검증                                                                                                                                                                                                                                                                                                               |
-| 저장소 비밀정보 검사         | GitHub Actions에서 Gitleaks로 Git 커밋 이력 검사                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| 보안 워커                    | `worker/`의 n8n 정적 분석·보안 변화 비교, 합성 파일 CLI 및 루프백 계약 테스트                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| 사용자 파일의 검사·수정·공개 | 백엔드 검사 API·DB(V9)·SQS 발행·워커 내부 API 구현([#57](https://github.com/serendipity-sec/workflow-hub/issues/57)), 등록 시 자동 검사·`skipped`(V10)·`freshness` 구현([#62](https://github.com/serendipity-sec/workflow-hub/issues/62)), 버전 간 비교 API·DB(V11) 구현([#63](https://github.com/serendipity-sec/workflow-hub/issues/63), 워커 비교 작업 처리는 별도 이슈). 로컬 Testcontainers·인메모리 대역으로 검증. 실제 AWS SQS/S3/Lambda 연동, 프론트 검사·비교 화면, 정책·공개 기능은 후속 구현 |
+| 화면 경로                                                                            | 설명                                     |
+| ------------------------------------------------------------------------------------ | ---------------------------------------- |
+| `/`                                                                                  | 홈                                       |
+| `/my`, `/my/new`, `/my/:workflowId`                                                  | 내 워크플로 목록·등록·상세 (로그인 필요) |
+| `/workflows`, `/workflows/:workflowId`, `/workflows/:workflowId/versions/:versionId` | 공개 목록·상세 (다운로드만 로그인 필요)  |
 
-제품 범위·우선순위·결정 상태는 [개발 계획](docs/PLAN.md), 검사 방식과 지원 범위는 [보안 설계안](docs/SECURITY_DESIGN.md)에서 관리합니다.
+1. **Google 로그인·로그아웃**: Supabase Auth로 로그인합니다. `/my` 이하 화면은 로그인이 필요합니다.
+2. **워크플로 등록과 내 목록·상세**: n8n JSON을 올립니다. 파일 5 MiB, 중첩 깊이 64, 노드 300, 연결 1,500을 넘으면 저장하지 않고 거절합니다.
+3. **수정본 비교, 새 버전 등록, 버전 이력**: 새 워크플로는 `v1`이고 수정본을 등록할 때마다 `v2`, `v3`로 올라갑니다.
+4. **원본 다운로드와 다운로드 허용·차단**: 소유자가 다운로드를 차단하고 다시 허용할 수 있습니다.
+5. **버전·워크플로 삭제와 복구**: 삭제하면 즉시 조회·다운로드·비교에서 빠지며, 기본 7일 안에 복구할 수 있습니다.
+6. **자동 보안 검사**: 등록하면 자동으로 검사하고, 수동 검사 요청·결과·상세 보고서·수동 취소를 지원합니다. 검사 한도를 넘는 파일은 `skipped`로 표시합니다.
+7. **버전 적용 안내 작성과 AI 생성**: 버전의 적용 안내를 직접 쓰거나 AI(OpenAI)로 생성합니다. 안내를 수정하면 비밀값이 들어 있는지 검사합니다.
+8. **버전 공개·철회와 공개 목록**: 내 버전을 공개하고 철회할 수 있으며, 전체 공개 목록·상세를 보고 로그인 후 내려받을 수 있습니다.
 
-[#8](https://github.com/serendipity-sec/workflow-hub/issues/8)·[#10](https://github.com/serendipity-sec/workflow-hub/pull/10)에 따라 새 워크플로는 `v1`에서 시작하고, [#85](https://github.com/serendipity-sec/workflow-hub/issues/85)부터 화면에서는 수정본을 등록할 때마다 작은 수정·큰 수정 구분 없이 `v2`, `v3`처럼 다음 정수 버전으로 올립니다. 파생 기능을 도입하면 파생본은 독립 워크플로의 `v1`이며, 부모·자식 버전 트리는 현재 DB 모델에 포함하지 않습니다. 수정 기준과 결과 버전, 출처·검사 이력의 연결은 후속 보안 확장 제안입니다.
+## 서비스 구조
 
-[#27](https://github.com/serendipity-sec/workflow-hub/issues/27)의 서버 API는 `MINOR`(선택한 계열의 최신 버전에서 `v1.1`, `v1.2`처럼 증가)와 `MAJOR`(번호가 가장 높은 계열의 최신 버전에서 다음 정수로 증가)를 지원하지만, 화면은 `MAJOR`만 사용합니다. 이미 등록된 `v1.1` 같은 번호는 그대로 표시됩니다. 다운로드를 차단한 버전은 소유자가 다시 허용할 수 있습니다.
+![Workflow Hub 운영 아키텍처](docs/images/architecture.png)
 
-[#37](https://github.com/serendipity-sec/workflow-hub/issues/37)의 삭제는 버전을 지우지 않고 삭제 표시만 해서 즉시 조회·다운로드·비교에서 제외하며, 삭제한 번호는 다시 쓰지 않습니다. 소유자는 삭제 후 유예 기간(`WORKFLOW_DELETE_GRACE`, 기본 7일) 안에 복구할 수 있습니다. 실제 복구 기한은 삭제 응답의 `restoreUntil`로 확인하며, 유예 기간이 지나면 S3 원본을 지우므로 복구할 수 없습니다. 살아 있는 버전이 하나뿐일 때 그 버전을 삭제하면 워크플로 전체가 삭제됩니다. 화면에서 워크플로 삭제 경고 없이 확인한 버전 삭제는 `allowWorkflowDelete=false`를 보내므로, 그사이 다른 곳에서 나머지 버전이 지워졌다면 서버가 `409 LAST_VERSION_REMAINING`으로 거절하고 화면이 다시 불러온 목록을 기준으로 워크플로 전체 삭제를 다시 묻습니다([#46](https://github.com/serendipity-sec/workflow-hub/issues/46)). 삭제된 항목은 목록의 `includeDeleted=true`로 조회합니다.
+AWS ap-northeast-2 리전에 배포되어 있습니다.
+
+### 요청 흐름
+
+- 가비아 DNS의 A 레코드(`app.workflow-hub.site`)가 EC2의 Elastic IP를 가리킵니다. ALB, Route 53, CloudFront는 쓰지 않습니다.
+- EC2 t3.micro 1대(Public Subnet)에서 Nginx와 Spring Boot를 함께 실행합니다.
+- Nginx `:443`은 Let's Encrypt 인증서로 TLS를 종료합니다. `/`는 React SPA 정적 파일을 제공하고, `/api/*`는 Spring Boot로 프록시하며, `/internal/*`은 403으로 막습니다.
+- Spring Boot는 `127.0.0.1:8080` 루프백에서만 실행합니다.
+- 브라우저는 Supabase Auth(Google OAuth, PKCE)로 로그인하고, 백엔드는 JWKS로 JWT를 검증합니다.
+
+### 검사 흐름
+
+- 워크플로를 등록하거나 검사를 요청하면 SQS ScanQueue에 작업이 들어갑니다. 재시도를 넘긴 메시지는 DLQ로 이동합니다.
+- 큐(batch 1)가 NAT 없는 Private Subnet의 컨테이너 이미지 Lambda(이미지는 ECR)를 트리거합니다. 이 구성은 운영 환경에서 동작을 확인했습니다.
+- 워커는 S3에 직접 접근하지 않습니다. 백엔드 내부 API(Nginx `:8443`, 자체 서명 TLS, 워커 보안 그룹 `WorkerSg`만 허용, `/internal/`만 프록시)로 파일을 받고 결과를 제출합니다.
+
+### 외부 서비스
+
+- S3: Private 버킷에 원본과 검사 결과를 저장합니다. EC2는 VPC S3 Gateway Endpoint로 접근합니다.
+- Supabase PostgreSQL: 백엔드 전용 `workflow_hub` 스키마를 Session Pooler(`:5432`)로 연결하며, Data API에는 노출하지 않습니다.
+- OpenAI API: 버전 적용 안내를 AI로 생성할 때 Spring Boot가 호출합니다. 안내를 수정하면 EC2 안에서 Gitleaks로 비밀값을 검사합니다.
 
 ## 기술 스택
 
-| 영역            | 기술                                           |
-| --------------- | ---------------------------------------------- |
-| Frontend        | React, TypeScript, Vite                        |
-| Backend         | Java, Spring Boot, Spring Security             |
-| Auth            | Supabase Auth (Google), JWT                    |
-| Database        | Supabase PostgreSQL                            |
-| Storage         | AWS S3 (비공개 버킷)                           |
-| Security worker | `worker/`의 Node.js 24, TypeScript, Zod 패키지 |
+| 영역     | 기술                                                                                  |
+| -------- | ------------------------------------------------------------------------------------- |
+| Frontend | React 19, react-router 8, TypeScript, Vite, Vitest, `@supabase/supabase-js`           |
+| Backend  | Java 25, Spring Boot 4 (Web MVC, Security, OAuth2 Resource Server, JDBC), Flyway      |
+| Worker   | Node.js 24, TypeScript, Zod (`worker/`, 엔진 0.12.3)                                  |
+| 테스트   | Vitest, Gradle 테스트와 Testcontainers(PostgreSQL)                                    |
+| CI       | GitHub Actions (PR 제목·lint·format·typecheck·test·build, Gitleaks). 자동 배포는 없음 |
 
-## 시작하기
+| 인프라·외부 서비스      | 용도                                                      |
+| ----------------------- | --------------------------------------------------------- |
+| AWS EC2, Nginx          | 웹·API 서버 (t3.micro 1대)                                |
+| Let's Encrypt           | `:443` TLS 인증서                                         |
+| AWS SQS, Lambda, ECR    | 검사 작업 큐(+DLQ)와 컨테이너 이미지 워커                 |
+| AWS S3                  | 비공개 원본·검사 결과 저장 (VPC S3 Gateway Endpoint 경유) |
+| AWS SSM Parameter Store | 운영 비밀값                                               |
+| AWS CloudWatch Alarms   | 보조 감시                                                 |
+| Supabase                | Auth(Google OAuth)와 PostgreSQL                           |
+| OpenAI API              | 버전 적용 안내 AI 생성                                    |
+| 가비아 DNS              | 도메인 A 레코드                                           |
+
+## 운영
+
+### 배포
+
+수동으로 배포합니다. 자동 배포 파이프라인은 없습니다.
+
+### 비밀값
+
+운영 비밀값은 AWS SSM Parameter Store를 기본으로 사용합니다. 코드·저장소·로그에 비밀값을 두지 않습니다.
+
+### 모니터링
+
+CloudWatch Alarms를 보조 감시 수단으로 설정해 두었습니다. 대시보드, 온콜 같은 상시 모니터링·알림 대응 체계는 없습니다.
+
+### 데이터 보관·삭제
+
+- 원본·검사 결과는 비공개 S3에, 메타데이터와 검사 요약은 Supabase PostgreSQL에 저장합니다.
+- 삭제한 버전·워크플로는 기본 7일(`WORKFLOW_DELETE_GRACE`)의 유예 기간 안에 복구할 수 있고, 이후 S3 원본을 지웁니다.
+
+### 현재 운영 한계
+
+운영에 없는 체계는 숨기지 않고 정리합니다.
+
+| 항목                   | 현재 상태                                                | 영향                                                   |
+| ---------------------- | -------------------------------------------------------- | ------------------------------------------------------ |
+| 배포                   | 수동 배포. 자동 롤백 없음                                | 배포와 되돌리기는 사람이 직접 수행합니다.              |
+| 서버 구성              | EC2 t3.micro 1대 단일 구성                               | 서버를 이중화하지 않았습니다.                          |
+| 모니터링               | CloudWatch Alarms만 보조로 사용. 상시 모니터링·온콜 없음 | 알림이 울려도 정해진 대응 체계가 없습니다.             |
+| 로그                   | 별도 로그 수집·보관 체계 없음                            | 과거 로그를 모아 조회하는 수단이 없습니다.             |
+| DB 백업                | 별도 백업 체계 없음. Supabase Free 요금제 사용           | 아래 요금제 제약을 참고하세요.                         |
+| S3 원본 복구           | S3 versioning 미사용                                     | 삭제 유예 7일이 지나 정리된 원본은 복구할 수 없습니다. |
+| 장애 대응              | 정해진 장애 대응 절차·연락 경로 없음                     | 장애 시 대응은 사람이 그때그때 판단합니다.             |
+| 두 버전 보안 변화 비교 | API만 제공, 화면 미구현                                  | 화면에서는 쓸 수 없습니다.                             |
+
+요금제 제약(Supabase 공식 문서 기준): Free 요금제는 자동 일일 백업을 제공하지 않고([백업 문서](https://supabase.com/docs/guides/platform/backups)), 약 1주 동안 활동이 없으면 프로젝트가 일시 중지될 수 있습니다([일시 중지 문서](https://supabase.com/docs/guides/platform/free-project-pausing)).
+
+## 보안·데이터 처리 원칙
+
+- 업로드한 워크플로·Code 노드·표현식을 서버에서 실행하지 않습니다.
+- 사용자 ID는 검증된 토큰에서만 얻습니다. Spring Boot는 Supabase JWT만 검증하며 자체 JWT·세션을 발급하지 않습니다.
+- 서비스 데이터 요청은 백엔드를 거칩니다. 브라우저에는 DB 비밀번호, S3 키, service-role 키를 주지 않습니다.
+- 원본은 비공개 S3에, 메타데이터·검사 요약은 PostgreSQL에, 상세 리포트와 assessment는 비공개 S3에 저장합니다.
+- 검사 결과에도 비밀정보가 있을 수 있어 마스킹과 접근 권한을 함께 설계합니다. 공개는 특정 버전과 공개용 결과만 대상으로 하며 다른 비공개 자료를 자동 공개하지 않습니다.
+- 검사 결과는 확인한 범위의 근거이며 안전 보증이 아닙니다. 사용자가 수정한 파일이나 실제 n8n 실행 환경 전체의 안전은 보증하지 않습니다.
+- 브라우저에 저장된 토큰은 JavaScript에서 접근할 수 있고, 로그아웃 후에도 이미 발급된 Access Token은 만료 시점까지 유효할 수 있습니다.
+- 실제 workflow JSON, 토큰, 비밀키, 개인정보는 샘플·로그·커밋에 넣지 않습니다.
+
+자세한 내용은 [기능별 동작 규칙](docs/FEATURES.md)과 [구조와 인증·데이터 정책](docs/ARCHITECTURE.md)을 참고하세요.
+
+## 로컬 개발
 
 ### 요구 사항
 
@@ -113,11 +192,9 @@ cd backend
 .\gradlew.bat bootRun
 ```
 
-실행 전에 `backend/.env.example`을 참고해 `DATABASE_URL`(JDBC URL), `DATABASE_USERNAME`, `DATABASE_PASSWORD`, `WORKFLOW_BUCKET`, `SCAN_QUEUE_URL`, `WORKER_API_TOKENS`(로컬에서 S3·SQS·워커를 호출하지 않을 때는 임의 값)을 터미널이나 IDE의 프로세스 환경변수로 지정합니다. Supabase JWT issuer, JWKS 등 인증 설정도 환경변수로 전달합니다. Spring Boot는 `.env` 파일을 자동으로 읽지 않습니다.
+실행 전에 `backend/.env.example`을 참고해 `DATABASE_URL`(JDBC URL), `DATABASE_USERNAME`, `DATABASE_PASSWORD`, `WORKFLOW_BUCKET`, `SCAN_QUEUE_URL`, `WORKER_API_TOKENS`(로컬에서 S3·SQS·워커를 호출하지 않을 때는 임의 값)을 터미널이나 IDE의 프로세스 환경변수로 지정합니다. Supabase JWT issuer, JWKS 등 인증 설정도 환경변수로 전달합니다. Spring Boot는 `.env` 파일을 자동으로 읽지 않습니다. Flyway 마이그레이션 적용 방식은 [로컬 실행 상세](docs/FEATURES.md#9-로컬-실행-상세)와 [설정 문서](docs/SETUP.md)를 참고하세요.
 
-백엔드는 시작 시(`FLYWAY_ENABLED=true`, 기본값) Flyway로 `backend/src/main/resources/db/migration/`의 마이그레이션을 적용합니다. `DATABASE_MIGRATION_USERNAME`/`DATABASE_MIGRATION_PASSWORD`를 지정하면 마이그레이션 전용 계정으로 연결하고, 비워 두면 로컬 개발용으로 런타임 계정을 그대로 씁니다. V12 마이그레이션은 런타임 계정에 `workflow_hub` 스키마 `USAGE`와 테이블 DML만 부여하며, Supabase에서는 이 스키마를 Data API의 exposed schemas에 추가하지 않습니다. 실제 Supabase 계정 생성과 TLS·권한 설정은 별도 환경에서 확인합니다.
-
-이 명령은 현재 인증·DB 기반을 실행하는 절차이며 S3·검사 워커 실행은 포함하지 않습니다. 실제 Google·Supabase·S3 연동, TLS·역할별 권한은 별도 환경에서 확인해야 합니다. [설정 문서](docs/SETUP.md)
+API 문서는 `API_DOCS_ENABLED=true`로 백엔드를 실행한 뒤 `/swagger-ui.html`에서 확인합니다.
 
 ### 보안 워커
 
@@ -130,9 +207,9 @@ npm run build
 node dist/cli.js local fixtures/task.json
 ```
 
-로컬 CLI와 계약 테스트에는 실제 팀 계정이 필요하지 않습니다. 팀 환경은 작업·리스·파일·결과 API, 허용된 파일 origin, 워커 서비스 인증과 검증된 자원 제한 실행기가 준비되어야 합니다. [워커 실행기](worker/docs/runner.md) · [팀 연동 조건](docs/SETUP.md#보안-워커-연동)
+로컬 CLI와 계약 테스트에는 실제 팀 계정이 필요하지 않습니다. [워커 실행기](worker/docs/runner.md) · [팀 연동 조건](docs/SETUP.md#보안-워커-연동)
 
-## 테스트와 빌드
+### 테스트와 빌드
 
 ```sh
 # 루트
@@ -154,10 +231,11 @@ npm run build
 ./gradlew spotlessCheck test bootJar
 ```
 
-작업에 필요한 검증 범위와 마무리 절차는 현행 [AGENTS.md](AGENTS.md)를 따릅니다. 백엔드 테스트는 Testcontainers로 일회용 PostgreSQL을 실행하며 운영 DB나 실제 Supabase 자격 증명은 필요하지 않습니다. 컨테이너 이미지를 처음 내려받을 때는 네트워크가 필요합니다. 실제 CI 실행 범위와 결과는 해당 PR의 워크플로에서 확인합니다.
+백엔드 테스트는 Testcontainers로 일회용 PostgreSQL을 실행하며 운영 DB나 실제 Supabase 자격 증명은 필요하지 않습니다. 작업에 필요한 검증 범위와 마무리 절차는 현행 [AGENTS.md](AGENTS.md)를 따릅니다.
 
 ## 문서
 
+- [기능별 동작 규칙](docs/FEATURES.md)
 - [개발 목표·범위·완료 조건](docs/PLAN.md)
 - [구조와 인증·데이터 정책](docs/ARCHITECTURE.md)
 - [보안 검사 설계안](docs/SECURITY_DESIGN.md)
@@ -166,7 +244,6 @@ npm run build
 - [차별화 근거와 검증 계획](docs/DIFFERENTIATION.md)
 - [외부 연동과 배포 준비](docs/SETUP.md)
 - [n8n JSON 입력 한도와 측정 기록](docs/INPUT_LIMITS.md)
-- API 명세: 백엔드를 `API_DOCS_ENABLED=true`로 실행하고 `/swagger-ui.html` 확인 ([설정](docs/SETUP.md))
 - [합성 워크플로 샘플](backend/src/test/resources/samples/minimal-workflow.json)
 
 ## 기여하기
@@ -177,17 +254,6 @@ npm run build
 4. 사람이 결과를 확인하고 push·PR·리뷰·merge를 진행합니다.
 
 스킬 경로와 PR 제목 규칙은 현행 [AGENTS.md](AGENTS.md), 자세한 기여 절차는 [CONTRIBUTING.md](CONTRIBUTING.md)를 기준으로 합니다.
-
-## 데이터 처리 원칙
-
-- 소유자별 업로드·조회·버전 등록·다운로드 API는 PostgreSQL 메타데이터와 비공개 S3의 원본 바이트를 사용합니다. 버전별 원본 파일 해시·크기를 서버가 기록하고 버전 조회 응답에 포함합니다(V6 이전 버전은 미확인). 보안 검사 실행 메타데이터·요약은 PostgreSQL(V9·V10)에, 상세 리포트(`serviceReport`)와 원문(`assessment`)은 비공개 S3에 저장합니다. 버전 간 비교도 상태·개수는 PostgreSQL(V11)에, 비교 결과 원문은 비공개 S3에 둡니다. 정책 평가·공개 기능과 실제 AWS SQS/S3/Lambda 연동은 후속 범위입니다.
-- 업로드한 워크플로·Code 노드·표현식을 서버에서 실행하지 않습니다.
-- 최초 업로드와 버전 비교는 중첩 깊이 64·노드 300·연결 1,500 한도(환경 변수로 조정)를 넘는 JSON을 `422 WORKFLOW_LIMIT_EXCEEDED`로 거절하며, 거절된 요청은 S3와 DB에 아무것도 남기지 않습니다. 값의 근거와 측정·미검증 항목은 [입력 한도 문서](docs/INPUT_LIMITS.md)에 있습니다.
-- 검사 결과에도 비밀정보가 포함될 수 있으므로, 결과 마스킹과 접근 권한을 함께 설계합니다.
-- 공개 기능은 특정 버전과 공개용 결과를 대상으로 하며, 다른 비공개 버전·원본·상세 결과를 자동 공개하지 않는 방향으로 검토합니다.
-- 검사한 파일과 다운로드 파일의 일치를 확인하더라도, 사용자가 수정한 파일이나 실제 n8n 실행 환경 전체의 안전성을 보증하지 않습니다.
-- 로그인 토큰 갱신은 Supabase SDK가 처리하며, 브라우저에 저장된 토큰은 JavaScript에서 접근할 수 있습니다.
-- 로그아웃 후에도 이미 발급된 Access Token은 만료 시점까지 유효할 수 있습니다.
 
 ## 라이선스
 
