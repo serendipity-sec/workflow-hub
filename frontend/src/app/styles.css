@@ -120,14 +120,48 @@ summary:focus-visible {
   padding: clamp(28px, 5vw, 56px) clamp(16px, 4vw, 32px) clamp(48px, 7vw, 88px);
 }
 
+/* Top bar and footer: black on every screen, lime for hovered or current. */
+.topbar,
+.footer {
+  --highlight: #c8ff5a;
+  background: var(--ink);
+  color: #fff;
+}
 .topbar {
   position: sticky;
   top: 0;
   z-index: 10;
-  background: rgba(255, 255, 255, 0.82);
-  border-bottom: 1px solid var(--line);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+.topbar :focus-visible,
+.footer :focus-visible {
+  outline-color: var(--highlight);
+}
+/* The page's dark red is unreadable on black. */
+.topbar [role='alert'] {
+  color: #ff8a80;
+}
+.topbar .muted,
+.footer .muted {
+  color: rgba(255, 255, 255, 0.65);
+}
+.topbar .brand,
+.footer .brand {
+  transition: color 0.2s ease;
+}
+.topbar .brand:hover,
+.footer .brand:hover {
+  color: var(--highlight);
+}
+.topbar .brand-mark,
+.footer .brand-mark {
+  background: var(--highlight);
+  color: var(--ink);
+  transition: transform 0.2s ease;
+}
+.topbar .brand:hover .brand-mark,
+.footer .brand:hover .brand-mark {
+  transform: rotate(-8deg) scale(1.1);
 }
 .topbar-inner {
   display: flex;
@@ -166,22 +200,32 @@ summary:focus-visible {
   align-items: center;
   gap: 8px;
   padding: 8px 14px;
-  border-radius: var(--r-pill);
-  color: var(--ink-2);
+  position: relative;
+  color: rgba(255, 255, 255, 0.72);
   font-size: 0.92rem;
   font-weight: 600;
   text-decoration: none;
-  transition:
-    background-color 0.15s ease,
-    color 0.15s ease;
+  transition: color 0.2s ease;
 }
-.nav a:hover {
-  background: rgba(64, 64, 64, 0.08);
-  color: var(--ink);
+/* Underline that grows from the left on hover and stays on the current item. */
+.nav a::after {
+  content: '';
+  position: absolute;
+  inset: auto 14px 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--highlight);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.25s ease;
 }
+.nav a:hover,
 .nav a.active {
-  background: var(--accent-soft);
-  color: var(--accent-text);
+  color: var(--highlight);
+}
+.nav a:hover::after,
+.nav a.active::after {
+  transform: scaleX(1);
 }
 .profile {
   display: flex;
@@ -201,8 +245,8 @@ summary:focus-visible {
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: var(--accent);
-  color: #fff;
+  background: var(--highlight);
+  color: var(--ink);
   font-size: 0.85rem;
   font-weight: 700;
 }
@@ -212,7 +256,18 @@ summary:focus-visible {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 0.85rem;
-  color: var(--ink-2);
+  color: rgba(255, 255, 255, 0.72);
+}
+/* Login and logout: outlined, filled with lime on hover. */
+.topbar .profile .btn {
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.45);
+  color: #fff;
+}
+.topbar .profile .btn:hover:not(:disabled) {
+  background: var(--highlight);
+  border-color: var(--highlight);
+  color: var(--ink);
 }
 .auth-note {
   margin: 0;
@@ -220,8 +275,7 @@ summary:focus-visible {
 }
 
 .footer {
-  border-top: 1px solid var(--line);
-  background: rgba(64, 64, 64, 0.06);
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
 }
 .footer-inner {
   display: flex;
@@ -246,19 +300,20 @@ summary:focus-visible {
   gap: 8px;
 }
 .footer-nav a {
-  color: var(--ink-2);
+  color: rgba(255, 255, 255, 0.72);
   font-size: 0.92rem;
   text-decoration: none;
+  transition: color 0.2s ease;
 }
 .footer-nav a:hover {
-  color: var(--ink);
+  color: var(--highlight);
   text-decoration: underline;
 }
 .footer-note {
   flex-basis: 100%;
   margin: 0;
   padding-top: 20px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 /* ---------- Centered message card (login required, not found) ---------- */
@@ -310,7 +365,17 @@ summary:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .nav a {
+  .nav a,
+  .nav a::after,
+  .topbar .brand,
+  .topbar .brand-mark,
+  .footer .brand,
+  .footer .brand-mark,
+  .footer-nav a {
     transition: none;
+  }
+  .topbar .brand:hover .brand-mark,
+  .footer .brand:hover .brand-mark {
+    transform: none;
   }
 }

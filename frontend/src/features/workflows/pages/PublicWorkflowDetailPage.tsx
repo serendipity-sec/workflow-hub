@@ -120,16 +120,15 @@ function PublicDetailContent({ detail }: { detail: PublicWorkflowDetail }) {
         title={detail.title}
         clampTitle
         description={`${version.versionLabel} · ${formatDateTime(version.publishedAt)} 공개`}
+        actions={
+          <DownloadAction workflowId={detail.workflowId} version={version} />
+        }
       />
-      <div className="detail-grid">
-        <div className="stack">
-          <VersionCard detail={detail} />
-          <ScanCard summary={version.scanSummary} notice={version.notice} />
-          {version.guide && <GuideCard guide={version.guide} />}
-        </div>
-        <div className="stack">
-          <DownloadCard workflowId={detail.workflowId} version={version} />
-        </div>
+      <div className="stack">
+        <VersionCard detail={detail} />
+        <ScanCard summary={version.scanSummary} notice={version.notice} />
+        {version.guide && <GuideCard guide={version.guide} />}
+        <TechnicalDetails version={version} />
       </div>
     </>
   );
@@ -193,19 +192,6 @@ function VersionCard({ detail }: { detail: PublicWorkflowDetail }) {
             )}
           </dd>
         </div>
-        <div>
-          <dt>파일</dt>
-          <dd>
-            <FileIdentity
-              // A new version gets a fresh copy state, so "copied" never names
-              // a version whose hash is not on the clipboard.
-              key={version.versionId}
-              name={`공개 ${version.versionLabel}`}
-              sha256={version.sha256}
-              sizeBytes={version.sizeBytes}
-            />
-          </dd>
-        </div>
       </dl>
     </Card>
   );
@@ -267,17 +253,41 @@ function ScanCard({
             </span>
           </dd>
         </div>
-        <div>
-          <dt>검사 도구</dt>
-          <dd>
-            엔진 {summary.versions.engineVersion} · 규칙{' '}
-            {summary.versions.rulesVersion} · 어댑터{' '}
-            {summary.versions.adapterVersion}
-          </dd>
-        </div>
       </dl>
       <p className="muted public-notice">{notice}</p>
     </Card>
+  );
+}
+
+/** Values for checking the file and the scan setup, folded away by default. */
+function TechnicalDetails({ version }: { version: PublicVersionDetail }) {
+  const { versions } = version.scanSummary;
+  return (
+    <details className="tech-details">
+      <summary>기술 정보 (파일 해시, 검사 도구 버전)</summary>
+      <dl className="public-facts">
+        <div>
+          <dt>파일</dt>
+          <dd>
+            <FileIdentity
+              // A new version gets a fresh copy state, so "copied" never names
+              // a version whose hash is not on the clipboard.
+              key={version.versionId}
+              name={`공개 ${version.versionLabel}`}
+              sha256={version.sha256}
+              sizeBytes={version.sizeBytes}
+            />
+          </dd>
+        </div>
+        <div>
+          <dt>검사 도구</dt>
+          <dd>
+            엔진 {versions.engineVersion} · 규칙 {versions.rulesVersion} ·
+            어댑터 {versions.adapterVersion}
+          </dd>
+        </div>
+      </dl>
+    </details>
   );
 }
 
@@ -318,7 +328,7 @@ export function GuideCard({ guide }: { guide: PublicWorkflowGuide }) {
  * Downloads exactly the version on screen. Reading the page needs no login but
  * the file does: a visitor who is not signed in gets a prompt instead.
  */
-function DownloadCard({
+function DownloadAction({
   workflowId,
   version,
 }: {
@@ -355,16 +365,14 @@ function DownloadCard({
   }
 
   return (
-    <Card aria-labelledby="public-download-heading">
-      <h2 id="public-download-heading">다운로드</h2>
-      <p className="muted">
-        이 화면에 보이는 {version.versionLabel}의 원본 JSON을 내려받습니다.
-        내려받으려면 로그인이 필요합니다.
-      </p>
+    <div className="public-download">
       <Button disabled={busy || loading} onClick={() => void download()}>
         <Icon name="download" size={16} />
         {busy ? '내려받는 중…' : `${version.versionLabel} JSON 다운로드`}
       </Button>
+      <p className="muted">
+        {version.versionLabel} 원본 파일 · 내려받으려면 로그인이 필요합니다.
+      </p>
       {needSignIn && (
         <div className="confirm-box" role="alert">
           {configured ? (
@@ -390,6 +398,6 @@ function DownloadCard({
           <Link to="/my/new">내 워크플로로 등록</Link>할 수 있습니다.
         </p>
       )}
-    </Card>
+    </div>
   );
 }

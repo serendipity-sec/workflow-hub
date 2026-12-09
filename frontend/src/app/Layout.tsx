@@ -63,10 +63,7 @@ export function Layout() {
               </span>
               <span>Workflow Hub</span>
             </Link>
-            <p className="muted">
-              n8n 워크플로를 버전별로 보관하고 원본 그대로 내려받는
-              서비스입니다.
-            </p>
+            <p className="muted">n8n 워크플로 모음</p>
           </div>
           <nav aria-label="바닥글 메뉴" className="footer-nav">
             {NAV.map((item) => (
