@@ -353,16 +353,18 @@ export function nativeNlpScope(
     if (role.role === "template_text" || field.value.startsWith("="))
       return "template";
     if (role.role === "data_value") {
-      try {
-        if (
-          field.value.trim().startsWith("{") ||
-          field.value.trim().startsWith("[")
-        ) {
-          JSON.parse(field.value);
-          return "json";
+      if (role.reasonCode !== "webhook_route_path") {
+        try {
+          if (
+            field.value.trim().startsWith("{") ||
+            field.value.trim().startsWith("[")
+          ) {
+            JSON.parse(field.value);
+            return "json";
+          }
+        } catch {
+          /* Data remains data. */
         }
-      } catch {
-        /* Data remains data. */
       }
       return "data";
     }

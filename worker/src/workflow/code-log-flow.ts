@@ -4032,20 +4032,16 @@ export function analyzeCodeLogs(
         "code_throw_value_limit",
       );
   if (result.arguments.length === 0 && hasNoLoggingSurface(program)) {
-    const keepThrowDiagnostics = (result.throws?.length ?? 0) > 0;
-    result.diagnostics = result.diagnostics.filter((code) => {
-      if (code === "code_log_abrupt_completion_limit") return true;
-      if (
-        keepThrowDiagnostics &&
-        (code === "code_log_exception_state_limit" ||
-          code === "code_throw_value_limit")
-      )
-        return true;
-      return (
-        !code.startsWith("code_log_") &&
-        code !== "code_logging_scope_unresolved"
-      );
-    });
+    const loggingOnlyDiagnostics = new Set([
+      "code_log_call_unresolved",
+      "code_logging_scope_unresolved",
+      "code_log_alias_mutation_unresolved",
+      "code_log_deferred_candidate_summary",
+      "code_log_heap_candidate_summary",
+    ]);
+    result.diagnostics = result.diagnostics.filter(
+      (code) => !loggingOnlyDiagnostics.has(code),
+    );
   }
   return result;
 }
