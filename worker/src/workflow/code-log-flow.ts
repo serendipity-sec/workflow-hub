@@ -4034,6 +4034,7 @@ export function analyzeCodeLogs(
   if (result.arguments.length === 0 && hasNoLoggingSurface(program)) {
     const keepThrowDiagnostics = (result.throws?.length ?? 0) > 0;
     result.diagnostics = result.diagnostics.filter((code) => {
+      if (code === "code_log_abrupt_completion_limit") return true;
       if (
         keepThrowDiagnostics &&
         (code === "code_log_exception_state_limit" ||

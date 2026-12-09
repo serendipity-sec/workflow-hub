@@ -7,6 +7,8 @@ type Kind =
   | "item"
   | "array"
   | "string"
+  | "string_or_nullish"
+  | "match_result"
   | "number"
   | "boolean"
   | "regexp"
@@ -22,6 +24,7 @@ const scopeNodeTypes = new Set([
   "FunctionExpression",
   "ArrowFunctionExpression",
   "CatchClause",
+  "SwitchStatement",
   "ForStatement",
   "ForInStatement",
   "ForOfStatement",
@@ -55,6 +58,7 @@ export function builtinProofs(ast: unknown) {
         )
       : [],
   );
+  const constDeclarators = new Set<Record<string, unknown>>();
   let hasMemberWrites = false;
   const rootScope: ScopeBounds | undefined =
     isObject(ast) &&
@@ -82,7 +86,20 @@ export function builtinProofs(ast: unknown) {
           part === pattern ? (initializer ?? part) : part,
         );
         bindingScopes.set(part.name, scope);
-      } else parts.push(...Object.values(part).flat());
+      } else if (part.type === "ArrayPattern" && Array.isArray(part.elements)) {
+        parts.push(...part.elements);
+      } else if (
+        part.type === "ObjectPattern" &&
+        Array.isArray(part.properties)
+      ) {
+        for (const property of part.properties)
+          if (isObject(property))
+            parts.push(property.value ?? property.argument);
+      } else if (part.type === "RestElement") {
+        parts.push(part.argument);
+      } else if (part.type === "AssignmentPattern") {
+        parts.push(part.left);
+      }
     }
   };
   const uncertainWrite = (target: unknown): void => {
@@ -131,13 +148,26 @@ export function builtinProofs(ast: unknown) {
           if (id.type === "Identifier" && typeof id.name === "string")
             mutable.add(id.name);
         }
+    if (
+      node.type === "VariableDeclaration" &&
+      node.kind === "const" &&
+      Array.isArray(node.declarations)
+    )
+      for (const declaration of node.declarations)
+        if (
+          isObject(declaration) &&
+          isObject(declaration.id) &&
+          declaration.id.type === "Identifier"
+        )
+          constDeclarators.add(declaration);
     if (node.type === "VariableDeclarator")
       bind(
         node.id,
         // `var` hoists to function/program scope, handled conservatively via
         // top-level vs block scope: only block/program bindings get block scope.
         nodeScope,
-        topLevelDeclarations.has(node) && isObject(node.init)
+        (topLevelDeclarations.has(node) || constDeclarators.has(node)) &&
+          isObject(node.init)
           ? node.init
           : undefined,
       );
@@ -160,6 +190,12 @@ export function builtinProofs(ast: unknown) {
     }
     if (node.type === "CatchClause")
       bind(node.param, nodeScope, undefined, true);
+    if (
+      (node.type === "ForInStatement" || node.type === "ForOfStatement") &&
+      isObject(node.left) &&
+      node.left.type !== "VariableDeclaration"
+    )
+      uncertainWrite(node.left);
     if (
       node.type === "AssignmentExpression" ||
       node.type === "UpdateExpression"
@@ -280,6 +316,37 @@ export function builtinProofs(ast: unknown) {
         : unknown;
     }
     if (node.type === "TemplateLiteral") return { kind: "string" };
+    if (node.type === "ConditionalExpression") {
+      const isTypeofStringGuard = (test: unknown, target: unknown): boolean => {
+        if (
+          !isObject(test) ||
+          test.type !== "BinaryExpression" ||
+          (test.operator !== "===" && test.operator !== "==") ||
+          !isObject(target) ||
+          target.type !== "Identifier" ||
+          typeof target.name !== "string" ||
+          written.has(target.name) ||
+          !initializedReference(target)
+        )
+          return false;
+        const matches = (a: unknown, b: unknown): boolean =>
+          isObject(a) &&
+          a.type === "UnaryExpression" &&
+          a.operator === "typeof" &&
+          isObject(a.argument) &&
+          a.argument.type === "Identifier" &&
+          a.argument.name === target.name &&
+          isObject(b) &&
+          b.type === "Literal" &&
+          b.value === "string";
+        return matches(test.left, test.right) || matches(test.right, test.left);
+      };
+      const consequent: Fact = isTypeofStringGuard(node.test, node.consequent)
+        ? { kind: "string" }
+        : fact(node.consequent, depth + 1);
+      const alternate = fact(node.alternate, depth + 1);
+      return mergeFacts([consequent, alternate], depth + 1);
+    }
     if (node.type === "BinaryExpression" && node.operator === "+") {
       const left = fact(node.left, depth + 1);
       const right = fact(node.right, depth + 1);
@@ -366,6 +433,7 @@ export function builtinProofs(ast: unknown) {
     )
       return { kind: "date" };
     if (node.type === "MemberExpression" && isObject(node.object)) {
+      if (node.optional === true) return unknown;
       const prop = property(node);
       if (
         node.object.type === "Identifier" &&
@@ -379,6 +447,16 @@ export function builtinProofs(ast: unknown) {
         return { kind: "object" };
       if (["array", "string"].includes(receiver.kind) && prop === "length")
         return { kind: "number" };
+      if (
+        receiver.kind === "match_result" &&
+        node.computed === true &&
+        isObject(node.property) &&
+        node.property.type === "Literal" &&
+        typeof node.property.value === "number" &&
+        Number.isInteger(node.property.value) &&
+        node.property.value >= 0
+      )
+        return { kind: "string_or_nullish" };
       if (
         node.object.type === "ObjectExpression" &&
         Array.isArray(node.object.properties)
@@ -411,6 +489,8 @@ export function builtinProofs(ast: unknown) {
       return unknown;
     }
     if (node.type === "CallExpression" && isObject(node.callee)) {
+      if (node.optional === true || node.callee.optional === true)
+        return unknown;
       const callee = node.callee;
       if (
         callee.type === "Identifier" &&
@@ -431,6 +511,21 @@ export function builtinProofs(ast: unknown) {
         owner.type === "Identifier" &&
         owner.name === "$input" &&
         isGlobal("$input")
+      ) {
+        if (prop === "all") return { kind: "array", element: { kind: "item" } };
+        if (["first", "last"].includes(prop ?? "")) return { kind: "item" };
+      }
+      if (
+        owner.type === "CallExpression" &&
+        isObject(owner.callee) &&
+        owner.callee.type === "Identifier" &&
+        owner.callee.name === "$" &&
+        isGlobal("$") &&
+        Array.isArray(owner.arguments) &&
+        owner.arguments.length === 1 &&
+        isObject(owner.arguments[0]) &&
+        owner.arguments[0].type === "Literal" &&
+        typeof owner.arguments[0].value === "string"
       ) {
         if (prop === "all") return { kind: "array", element: { kind: "item" } };
         if (["first", "last"].includes(prop ?? "")) return { kind: "item" };
@@ -465,7 +560,17 @@ export function builtinProofs(ast: unknown) {
           (owner.type === "Literal" && isObject(owner.regex)))
       )
         return { kind: "boolean" };
-      if (receiver.kind === "string")
+      if (receiver.kind === "string" || receiver.kind === "string_or_nullish") {
+        if (
+          prop === "match" &&
+          Array.isArray(node.arguments) &&
+          node.arguments.length === 1 &&
+          isObject(node.arguments[0]) &&
+          node.arguments[0].type === "Literal" &&
+          isObject(node.arguments[0].regex)
+        )
+          return { kind: "match_result" };
+        if (prop === "charCodeAt") return { kind: "number" };
         if (prop === "split" && Array.isArray(node.arguments)) {
           const separator = node.arguments[0];
           const separatorFact =
@@ -484,7 +589,8 @@ export function builtinProofs(ast: unknown) {
                   element: separatorFact.splitElement ?? unknown,
                 }
               : unknown;
-        } else if (
+        }
+        if (
           [
             "trim",
             "trimStart",
@@ -499,9 +605,11 @@ export function builtinProofs(ast: unknown) {
             "padStart",
             "padEnd",
             "repeat",
+            "charAt",
           ].includes(prop ?? "")
         )
           return { kind: "string" };
+      }
       if (receiver.kind === "date") {
         if (
           [
@@ -515,7 +623,10 @@ export function builtinProofs(ast: unknown) {
         )
           return { kind: "string" };
       }
-      if (receiver.kind === "number" && prop === "toLocaleString")
+      if (
+        receiver.kind === "number" &&
+        (prop === "toLocaleString" || prop === "toFixed")
+      )
         return { kind: "string" };
     }
     return unknown;

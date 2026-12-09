@@ -326,7 +326,7 @@ export function classifyFieldRole(
   }
   if (
     node.type === "n8n-nodes-base.webhook" &&
-    [1, 1.1, 2, 2.1].includes(node.typeVersion)
+    [1, 1.1, 2, 2.1, 2.2].includes(node.typeVersion)
   ) {
     if (
       path === "/parameters/httpMethod" &&

@@ -98,60 +98,116 @@ function pointerNodeKey(pointer: string): string | null {
   return match?.[1] ?? null;
 }
 
+function cardFileKey(card: ServiceReport['analysisGaps'][number]): string {
+  return card.reference?.analysisKey?.trim() ?? '';
+}
+
 function nodeBucketOf(
-  location: Card['location'],
+  card: ServiceReport['analysisGaps'][number],
   nodeKeyToPointer: Map<string, string>,
+  multiFile: boolean,
 ): {
   key: string;
   heading: string;
+  isWorkflow: boolean;
 } {
-  const ptrNode = pointerNodeKey(location.pointer);
+  const fileKey = cardFileKey(card);
+  const scopeKey = multiFile ? fileKey : '';
+  const keyPrefix = multiFile
+    ? fileKey
+      ? `${fileKey}:`
+      : 'unattributed:'
+    : '';
+  const headingPrefix = multiFile
+    ? fileKey
+      ? `파일 ${fileKey.slice(0, 8)} · `
+      : '파일 미지정 · '
+    : '';
+  const ptrNode = pointerNodeKey(card.location.pointer);
   if (ptrNode) {
-    return { key: ptrNode, heading: `노드 ${ptrNode}` };
-  }
-  const trimmedKey = location.nodeKey?.trim() ?? '';
-  if (trimmedKey) {
-    const mappedPtr = nodeKeyToPointer.get(trimmedKey);
-    if (mappedPtr) {
-      return { key: mappedPtr, heading: `노드 ${mappedPtr}` };
-    }
     return {
-      key: `node:${trimmedKey}`,
-      heading: `노드 (${trimmedKey.slice(0, 8)})`,
+      key: `${keyPrefix}${ptrNode}`,
+      heading: `${headingPrefix}노드 ${ptrNode}`,
+      isWorkflow: false,
     };
   }
-  return { key: 'workflow', heading: '워크플로 전체' };
+  const trimmedKey = card.location.nodeKey?.trim() ?? '';
+  if (trimmedKey) {
+    const mappedPtr = nodeKeyToPointer.get(`${scopeKey}\0${trimmedKey}`);
+    if (mappedPtr) {
+      return {
+        key: `${keyPrefix}${mappedPtr}`,
+        heading: `${headingPrefix}노드 ${mappedPtr}`,
+        isWorkflow: false,
+      };
+    }
+    return {
+      key: `${keyPrefix}node:${trimmedKey}`,
+      heading: `${headingPrefix}노드 (${trimmedKey.slice(0, 8)})`,
+      isWorkflow: false,
+    };
+  }
+  return {
+    key: `${keyPrefix}workflow`,
+    heading: `${headingPrefix}워크플로 전체`,
+    isWorkflow: true,
+  };
 }
 
-function groupGapsByNode(
-  cards: ServiceReport['analysisGaps'],
-): ReportNodeGapGroup[] {
-  // Pre-pass: map every nodeKey to its `/nodes/N` pointer when observed on any
-  // card so the same node is never split across pointer and nodeKey buckets.
+function groupGapsByNode(cards: ServiceReport['analysisGaps']): {
+  groups: ReportNodeGapGroup[];
+  distinctNodeCount: number;
+  hasWorkflowGaps: boolean;
+} {
+  const distinctFileKeys = new Set(cards.map(cardFileKey).filter(Boolean));
+  const multiFile = distinctFileKeys.size > 1;
+  // Pre-pass: map every (scopeKey, nodeKey) to its `/nodes/N` pointer when
+  // observed on any card so the same node in one file is never split across
+  // pointer and nodeKey buckets while different files stay separate.
   const nodeKeyToPointer = new Map<string, string>();
   for (const card of cards) {
+    const scopeKey = multiFile ? cardFileKey(card) : '';
     const trimmedKey = card.location.nodeKey?.trim() ?? '';
     const ptrNode = pointerNodeKey(card.location.pointer);
-    if (trimmedKey && ptrNode && !nodeKeyToPointer.has(trimmedKey)) {
-      nodeKeyToPointer.set(trimmedKey, ptrNode);
+    const mapKey = `${scopeKey}\0${trimmedKey}`;
+    if (trimmedKey && ptrNode && !nodeKeyToPointer.has(mapKey)) {
+      nodeKeyToPointer.set(mapKey, ptrNode);
     }
   }
   const byNode = new Map<
     string,
-    { heading: string; cards: ServiceReport['analysisGaps'] }
+    {
+      heading: string;
+      isWorkflow: boolean;
+      cards: ServiceReport['analysisGaps'];
+    }
   >();
   for (const card of cards) {
-    const bucket = nodeBucketOf(card.location, nodeKeyToPointer);
+    const bucket = nodeBucketOf(card, nodeKeyToPointer, multiFile);
     const existing = byNode.get(bucket.key);
     if (existing) existing.cards.push(card);
-    else byNode.set(bucket.key, { heading: bucket.heading, cards: [card] });
+    else
+      byNode.set(bucket.key, {
+        heading: bucket.heading,
+        isWorkflow: bucket.isWorkflow,
+        cards: [card],
+      });
   }
-  return [...byNode].map(([key, { heading, cards: members }]) => ({
-    key,
-    heading,
-    totalCount: members.length,
-    items: group(members, sameText, noExtra),
-  }));
+  let distinctNodeCount = 0;
+  let hasWorkflowGaps = false;
+  const groups = [...byNode].map(
+    ([key, { heading, isWorkflow, cards: members }]) => {
+      if (isWorkflow) hasWorkflowGaps = true;
+      else distinctNodeCount++;
+      return {
+        key,
+        heading,
+        totalCount: members.length,
+        items: group(members, sameText, noExtra),
+      };
+    },
+  );
+  return { groups, distinctNodeCount, hasWorkflowGaps };
 }
 
 function describeAnalysisGapSummary(
@@ -273,13 +329,11 @@ export function buildReportDocument(
     seenNotes.add(text);
     return true;
   });
-  const analysisGapNodes = groupGapsByNode(report.analysisGaps);
-  const distinctNodeCount = analysisGapNodes.filter(
-    (node) => node.key !== 'workflow',
-  ).length;
-  const hasWorkflowGaps = analysisGapNodes.some(
-    (node) => node.key === 'workflow',
-  );
+  const {
+    groups: analysisGapNodes,
+    distinctNodeCount,
+    hasWorkflowGaps,
+  } = groupGapsByNode(report.analysisGaps);
   const analysisGapSummary = describeAnalysisGapSummary(
     report.counts.analysisGaps,
     report.omitted.analysisGaps,

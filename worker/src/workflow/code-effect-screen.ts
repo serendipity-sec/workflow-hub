@@ -430,7 +430,18 @@ export function screenCodeEffects(ast: unknown): { pureDataOnly: boolean } {
         );
       case "MemberExpression": {
         if (!checkExpression(node.object, depth + 1)) return false;
-        if (["unknown", "nullish"].includes(proofs.fact(node.object).kind))
+        if (
+          ![
+            "object",
+            "item",
+            "array",
+            "string",
+            "number",
+            "boolean",
+            "regexp",
+            "date",
+          ].includes(proofs.fact(node.object).kind)
+        )
           return false;
         if (!isObject(node.property)) return false;
         if (node.computed === true) {
@@ -570,12 +581,69 @@ const loggingSurfacePureGlobals = new Set([
   "$",
 ]);
 
-const loggingSurfacePureMethods = new Set([
-  ...pureMethods,
+const loggingSurfaceArrayMethods = new Set([
+  "map",
+  "filter",
+  "slice",
+  "join",
+  "concat",
+  "includes",
+  "indexOf",
+  "flat",
+  "flatMap",
+  "find",
+  "some",
+  "every",
+]);
+
+const loggingSurfaceDateMethods = new Set([
+  "toDateString",
+  "toISOString",
+  "toUTCString",
+  "toJSON",
+  "toLocaleDateString",
+  "toLocaleString",
+  "toLocaleTimeString",
+  "getFullYear",
+  "getMonth",
+  "getDate",
+  "getHours",
+  "getMinutes",
+  "getSeconds",
+  "getTime",
+]);
+
+const loggingSurfaceStringMethods = new Set([
+  "slice",
+  "concat",
+  "includes",
+  "indexOf",
+  "startsWith",
+  "endsWith",
+  "trim",
+  "trimStart",
+  "trimEnd",
+  "toLowerCase",
+  "toUpperCase",
+  "replace",
+  "replaceAll",
+  "split",
+  "substring",
+  "padStart",
+  "padEnd",
+  "repeat",
   "match",
-  "toFixed",
   "charAt",
   "charCodeAt",
+]);
+
+const loggingSurfaceNumberMethods = new Set(["toLocaleString", "toFixed"]);
+
+const loggingSurfacePureMethods = new Set([
+  ...loggingSurfaceArrayMethods,
+  ...loggingSurfaceDateMethods,
+  ...loggingSurfaceStringMethods,
+  ...loggingSurfaceNumberMethods,
 ]);
 
 /**
@@ -589,6 +657,7 @@ export function hasNoLoggingSurface(ast: unknown): boolean {
   if (!isObject(ast) || ast.type !== "Program" || !Array.isArray(ast.body))
     return false;
   let visited = 0;
+  const proofs = builtinProofs(ast);
 
   const isDollarCall = (node: unknown): boolean =>
     isObject(node) &&
@@ -762,19 +831,45 @@ export function hasNoLoggingSurface(ast: unknown): boolean {
           node.arguments.length === 0 &&
           checkExpr(obj, depth + 1, scope, insideHelper)
         );
+      const isSafePrimitiveArg = (arg: unknown): boolean => {
+        const argKind = proofs.fact(arg).kind;
+        return (
+          argKind === "string" ||
+          argKind === "string_or_nullish" ||
+          argKind === "number" ||
+          argKind === "boolean" ||
+          argKind === "nullish"
+        );
+      };
+      const isSafePrimitiveOrRegexArg = (arg: unknown): boolean =>
+        (isObject(arg) && arg.type === "Literal" && isObject(arg.regex)) ||
+        isSafePrimitiveArg(arg);
       if (
         obj.type === "Identifier" &&
         obj.name === "JSON" &&
         !scope.names.has("JSON")
-      )
-        return (
-          prop === "stringify" &&
-          node.arguments.length >= 1 &&
-          node.arguments.length <= 3 &&
-          node.arguments.every((arg) =>
+      ) {
+        if (
+          prop !== "stringify" ||
+          node.arguments.length < 1 ||
+          node.arguments.length > 3 ||
+          !node.arguments.every((arg) =>
             checkExpr(arg, depth + 1, scope, insideHelper),
           )
-        );
+        )
+          return false;
+        if (
+          node.arguments.length >= 2 &&
+          proofs.fact(node.arguments[1]).kind !== "nullish"
+        )
+          return false;
+        if (
+          node.arguments.length === 3 &&
+          !isSafePrimitiveArg(node.arguments[2])
+        )
+          return false;
+        return true;
+      }
       if (
         obj.type === "Identifier" &&
         obj.name === "Math" &&
@@ -827,15 +922,59 @@ export function hasNoLoggingSurface(ast: unknown): boolean {
           typeof obj.regex.flags === "string" &&
           !/[gy]/.test(obj.regex.flags) &&
           node.arguments.length === 1 &&
-          checkExpr(node.arguments[0], depth + 1, scope, insideHelper)
+          checkExpr(node.arguments[0], depth + 1, scope, insideHelper) &&
+          isSafePrimitiveArg(node.arguments[0])
         );
       }
       if (loggingSurfacePureMethods.has(prop)) {
         if (!checkExpr(obj, depth + 1, scope, insideHelper)) return false;
+        const kind = proofs.fact(obj).kind;
+        const methodMatchesReceiver =
+          (kind === "array" && loggingSurfaceArrayMethods.has(prop)) ||
+          (kind === "date" && loggingSurfaceDateMethods.has(prop)) ||
+          (kind === "number" && loggingSurfaceNumberMethods.has(prop)) ||
+          ((kind === "string" || kind === "string_or_nullish") &&
+            loggingSurfaceStringMethods.has(prop));
+        if (!methodMatchesReceiver) return false;
         if (prop === "match") {
           return (
             node.arguments.length === 1 &&
-            checkExpr(node.arguments[0], depth + 1, scope, insideHelper)
+            checkExpr(node.arguments[0], depth + 1, scope, insideHelper) &&
+            isSafePrimitiveOrRegexArg(node.arguments[0])
+          );
+        }
+        if (prop === "split") {
+          return (
+            node.arguments.length <= 2 &&
+            node.arguments.every((arg) =>
+              checkExpr(arg, depth + 1, scope, insideHelper),
+            ) &&
+            (node.arguments.length === 0 ||
+              isSafePrimitiveOrRegexArg(node.arguments[0])) &&
+            (node.arguments.length < 2 || isSafePrimitiveArg(node.arguments[1]))
+          );
+        }
+        if (prop === "replace" || prop === "replaceAll") {
+          return (
+            node.arguments.length === 2 &&
+            node.arguments.every((arg) =>
+              checkExpr(arg, depth + 1, scope, insideHelper),
+            ) &&
+            isSafePrimitiveOrRegexArg(node.arguments[0]) &&
+            isSafePrimitiveArg(node.arguments[1])
+          );
+        }
+        if (
+          (kind === "string" || kind === "string_or_nullish") &&
+          (prop === "includes" ||
+            prop === "startsWith" ||
+            prop === "endsWith" ||
+            prop === "indexOf")
+        ) {
+          return node.arguments.every(
+            (arg) =>
+              checkExpr(arg, depth + 1, scope, insideHelper) &&
+              isSafePrimitiveArg(arg),
           );
         }
         if (higherOrderMethods.has(prop)) {
